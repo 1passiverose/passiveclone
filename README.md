@@ -3,9 +3,9 @@
 Prompt-only, fail-closed, full-history git cloner. No flags, no timer, no locks.
 URL → clone/update → materialize real bytes → prove → report.
 
-> **Status:** `v0.0.1` is gated with 12 real runs. `v0.0.2` is written and
-> assembled; its gate is pending at the time of this entry. Nothing is
-> "verified" until it has actually run.
+> **Status:** `v0.0.1` and `v0.0.2` are gated and published. `v0.0.3` is written;
+> its gate is pending at the time of this entry. Nothing is "verified" until it
+> has actually run.
 
 ## Versioning
 
@@ -102,7 +102,8 @@ Mandatory for the cloner. Missing tools mean **warn + install hints + refuse
 
 Verification needs **zero extra installs**: `fsck` ships inside git, `lfs fsck`
 inside git-lfs. Verification depth is a per-run choice, not an install question.
-`realpath`, `df`, `du` are optional; overview cells say `unknown` when unreadable.
+`realpath`, `df`, `du`, `stat` are optional; overview cells say `unknown` when
+unreadable.
 
 Filter registration runs once per run. `git xet install --skip-repo` is tried
 first; builds without that flag fall back to `git xet install`, and the log states
@@ -146,7 +147,9 @@ line cannot execute. Unknown keys are reported and ignored. Written atomically
   paths refused (`/run/media/*` allowed); depth ≥ 3 components required.
 - A missing path under `/media`, `/mnt`, `/run/media` is **refused, never
   created** — that is exactly what an unmounted drive looks like.
-- Overlap with the code folder is refused in either direction.
+- Overlap with the code folder is refused in either direction. The refusal names
+  **which** direction (same path / archive inside the worktree / worktree inside
+  the archive), explains why, and offers alternatives — see below.
 - Non-empty directory without `repo/` → refused. Non-empty `repo/` without the
   marker → refused. Empty → adopted and stamped, and the marker **write's exit
   code is checked**.
@@ -155,6 +158,28 @@ line cannot execute. Unknown keys are reported and ignored. Written atomically
   refused.
 - Interrupt: the partial is left on disk, announced with its full path +
   INCOMPLETE + rerun-to-repair. **Nothing is ever auto-deleted.**
+
+### When the code folder overlaps
+
+The code folder is a git worktree you push commits from. A multi-TB archive
+inside it makes git walk terabytes and risks staging your archives by accident,
+so the overlap is refused rather than confirmed away. To make the refusal
+actionable, passiveclone also prints:
+
+- up to **three alternative directories** derived from your code folder — a
+  sibling `<code-folder>-archive`, a parent-level `passiveclone-archive`, and the
+  built-in default. Each is re-checked against the *same* guards before it is
+  printed, so a suggestion cannot itself be refused on the next keystroke;
+- a **drive label** for each, from comparing device numbers: `same drive as the
+  code folder` or `DIFFERENT drive from the code folder`. A path under
+  `/run/media/<user>` that actually sits on the internal disk is labelled as
+  different, so you cannot be talked into the accident the removable-media guard
+  exists to prevent;
+- the exact `mkdir -p -- '<path>'` command for keeping archives on the **same
+  drive** as the code folder. That path is advice, not a validated candidate:
+  passiveclone still refuses to create anything under a removable-media root.
+
+The refusal decision itself is unchanged — only the explanation is richer.
 
 ## Layout
 
@@ -320,6 +345,9 @@ log path, and proven-dead links with line numbers for manual commenting.
 - Truth detector: pure bash, `git ls-files -s -z` into a temp file with the exit
   code checked; gitlinks and symlinks skipped; missing or unreadable files count
   as pending; at most 64 bytes read per file.
+- One source of truth per rule: the archive-recognition rule lives in one
+  function used by both the validator and the suggestion list, so advice can
+  never contradict the guard.
 - No Python heredocs; single-line `python3 -c` with argv only.
 - Logging via `exec > >(tee ...)` with saved fds so arrays stay in the main shell;
   TTY checks test the saved fd; one temp dir + EXIT trap; wait for tee at teardown.
@@ -346,7 +374,11 @@ log path, and proven-dead links with line numbers for manual commenting.
 - `api_fetch` writes an auth header into a mode-0600 file inside the run temp
   directory, removed by the EXIT trap. A SIGKILL can leave it in `$TMPDIR`.
 - A category literally named `q` cannot be typed, because `q` means quit.
-- Nothing in `v0.0.2` has been run at the time of this entry.
+- Alternative-directory suggestions are only printed for paths that pass the
+  guards *now*. A missing path on removable media is therefore advice with a
+  `mkdir` command, never a listed candidate.
+- Drive labels come from `stat -c %d`. Without GNU `stat` the label reads
+  `drive unknown` rather than guessing.
 
 ## Development (code folder)
 
@@ -372,8 +404,43 @@ change set, gate every change, tag only gated milestones.
   unbound. An unchecked marker write is a fail-open hole — check it.
 - Name every guard after the resource it protects; re-check every expression
   built from a variable when its lifecycle changes.
+- A guard placed *before* a branch can make that branch unreachable: filtering
+  candidates through the full validator silently removed every missing removable
+  path, so the advice meant for exactly those paths could never print.
 
 <!-- CHANGELOG:BEGIN -->
+
+## v0.0.3 — 2026-12-14 · actionable overlap refusal
+
+### Added
+- The code-folder overlap refusal now names **which direction** the overlap runs
+  (the same path, the archive inside your git worktree, or the worktree inside the
+  archive) and states why the guard exists.
+- Up to **three alternative download directories** derived from the code folder:
+  a sibling `<code-folder>-archive`, a parent-level `passiveclone-archive`, and
+  the built-in default. Each is re-checked against `validate_path_common` and the
+  overlap guard before being printed, so no suggestion can itself be refused.
+- A **drive label** per alternative, from comparing device numbers: `same drive`
+  or `DIFFERENT drive`. A path under `/run/media/<user>` that actually sits on the
+  internal disk is labelled as different, so the suggestion list cannot walk you
+  into the accident the removable-media guard prevents.
+- The exact `mkdir -p -- '<path>'` command for keeping archives on the same drive
+  as the code folder, printed as advice — passiveclone still refuses to create
+  anything under a removable-media root itself.
+- A fallback line when no alternative can be validated, naming the two rules a
+  usable path must satisfy instead of leaving you with a bare refusal.
+
+### Changed
+- The archive-recognition rule (`missing` / `empty` / `unrecognised` / `unmarked`
+  / `ready`) now lives in one function used by both the validator and the
+  suggestion list, so advice and guard can never disagree.
+- The suggestion helper saves and restores `validated_root`, because it calls a
+  function that writes that global.
+- **Refusal decision unchanged.** Same inputs refuse exactly as before; only the
+  explanation is richer.
+
+### Status
+Written; gate pending at the time of this entry.
 
 ## v0.0.2 — 2026-12-14 · interaction overhaul and log-placement fix
 
@@ -427,7 +494,7 @@ change set, gate every change, tag only gated milestones.
   counts as pending, like missing.
 
 ### Status
-Written and assembled; gate pending at the time of this entry.
+Gated and published.
 
 ## v0.0.1 — 2026-12-14 · first gated downloader core
 
@@ -463,9 +530,7 @@ Gated with 12 real runs: a tiny GitHub repo (new, then update), a small HF LFS
 repo (quick then full), a 3.3 GB HF model under a category header, an 8-repo
 creator expansion, a repo with ~250 submodules (correctly reported BAD when
 upstream submodules were unreachable), a dead-link refusal, ModelScope URL
-mapping and interrupt, and argument / non-TTY refusals. Known gaps recorded for
-v0.0.2: startup directory creation, git-xet registration warning, PR-ref prune
-churn, and the GitHub 404/auth ambiguity.
+mapping and interrupt, and argument / non-TTY refusals.
 
 <!-- CHANGELOG:END -->
 

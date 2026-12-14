@@ -307,27 +307,154 @@ fi
 return 1
 }
 
+path_device(){ stat -c %d -- "$1" 2>/dev/null || printf ''; }
+
+path_is_removable(){
+case $1 in
+/media/*|/mnt/*|/run/media/*) return 0 ;;
+esac
+return 1
+}
+
+nearest_existing_dir(){
+local p=$1
+while [[ -n $p && $p != "/" && ! -d $p ]]; do p=${p%/*}; done
+if [[ -z $p ]]; then p="/"; fi
+printf '%s' "$p"
+}
+
+download_dir_state(){
+local p=$1
+if [[ ! -d $p ]]; then
+printf 'missing'
+return 0
+fi
+if ! dir_nonempty "$p"; then
+printf 'empty'
+return 0
+fi
+if [[ ! -d $p/repo ]]; then
+printf 'unrecognised'
+return 0
+fi
+if dir_nonempty "$p/repo" && [[ ! -f $p/repo/$archive_marker ]]; then
+printf 'unmarked'
+return 0
+fi
+printf 'ready'
+return 0
+}
+
+suggest_download_dirs(){
+local refused=$1 saved_root=$validated_root
+local parent c rp cparent anchor dev_ref dev_c label state st shown=0 adv=0
+local -a cands=()
+declare -A seen_cand=()
+declare -A seen_adv=()
+parent=${script_dir%/*}
+cands+=("${script_dir}-archive")
+if [[ -n $parent && $parent != "/" ]]; then
+cands+=("$parent/passiveclone-archive")
+fi
+cands+=("$builtin_download_dir")
+dev_ref=$(path_device "$script_dir")
+blank
+log_plain "  alternatives derived from your code folder (each re-checked against the same guards):"
+for c in ${cands[@]+"${cands[@]}"}; do
+if [[ $c == "$refused" ]]; then continue; fi
+if [[ -n ${seen_cand[$c]:-} ]]; then continue; fi
+seen_cand[$c]=1
+if ! validate_path_common "$c" >/dev/null 2>&1; then continue; fi
+rp=$validated_root
+if code_folder_overlap "$rp"; then continue; fi
+st=$(download_dir_state "$rp")
+if [[ $st == "unrecognised" || $st == "unmarked" ]]; then continue; fi
+anchor=$(nearest_existing_dir "$rp")
+dev_c=$(path_device "$anchor")
+if [[ -n $dev_ref && -n $dev_c && $dev_ref == "$dev_c" ]]; then
+label="same drive as the code folder"
+elif [[ -n $dev_ref && -n $dev_c ]]; then
+label="DIFFERENT drive from the code folder"
+else
+label="drive unknown (stat could not read it)"
+fi
+if [[ -d $rp ]]; then
+state="exists, ready to use"
+else
+state="missing; passiveclone will create it after validation"
+fi
+log_plain "    $rp"
+log_plain "      $label | $state"
+shown=$((shown+1))
+if [[ $shown -ge 3 ]]; then break; fi
+done
+for c in ${cands[@]+"${cands[@]}"}; do
+if [[ $c == "$refused" ]]; then continue; fi
+if [[ -n ${seen_adv[$c]:-} ]]; then continue; fi
+seen_adv[$c]=1
+if ! path_is_removable "$c"; then continue; fi
+if [[ -e $c ]]; then continue; fi
+cparent=${c%/*}
+if [[ ! -d $cparent ]]; then continue; fi
+if code_folder_overlap "$c"; then continue; fi
+if [[ $adv -eq 0 ]]; then
+blank
+log_plain "  advice only (a missing path on removable media is never created by passiveclone):"
+fi
+dev_c=$(path_device "$cparent")
+if [[ -n $dev_ref && -n $dev_c && $dev_ref == "$dev_c" ]]; then
+label="same drive as the code folder"
+elif [[ -n $dev_ref && -n $dev_c ]]; then
+label="DIFFERENT drive from the code folder"
+else
+label="drive unknown (stat could not read it)"
+fi
+log_plain "    mkdir -p -- '$c'"
+log_plain "      then choose it again | $label"
+adv=$((adv+1))
+if [[ $adv -ge 2 ]]; then break; fi
+done
+if [[ $shown -eq 0 && $adv -eq 0 ]]; then
+log_plain "    no alternative could be offered automatically"
+log_plain "    choose an absolute path outside $script_dir, at least three components deep"
+fi
+validated_root=$saved_root
+return 0
+}
+
 validate_download_dir(){
-local root=$1
+local root=$1 rp sp st
 if ! validate_path_common "$root"; then
 return 1
 fi
 if code_folder_overlap "$validated_root"; then
+rp=$(realpath -m -- "$validated_root" 2>/dev/null) || rp=$validated_root
+sp=$(realpath -m -- "$script_dir" 2>/dev/null) || sp=$script_dir
 log_line "refuse: the download directory overlaps the passiveclone code folder"
-log_line "code folder: $script_dir (kept untouched for git pushes; archives must live outside it)"
+log_line "code folder      : $sp"
+log_line "download attempt : $rp"
+if [[ $rp == "$sp" ]]; then
+log_line "direction: that IS the code folder itself"
+elif [[ $rp == "$sp"/* ]]; then
+log_line "direction: the archive would live INSIDE your git worktree"
+else
+log_line "direction: the code folder would live INSIDE the archive"
+fi
+log_line "why: the code folder is a git repository you push commits from; a multi-TB archive"
+log_line "     inside it makes git walk terabytes and risks staging your archives by accident"
+suggest_download_dirs "$rp"
 return 1
 fi
-if [[ -d $validated_root ]] && dir_nonempty "$validated_root"; then
-if [[ ! -d $validated_root/repo ]]; then
+st=$(download_dir_state "$validated_root")
+case $st in
+unrecognised)
 log_line "refuse: non-empty directory is not a passiveclone download directory (no repo/ inside): $validated_root"
 log_line "choose an empty directory, or an existing one whose repo/ carries $archive_marker"
-return 1
-fi
-if dir_nonempty "$validated_root/repo" && [[ ! -f $validated_root/repo/$archive_marker ]]; then
+return 1 ;;
+unmarked)
 log_line "refuse: non-empty repo root without the $archive_marker marker: $validated_root/repo"
-return 1
-fi
-fi
+return 1 ;;
+esac
 return 0
 }
 
