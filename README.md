@@ -1,17 +1,32 @@
 # passiveclone
 
-Prompt-only, fail-closed, full-history git cloner. No flags, no timer, no locks.
-URL → clone/update → materialize real bytes → prove → report.
+Prompt-only, fail-closed, full-history git cloner. One file, no flags, no timer,
+no locks. URL → clone/update → materialize real bytes → prove → report.
 
-> **Status:** `v0.0.1` and `v0.0.2` are gated and published. `v0.0.3` is written;
-> its gate is pending at the time of this entry. Nothing is "verified" until it
-> has actually run.
+> **Status:** `v0.0.1`, `v0.0.2` and `v0.0.3` are gated and published. `v0.0.4`
+> is written; its gate is pending at the time of this entry. Nothing is
+> "verified" until it has actually run.
+
+## Get it
+
+Download `passiveclone.sh` — the raw file, or the zip/tar.gz from a release —
+then:
+
+    chmod +x passiveclone.sh
+    ./passiveclone.sh
+
+That is the whole installation. The script reads nothing from its own directory:
+config lives in `~/.config/passiveclone/`, lists come from a path you type, logs
+start in a temp directory and move to the download directory you choose. Put the
+file anywhere — `~/bin`, a USB stick, `/tmp` — and it behaves identically. You do
+not need to clone this repository to use it.
 
 ## Versioning
 
 Releases are git tags only — there is no version string inside `passiveclone.sh`.
-The banner identity comes from `git describe --tags --always --dirty`, and says
-`unknown` outside a git repo rather than guessing.
+The banner identity comes from `git describe --tags --always --dirty`. A
+standalone copy has no `.git`, so it reports `build: unknown`: the honest answer,
+not a guess. The release filename carries the version.
 
 | Lineage | Label | Status |
 |---|---|---|
@@ -80,7 +95,7 @@ Printed before any input prompt, all local-only (zero network calls):
   shown honestly), npm/PyPI shown as PLANNED.
 - **Tool check** — per tool: version or MISSING, what it unlocks, and the exact
   install command for anything missing.
-- **Directories** — code folder, built-in and saved defaults, config path,
+- **Directories** — script location, built-in and saved defaults, config path,
   archive/log/summary paths, free space, marker status.
 
 Tables use ASCII `+ - |` so they survive SSH and every log viewer. Emoji appear
@@ -103,7 +118,7 @@ Mandatory for the cloner. Missing tools mean **warn + install hints + refuse
 Verification needs **zero extra installs**: `fsck` ships inside git, `lfs fsck`
 inside git-lfs. Verification depth is a per-run choice, not an install question.
 `realpath`, `df`, `du`, `stat` are optional; overview cells say `unknown` when
-unreadable.
+unreadable, and drive labels need GNU `stat`.
 
 Filter registration runs once per run. `git xet install --skip-repo` is tried
 first; builds without that flag fall back to `git xet install`, and the log states
@@ -121,12 +136,12 @@ which path worked.
 
 **Nothing is created until a directory is chosen.** The log starts in the run's
 temp directory and is moved into `<directory>/.log/` on selection, with every
-earlier line preserved. The code folder is never written to. A run that ends
-before a choice keeps its log and summary in `~/.local/state/passiveclone/`
+earlier line preserved. Nothing is ever written next to the script. A run that
+ends before a choice keeps its log and summary in `~/.local/state/passiveclone/`
 (`$XDG_STATE_HOME` honoured) and announces the path.
 
-Logs and summaries live under the download directory so the **code folder stays
-untouched** for git pushes. Both files are written on **every** exit — success,
+Logs and summaries live under the download directory, so a development checkout
+stays clean for git pushes. Both files are written on **every** exit — success,
 failure, quit, refusal, Ctrl+C — and kept forever. Logging is verbose from the
 first script line.
 
@@ -147,39 +162,47 @@ line cannot execute. Unknown keys are reported and ignored. Written atomically
   paths refused (`/run/media/*` allowed); depth ≥ 3 components required.
 - A missing path under `/media`, `/mnt`, `/run/media` is **refused, never
   created** — that is exactly what an unmounted drive looks like.
-- Overlap with the code folder is refused in either direction. The refusal names
-  **which** direction (same path / archive inside the worktree / worktree inside
-  the archive), explains why, and offers alternatives — see below.
 - Non-empty directory without `repo/` → refused. Non-empty `repo/` without the
   marker → refused. Empty → adopted and stamped, and the marker **write's exit
-  code is checked**.
+  code is checked**. These two refusals also offer alternatives (below).
+- A directory inside a git worktree produces a **warning**, not a refusal
+  (below). The marker guard is what does the fail-closed work.
 - Target exists but is not a directory → refused. Repo path containing `..` or a
   leading `/` → refused before joining. Resolved target outside the repo root →
   refused.
 - Interrupt: the partial is left on disk, announced with its full path +
   INCOMPLETE + rerun-to-repair. **Nothing is ever auto-deleted.**
 
-### When the code folder overlaps
+### When the directory sits inside a git worktree
 
-The code folder is a git worktree you push commits from. A multi-TB archive
-inside it makes git walk terabytes and risks staging your archives by accident,
-so the overlap is refused rather than confirmed away. To make the refusal
-actionable, passiveclone also prints:
+passiveclone does not care where the script lives. What it does care about is a
+git worktree: archives inside one make `git status` walk terabytes and risk
+`git add -A` staging your model collection.
 
-- up to **three alternative directories** derived from your code folder — a
-  sibling `<code-folder>-archive`, a parent-level `passiveclone-archive`, and the
-  built-in default. Each is re-checked against the *same* guards before it is
-  printed, so a suggestion cannot itself be refused on the next keystroke;
+`git rev-parse --show-toplevel` is asked at the nearest existing directory. If it
+answers, the worktree is named, the cost is stated, and the run **proceeds** —
+it is your choice, and an allowlist `.gitignore` in that repo is the second
+defence. If it does not answer, nothing is printed at all. Someone running a
+loose `.sh` from `~/bin` never sees this message.
+
+### When a directory is refused
+
+Two refusals offer a way out: a non-empty directory with no `repo/` inside, and a
+`repo/` that is non-empty without the marker. For those, passiveclone prints:
+
+- up to **three alternative directories** derived from **the path you tried** — a
+  sibling `<path>-archive`, a child `<path>/passiveclone`, a parent-level
+  `passiveclone-archive`, and the built-in default. Each is re-checked against the
+  *same* guards before it is printed, so a suggestion cannot itself be refused on
+  the next keystroke;
 - a **drive label** for each, from comparing device numbers: `same drive as the
-  code folder` or `DIFFERENT drive from the code folder`. A path under
+  path you tried` or `DIFFERENT drive from the path you tried`. A path under
   `/run/media/<user>` that actually sits on the internal disk is labelled as
   different, so you cannot be talked into the accident the removable-media guard
   exists to prevent;
-- the exact `mkdir -p -- '<path>'` command for keeping archives on the **same
-  drive** as the code folder. That path is advice, not a validated candidate:
-  passiveclone still refuses to create anything under a removable-media root.
-
-The refusal decision itself is unchanged — only the explanation is richer.
+- the exact `mkdir -p -- '<path>'` command for a missing path on removable media,
+  printed as **advice only** — passiveclone still refuses to create anything under
+  a removable-media root itself.
 
 ## Layout
 
@@ -330,6 +353,8 @@ log path, and proven-dead links with line numbers for manual commenting.
 - No code comments except the shebang; the verbose logging is the documentation.
 - No personal identifiers, accounts or personal directories in tracked files.
 - No version constant; versions live in git tags and this file.
+- The script is standalone: it reads nothing from its own directory and writes
+  nothing beside itself.
 - Prompts are numbered; `q` always means quit. Emoji never appear inside table
   cells.
 - Fail closed: an unreadable inventory is `-1` (UNKNOWN), never 0. An empty
@@ -348,6 +373,8 @@ log path, and proven-dead links with line numbers for manual commenting.
 - One source of truth per rule: the archive-recognition rule lives in one
   function used by both the validator and the suggestion list, so advice can
   never contradict the guard.
+- Name every guard after the resource it protects — a git worktree, not "the
+  folder the script happens to be in".
 - No Python heredocs; single-line `python3 -c` with argv only.
 - Logging via `exec > >(tee ...)` with saved fds so arrays stay in the main shell;
   TTY checks test the saved fd; one temp dir + EXIT trap; wait for tee at teardown.
@@ -374,19 +401,25 @@ log path, and proven-dead links with line numbers for manual commenting.
 - `api_fetch` writes an auth header into a mode-0600 file inside the run temp
   directory, removed by the EXIT trap. A SIGKILL can leave it in `$TMPDIR`.
 - A category literally named `q` cannot be typed, because `q` means quit.
-- Alternative-directory suggestions are only printed for paths that pass the
-  guards *now*. A missing path on removable media is therefore advice with a
-  `mkdir` command, never a listed candidate.
+- Alternative-directory suggestions appear only for the two marker refusals, and
+  only for paths that pass the guards *now*. A missing path on removable media is
+  therefore advice with a `mkdir` command, never a listed candidate.
 - Drive labels come from `stat -c %d`. Without GNU `stat` the label reads
   `drive unknown` rather than guessing.
+- A standalone copy reports `build: unknown`; the release filename is the only
+  version marker it carries.
 
-## Development (code folder)
+## Development
 
-The code folder holds `passiveclone.sh`, `README.md`, `.gitignore`, `.git` —
-anywhere **outside** the download directory. Plain git only; internal VCS
+For working on passiveclone itself (not needed to use it): a checkout holds
+`passiveclone.sh`, `README.md`, `.gitignore`, `.git`. Plain git only; internal VCS
 commands are parked. Tracked files: the three above, excluded by an allowlist
-`.gitignore`. Explicit pathspecs only — never `git add -A`. One commit per
-change set, gate every change, tag only gated milestones.
+`.gitignore`. Explicit pathspecs only — never `git add -A`. One commit per change
+set, gate every change, tag only gated milestones.
+
+Keep the checkout out of any directory you also use as a download directory —
+not because the tool refuses it (it warns and proceeds), but because `git status`
+should not walk your archives.
 
 ## Lessons (inherited, keep alongside the changelog)
 
@@ -404,43 +437,85 @@ change set, gate every change, tag only gated milestones.
   unbound. An unchecked marker write is a fail-open hole — check it.
 - Name every guard after the resource it protects; re-check every expression
   built from a variable when its lifecycle changes.
-- A guard placed *before* a branch can make that branch unreachable: filtering
+- A guard placed before a branch can make that branch unreachable: filtering
   candidates through the full validator silently removed every missing removable
   path, so the advice meant for exactly those paths could never print.
+- A concept can outlive its reason. "Code folder" was real when the archive lived
+  beside the script; once the script became standalone it was only a constraint
+  on the user. Ask what the guard actually protects before keeping it.
 
 <!-- CHANGELOG:BEGIN -->
+
+## v0.0.4 — 2026-12-14 · standalone script, worktree warning
+
+### Removed
+- The **code-folder concept**. `code_folder_overlap()` and its refusal are gone.
+  `passiveclone.sh` reads nothing from its own directory, so where the script
+  lives has no bearing on where archives go. A download directory that contains,
+  or sits inside, the script's directory is no longer rejected.
+
+### Changed
+- Overlap is now a **warning about a git worktree**, which is the real hazard.
+  `git_worktree_at()` asks `git rev-parse --show-toplevel` at the nearest existing
+  directory: if it answers, the worktree is named, the cost is explained, and the
+  run proceeds; if it does not answer, nothing is printed.
+- Alternative-directory suggestions are anchored to **the path you tried**, not
+  the script's location: a sibling `<path>-archive`, a child `<path>/passiveclone`,
+  a parent-level `passiveclone-archive`, and the built-in default. Drive labels
+  compare against the refused path's device.
+- Suggestions are offered on the refusals where they help: a non-empty
+  unrecognised directory, or a `repo/` without the archive marker.
+- Dashboard and summary say **`script location`** instead of `code folder
+  (untouched)`. `stat` joins the optional-tool overview row, since drive labels
+  depend on it.
+
+### Kept
+- `script_dir` and the git-derived build identity remain as information. A
+  standalone copy reports `build: unknown` — the honest answer, not a guess.
+- The behaviour "nothing is ever written next to the script" is unchanged: logs
+  start in the run temp directory and move into the chosen download directory.
+- Every other guard is untouched: absolute paths, traversal, protected and system
+  paths, depth, removable-media never-create, marker recognition, target-escapes-
+  root, and no auto-deletion.
+
+### Docs
+- New **Get it** section: download one file, `chmod +x`, run. No clone required.
+- "Development (code folder)" reframed as **Development** — a developer concern,
+  not a tool concept.
+
+### Status
+Written; gate pending at the time of this entry.
 
 ## v0.0.3 — 2026-12-14 · actionable overlap refusal
 
 ### Added
-- The code-folder overlap refusal now names **which direction** the overlap runs
-  (the same path, the archive inside your git worktree, or the worktree inside the
-  archive) and states why the guard exists.
-- Up to **three alternative download directories** derived from the code folder:
-  a sibling `<code-folder>-archive`, a parent-level `passiveclone-archive`, and
-  the built-in default. Each is re-checked against `validate_path_common` and the
-  overlap guard before being printed, so no suggestion can itself be refused.
+- The code-folder overlap refusal named **which direction** the overlap ran and
+  stated why the guard existed.
+- Up to **three alternative download directories**, each re-checked against
+  `validate_path_common` and the overlap guard before being printed.
 - A **drive label** per alternative, from comparing device numbers: `same drive`
-  or `DIFFERENT drive`. A path under `/run/media/<user>` that actually sits on the
-  internal disk is labelled as different, so the suggestion list cannot walk you
-  into the accident the removable-media guard prevents.
-- The exact `mkdir -p -- '<path>'` command for keeping archives on the same drive
-  as the code folder, printed as advice — passiveclone still refuses to create
-  anything under a removable-media root itself.
-- A fallback line when no alternative can be validated, naming the two rules a
-  usable path must satisfy instead of leaving you with a bare refusal.
+  or `DIFFERENT drive`.
+- The exact `mkdir -p -- '<path>'` command for a missing removable path, printed
+  as advice.
+- A fallback line when no alternative could be validated.
 
 ### Changed
 - The archive-recognition rule (`missing` / `empty` / `unrecognised` / `unmarked`
-  / `ready`) now lives in one function used by both the validator and the
-  suggestion list, so advice and guard can never disagree.
-- The suggestion helper saves and restores `validated_root`, because it calls a
+  / `ready`) moved into one function used by both the validator and the suggestion
+  list, so advice and guard could never disagree.
+- The suggestion helper saved and restored `validated_root`, because it calls a
   function that writes that global.
-- **Refusal decision unchanged.** Same inputs refuse exactly as before; only the
-  explanation is richer.
+
+### Fixed
+- A guard placed before a branch had made that branch unreachable: candidates
+  were filtered through the full validator, which refuses missing removable
+  paths, so the `mkdir` advice meant for exactly those paths could never print.
+  Validated candidates and advice became two separate lists.
 
 ### Status
-Written; gate pending at the time of this entry.
+Gated and published. Superseded in part by v0.0.4, which removed the overlap
+refusal itself; the drive labels, `mkdir` advice and shared recognition rule
+survive.
 
 ## v0.0.2 — 2026-12-14 · interaction overhaul and log-placement fix
 
@@ -457,37 +532,29 @@ Written; gate pending at the time of this entry.
   are off by default.
 - Per-target banner and footer with elapsed time, verdict and full path.
 - `[q]` quits from every prompt, always saving the log and summary.
-- Directory overview now shows the built-in default, the saved default, the
-  config path and the candidate for this run.
 
 ### Changed
-- All prompts use numbered options with explicit `[Enter]` and `[q]`; the old
-  `c` / `q` / `y` / `n` letters are gone (`q` now means quit everywhere).
+- All prompts use numbered options with explicit `[Enter]` and `[q]`.
 - Hosts, tools, directories and settings render as bordered ASCII tables. Emoji
   appear in titles and verdicts only, never inside table cells.
 - Terminology: "base" → "download directory", `report_summary` → `summary`,
   "run log" → "log". Layout is now `<dir>/.log/`, `<dir>/.summary/`, `<dir>/repo/`.
-- Separator lines between prompts and around every target, so a long log is
-  navigable.
-- The dead-link gate is unchanged; the destination confirm no longer exists as a
-  separate step.
+- Separator lines between prompts and around every target.
 
 ### Fixed
 - `.log` and `.report_summary` were created in the code folder at startup and
   again in the default directory before any choice was made. The log now starts
-  in the run temp directory and moves on selection; nothing is ever created in
-  the code folder, and early exits fall back to `~/.local/state/passiveclone/`.
-- `git xet install --skip-repo` fails on git-xet 0.2.1; the tool gate now falls
-  back to `git xet install` and states which registration path worked.
+  in the run temp directory and moves on selection; early exits fall back to
+  `~/.local/state/passiveclone/`.
+- `git xet install --skip-repo` fails on git-xet 0.2.1; the tool gate falls back
+  to `git xet install` and states which registration path worked.
 - Every HF update deleted and re-fetched `origin/pr/*` because `--prune` matched
   the whole `refs/remotes/origin/*` destination. Extra refs now ride in the same
   fetch, with a heads-only retry when the remote has an empty PR set.
 - Pre-flight labelled a nonexistent GitHub repo as an auth problem; it now
-  reports "DEAD or NO ACCESS", because those hosts answer 401/403 for missing
-  repos too.
+  reports "DEAD or NO ACCESS".
 - The git clone URL was rebuilt from the folder host, turning `localhost:3000`
-  into `localhost_3000`. The git URL now keeps the real authority; only the
-  folder uses the underscore form.
+  into `localhost_3000`. The git URL now keeps the real authority.
 - `auth_used` was assigned inside a command substitution, so the log claimed
   "anonymous" on authenticated fetches. It is now derived in the main shell.
 - The pointer scan treated an unreadable file as materialized. Unreadable now

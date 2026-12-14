@@ -235,7 +235,7 @@ log_file=$log_dir/passiveclone-$runid.log
 summary_file=$summary_dir/summary-$runid.txt
 resume_logger
 log_line "no download directory was chosen this run"
-log_line "log and summary kept at: $root (the code folder was never written to)"
+log_line "log and summary kept at: $root (nothing is ever written next to the script)"
 return 0
 fi
 fi
@@ -297,16 +297,6 @@ validated_root=$canonical
 return 0
 }
 
-code_folder_overlap(){
-local canonical=$1 rp sp
-rp=$(realpath -m -- "$canonical" 2>/dev/null) || rp=$canonical
-sp=$(realpath -m -- "$script_dir" 2>/dev/null) || sp=$script_dir
-if [[ $rp == "$sp" || $rp == "$sp"/* || $sp == "$rp"/* ]]; then
-return 0
-fi
-return 1
-}
-
 path_device(){ stat -c %d -- "$1" 2>/dev/null || printf ''; }
 
 path_is_removable(){
@@ -321,6 +311,13 @@ local p=$1
 while [[ -n $p && $p != "/" && ! -d $p ]]; do p=${p%/*}; done
 if [[ -z $p ]]; then p="/"; fi
 printf '%s' "$p"
+}
+
+git_worktree_at(){
+local p=$1 anchor top=""
+anchor=$(nearest_existing_dir "$p")
+top=$(git -C "$anchor" rev-parse --show-toplevel 2>/dev/null) || top=""
+printf '%s' "$top"
 }
 
 download_dir_state(){
@@ -351,30 +348,30 @@ local parent c rp cparent anchor dev_ref dev_c label state st shown=0 adv=0
 local -a cands=()
 declare -A seen_cand=()
 declare -A seen_adv=()
-parent=${script_dir%/*}
-cands+=("${script_dir}-archive")
+parent=${refused%/*}
+cands+=("${refused}-archive")
+cands+=("$refused/passiveclone")
 if [[ -n $parent && $parent != "/" ]]; then
 cands+=("$parent/passiveclone-archive")
 fi
 cands+=("$builtin_download_dir")
-dev_ref=$(path_device "$script_dir")
+anchor=$(nearest_existing_dir "$refused")
+dev_ref=$(path_device "$anchor")
 blank
-log_plain "  alternatives derived from your code folder (each re-checked against the same guards):"
+log_plain "  alternatives derived from the path you tried (each re-checked against the same guards):"
 for c in ${cands[@]+"${cands[@]}"}; do
 if [[ $c == "$refused" ]]; then continue; fi
 if [[ -n ${seen_cand[$c]:-} ]]; then continue; fi
 seen_cand[$c]=1
 if ! validate_path_common "$c" >/dev/null 2>&1; then continue; fi
 rp=$validated_root
-if code_folder_overlap "$rp"; then continue; fi
 st=$(download_dir_state "$rp")
 if [[ $st == "unrecognised" || $st == "unmarked" ]]; then continue; fi
-anchor=$(nearest_existing_dir "$rp")
-dev_c=$(path_device "$anchor")
+dev_c=$(path_device "$rp")
 if [[ -n $dev_ref && -n $dev_c && $dev_ref == "$dev_c" ]]; then
-label="same drive as the code folder"
+label="same drive as the path you tried"
 elif [[ -n $dev_ref && -n $dev_c ]]; then
-label="DIFFERENT drive from the code folder"
+label="DIFFERENT drive from the path you tried"
 else
 label="drive unknown (stat could not read it)"
 fi
@@ -396,16 +393,15 @@ if ! path_is_removable "$c"; then continue; fi
 if [[ -e $c ]]; then continue; fi
 cparent=${c%/*}
 if [[ ! -d $cparent ]]; then continue; fi
-if code_folder_overlap "$c"; then continue; fi
 if [[ $adv -eq 0 ]]; then
 blank
 log_plain "  advice only (a missing path on removable media is never created by passiveclone):"
 fi
 dev_c=$(path_device "$cparent")
 if [[ -n $dev_ref && -n $dev_c && $dev_ref == "$dev_c" ]]; then
-label="same drive as the code folder"
+label="same drive as the path you tried"
 elif [[ -n $dev_ref && -n $dev_c ]]; then
-label="DIFFERENT drive from the code folder"
+label="DIFFERENT drive from the path you tried"
 else
 label="drive unknown (stat could not read it)"
 fi
@@ -416,33 +412,15 @@ if [[ $adv -ge 2 ]]; then break; fi
 done
 if [[ $shown -eq 0 && $adv -eq 0 ]]; then
 log_plain "    no alternative could be offered automatically"
-log_plain "    choose an absolute path outside $script_dir, at least three components deep"
+log_plain "    choose an empty directory, or one whose repo/ carries $archive_marker"
 fi
 validated_root=$saved_root
 return 0
 }
 
 validate_download_dir(){
-local root=$1 rp sp st
+local root=$1 st wt
 if ! validate_path_common "$root"; then
-return 1
-fi
-if code_folder_overlap "$validated_root"; then
-rp=$(realpath -m -- "$validated_root" 2>/dev/null) || rp=$validated_root
-sp=$(realpath -m -- "$script_dir" 2>/dev/null) || sp=$script_dir
-log_line "refuse: the download directory overlaps the passiveclone code folder"
-log_line "code folder      : $sp"
-log_line "download attempt : $rp"
-if [[ $rp == "$sp" ]]; then
-log_line "direction: that IS the code folder itself"
-elif [[ $rp == "$sp"/* ]]; then
-log_line "direction: the archive would live INSIDE your git worktree"
-else
-log_line "direction: the code folder would live INSIDE the archive"
-fi
-log_line "why: the code folder is a git repository you push commits from; a multi-TB archive"
-log_line "     inside it makes git walk terabytes and risks staging your archives by accident"
-suggest_download_dirs "$rp"
 return 1
 fi
 st=$(download_dir_state "$validated_root")
@@ -450,11 +428,19 @@ case $st in
 unrecognised)
 log_line "refuse: non-empty directory is not a passiveclone download directory (no repo/ inside): $validated_root"
 log_line "choose an empty directory, or an existing one whose repo/ carries $archive_marker"
+suggest_download_dirs "$validated_root"
 return 1 ;;
 unmarked)
 log_line "refuse: non-empty repo root without the $archive_marker marker: $validated_root/repo"
+suggest_download_dirs "$validated_root"
 return 1 ;;
 esac
+wt=$(git_worktree_at "$validated_root")
+if [[ -n $wt ]]; then
+log_line "NOTE: this download directory sits inside a git worktree: $wt"
+log_line "      archives inside a worktree make git status walk them and risk git add -A staging them"
+log_line "      proceeding anyway; an allowlist .gitignore in that repo is your second defence"
+fi
 return 0
 }
 
@@ -630,9 +616,9 @@ if [[ $have_curl != true && $have_python3 != true ]]; then
 trow "creator list" "MISSING" "need curl OR python3 for API listing"
 missing+=("curl-or-python3")
 fi
-for t in realpath df du; do
+for t in realpath df du stat; do
 if command -v "$t" >/dev/null 2>&1; then
-trow "$t" "OK" "path guards / disk overview / sizes"
+trow "$t" "OK" "path guards / disk overview / sizes / drive labels"
 else
 trow "$t" "missing" "optional; some overview cells will say unknown"
 fi
@@ -676,7 +662,7 @@ log_section "📁 DIRECTORIES"
 tbl_rule "24,58"
 drow "WHAT" "WHERE"
 tbl_rule "24,58"
-drow "code folder (untouched)" "$(clip "$script_dir" 58)"
+drow "script location" "$(clip "$script_dir" 58)"
 drow "build identity" "$(clip "$build_id" 58)"
 drow "built-in default" "$(clip "$builtin_download_dir" 58)"
 drow "saved default" "$(clip "${saved_download_dir:-<none>}" 58)"
@@ -720,7 +706,7 @@ log_plain "  built-in default : $builtin_download_dir"
 log_plain "  saved default    : ${saved_download_dir:-<none>}"
 log_plain "  archives         : <directory>/repo/[<category>/]<host>/<owner>/<repo>/"
 log_plain "  log and summary  : <directory>/.log/ and <directory>/.summary/"
-log_plain "  The code folder ($script_dir) is never written to."
+log_plain "  passiveclone is a single file: nothing is ever written next to the script."
 ask choice "[Enter] use $active
 [1] set a new SAVED default (permanent, used by future runs)
 [2] use another directory for THIS RUN ONLY (not saved, good for testing)
@@ -1502,858 +1488,858 @@ return 0
 is_git_repo(){ git -C "$1" rev-parse --git-dir >/dev/null 2>&1; }
 
 pointer_scan(){
-    local repo=$1 inv entry mode rel file sig count=0
-    local -a pending=()
-    inv=$(new_temp)
-    if ! git -C "$repo" ls-files -s -z > "$inv" 2>/dev/null; then
-        printf -- '-1\n'
-        return "$verdict_unknown"
-    fi
-    while IFS= read -r -d '' entry; do
-        mode=${entry%% *}
-        rel=${entry#*$'\t'}
-        if [[ -z $rel ]]; then continue; fi
-        case $mode in
-            160000|120000) continue ;;
-        esac
-        file=$repo/$rel
-        if [[ ! -f $file || ! -r $file ]]; then
-            count=$((count+1))
-            pending+=("$rel")
-            continue
-        fi
-        sig=""
-        IFS= read -r -n 64 sig < "$file" 2>/dev/null || true
-        case $sig in
-            "version https://git-lfs.github.com/spec/v1"*|"# xet version"*)
-                count=$((count+1))
-                pending+=("$rel") ;;
-        esac
-    done < "$inv"
-    printf '%s\n' "$count"
-    for rel in ${pending[@]+"${pending[@]}"}; do
-        printf 'POINTER\t%s\n' "$rel"
-    done
-    if [[ $count -eq 0 ]]; then return "$verdict_ok"; fi
-    return "$verdict_bad"
+local repo=$1 inv entry mode rel file sig count=0
+local -a pending=()
+inv=$(new_temp)
+if ! git -C "$repo" ls-files -s -z > "$inv" 2>/dev/null; then
+printf -- '-1\n'
+return "$verdict_unknown"
+fi
+while IFS= read -r -d '' entry; do
+mode=${entry%% *}
+rel=${entry#*$'\t'}
+if [[ -z $rel ]]; then continue; fi
+case $mode in
+160000|120000) continue ;;
+esac
+file=$repo/$rel
+if [[ ! -f $file || ! -r $file ]]; then
+count=$((count+1))
+pending+=("$rel")
+continue
+fi
+sig=""
+IFS= read -r -n 64 sig < "$file" 2>/dev/null || true
+case $sig in
+"version https://git-lfs.github.com/spec/v1"*|"# xet version"*)
+count=$((count+1))
+pending+=("$rel") ;;
+esac
+done < "$inv"
+printf '%s\n' "$count"
+for rel in ${pending[@]+"${pending[@]}"}; do
+printf 'POINTER\t%s\n' "$rel"
+done
+if [[ $count -eq 0 ]]; then return "$verdict_ok"; fi
+return "$verdict_bad"
 }
 
 scan_count(){
-    local first=${1%%$'\n'*}
-    if [[ $first == "-1" ]]; then
-        printf -- '-1'
-    elif is_number "$first"; then
-        printf '%s' "$first"
-    else
-        printf -- '-1'
-    fi
+local first=${1%%$'\n'*}
+if [[ $first == "-1" ]]; then
+printf -- '-1'
+elif is_number "$first"; then
+printf '%s' "$first"
+else
+printf -- '-1'
+fi
 }
 
 register_local_filters(){
-    local repo=$1 rc=0
-    git -C "$repo" lfs install --local >/dev/null 2>&1 || rc=$?
-    if [[ $rc -ne 0 ]]; then
-        log_line "WARNING: git lfs install --local failed (exit $rc); re-smudge may not work"
-    fi
-    if [[ $have_git_xet == true ]]; then
-        git -C "$repo" xet install --local >/dev/null 2>&1 || git -C "$repo" xet install >/dev/null 2>&1 || log_line "note: git-xet local registration reported an issue (the filter may already be registered)"
-    fi
-    return 0
+local repo=$1 rc=0
+git -C "$repo" lfs install --local >/dev/null 2>&1 || rc=$?
+if [[ $rc -ne 0 ]]; then
+log_line "WARNING: git lfs install --local failed (exit $rc); re-smudge may not work"
+fi
+if [[ $have_git_xet == true ]]; then
+git -C "$repo" xet install --local >/dev/null 2>&1 || git -C "$repo" xet install >/dev/null 2>&1 || log_line "note: git-xet local registration reported an issue (the filter may already be registered)"
+fi
+return 0
 }
 
 clone_fresh(){
-    local auth=$1 target=$2 clean=$3 out rc=0 v=0
-    out=$(new_temp)
-    if [[ $auth == "$clean" ]]; then
-        auth_used=false
-    else
-        auth_used=true
-    fi
-    log_line "clone: smudge OFF on EVERY host, full history, all branches and tags"
-    log_line "clone URL (clean form): $clean"
-    log_line "authenticated fetch: $auth_used"
-    log_line "clone target: $target"
-    run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=1 git "${git_rewrite_args[@]}" "${smudge_off_args[@]}" \
-        clone --no-single-branch --verbose --progress -- "$auth" "$target" || rc=$?
-    if [[ $rc -ne 0 ]]; then
-        classify_failure "$rc" "$out" || v=$?
-        log_line "clone failed (exit $rc): $(verdict_name "$v")"
-        log_line "any partial files are LEFT on disk at: $target (passiveclone never auto-deletes an archive)"
-        return "$v"
-    fi
-    if ! git -C "$target" rev-parse --verify HEAD >/dev/null 2>&1; then
-        log_line "clone exited 0 but HEAD does not resolve: BAD (an empty husk is not success)"
-        return "$verdict_bad"
-    fi
-    log_line "clone complete: full history present, binaries are still pointers at this stage"
-    return "$verdict_ok"
+local auth=$1 target=$2 clean=$3 out rc=0 v=0
+out=$(new_temp)
+if [[ $auth == "$clean" ]]; then
+auth_used=false
+else
+auth_used=true
+fi
+log_line "clone: smudge OFF on EVERY host, full history, all branches and tags"
+log_line "clone URL (clean form): $clean"
+log_line "authenticated fetch: $auth_used"
+log_line "clone target: $target"
+run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=1 git "${git_rewrite_args[@]}" "${smudge_off_args[@]}" \
+clone --no-single-branch --verbose --progress -- "$auth" "$target" || rc=$?
+if [[ $rc -ne 0 ]]; then
+classify_failure "$rc" "$out" || v=$?
+log_line "clone failed (exit $rc): $(verdict_name "$v")"
+log_line "any partial files are LEFT on disk at: $target (passiveclone never auto-deletes an archive)"
+return "$v"
+fi
+if ! git -C "$target" rev-parse --verify HEAD >/dev/null 2>&1; then
+log_line "clone exited 0 but HEAD does not resolve: BAD (an empty husk is not success)"
+return "$verdict_bad"
+fi
+log_line "clone complete: full history present, binaries are still pointers at this stage"
+return "$verdict_ok"
 }
 
 discover_default_branch(){
-    local repo=$1 sym listing first
-    default_branch=""
-    if sym=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null); then
-        default_branch=${sym#refs/remotes/origin/}
-    fi
-    if [[ -z $default_branch ]]; then
-        git -C "$repo" remote set-head origin --auto >/dev/null 2>&1 || log_line "note: remote set-head --auto failed (offline?); falling back to on-disk refs"
-        if sym=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null); then
-            default_branch=${sym#refs/remotes/origin/}
-        fi
-    fi
-    if [[ -z $default_branch ]]; then
-        listing=$(new_temp)
-        if git -C "$repo" for-each-ref --format='%(refname:strip=3)' refs/remotes/origin > "$listing" 2>/dev/null; then
-            while IFS= read -r first; do
-                case $first in
-                    ""|HEAD|pr/*|pull/*|mr/*) continue ;;
-                esac
-                default_branch=$first
-                break
-            done < "$listing"
-        fi
-    fi
-    if [[ -z $default_branch ]]; then
-        default_branch="main"
-        log_line "WARNING: default-branch discovery failed at every step; last-resort fallback is main"
-    fi
-    log_line "discovered default branch: $default_branch (never hardcoded)"
-    return 0
+local repo=$1 sym listing first
+default_branch=""
+if sym=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null); then
+default_branch=${sym#refs/remotes/origin/}
+fi
+if [[ -z $default_branch ]]; then
+git -C "$repo" remote set-head origin --auto >/dev/null 2>&1 || log_line "note: remote set-head --auto failed (offline?); falling back to on-disk refs"
+if sym=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null); then
+default_branch=${sym#refs/remotes/origin/}
+fi
+fi
+if [[ -z $default_branch ]]; then
+listing=$(new_temp)
+if git -C "$repo" for-each-ref --format='%(refname:strip=3)' refs/remotes/origin > "$listing" 2>/dev/null; then
+while IFS= read -r first; do
+case $first in
+""|HEAD|pr/*|pull/*|mr/*) continue ;;
+esac
+default_branch=$first
+break
+done < "$listing"
+fi
+fi
+if [[ -z $default_branch ]]; then
+default_branch="main"
+log_line "WARNING: default-branch discovery failed at every step; last-resort fallback is main"
+fi
+log_line "discovered default branch: $default_branch (never hardcoded)"
+return 0
 }
 
 extra_refspec_for_host(){
-    local host=$1
-    case $host in
-        huggingface.co)
-            if [[ $opt_hf_pr_refs == true ]]; then printf '%s' '+refs/pr/*:refs/remotes/origin/pr/*'; fi ;;
-        github.com)
-            if [[ $opt_github_pull_refs == true ]]; then printf '%s' '+refs/pull/*/head:refs/remotes/origin/pull/*'; fi ;;
-        gitlab.com)
-            if [[ $opt_gitlab_mr_refs == true ]]; then printf '%s' '+refs/merge-requests/*/head:refs/remotes/origin/mr/*'; fi ;;
-    esac
-    return 0
+local host=$1
+case $host in
+huggingface.co)
+if [[ $opt_hf_pr_refs == true ]]; then printf '%s' '+refs/pr/*:refs/remotes/origin/pr/*'; fi ;;
+github.com)
+if [[ $opt_github_pull_refs == true ]]; then printf '%s' '+refs/pull/*/head:refs/remotes/origin/pull/*'; fi ;;
+gitlab.com)
+if [[ $opt_gitlab_mr_refs == true ]]; then printf '%s' '+refs/merge-requests/*/head:refs/remotes/origin/mr/*'; fi ;;
+esac
+return 0
 }
 
 history_sync(){
-    local repo=$1 host=$2 out rc=0 v=0 shallow listing b current spec made=0
-    local -a specs=()
-    out=$(new_temp)
-    spec=$(extra_refspec_for_host "$host")
-    specs=('+refs/heads/*:refs/remotes/origin/*')
-    if [[ -n $spec ]]; then
-        specs+=("$spec")
-        log_line "history sync: fetch --prune --tags origin (heads + tags + the extra refs enabled this run)"
-        log_line "extra refs in the same fetch: $spec (one fetch keeps --prune from deleting them)"
-    else
-        log_line "history sync: fetch --prune --tags origin +refs/heads/*:refs/remotes/origin/*"
-        log_line "extra refs: none enabled for this host this run"
-        case $host in
-            huggingface.co|github.com|gitlab.com)
-                log_line "note: --prune also removes pr/pull/mr refs an earlier run archived with extras enabled" ;;
-        esac
-    fi
-    run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" "${git_rewrite_args[@]}" \
-        fetch --prune --tags origin "${specs[@]}" || rc=$?
-    if [[ $rc -ne 0 && ${#specs[@]} -gt 1 ]]; then
-        if grep -q "expected 'acknowledgments'" -- "$out" 2>/dev/null || grep -Eqi 'no such ref|couldn.t find remote ref|no matching refs' -- "$out" 2>/dev/null; then
-            log_line "extra refs: the remote has none (normal for an empty PR/MR set) - NOTICE, not a failure"
-            log_line "retrying the fetch with heads and tags only"
-            rc=0
-            run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" "${git_rewrite_args[@]}" \
-                fetch --prune --tags origin '+refs/heads/*:refs/remotes/origin/*' || rc=$?
-        fi
-    fi
-    if [[ $rc -ne 0 ]]; then
-        classify_failure "$rc" "$out" || v=$?
-        log_line "history fetch failed (exit $rc): $(verdict_name "$v")"
-        return "$v"
-    fi
-    shallow=$(git -C "$repo" rev-parse --is-shallow-repository 2>/dev/null) || shallow=""
-    if [[ $shallow != "true" && $shallow != "false" ]]; then
-        log_line "shallow state unreadable: UNKNOWN (never assumed false)"
-        return "$verdict_unknown"
-    fi
-    if [[ $shallow == "true" ]]; then
-        log_line "shallow repository detected: fetch --unshallow --tags (before any integrity check)"
-        rc=0
-        run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" fetch --unshallow --tags origin || rc=$?
-        if [[ $rc -ne 0 ]]; then
-            classify_failure "$rc" "$out" || v=$?
-            log_line "unshallow failed (exit $rc): $(verdict_name "$v"); history is still SHALLOW"
-            return "$v"
-        fi
-        shallow=$(git -C "$repo" rev-parse --is-shallow-repository 2>/dev/null) || shallow=""
-        if [[ $shallow != "false" ]]; then
-            log_line "still shallow after unshallow: BAD"
-            return "$verdict_bad"
-        fi
-        log_line "unshallow complete: full history restored"
-    fi
-    discover_default_branch "$repo"
-    if ! git -C "$repo" rev-parse --verify --quiet "refs/remotes/origin/$default_branch" >/dev/null 2>&1; then
-        log_line "discovered default branch has no remote ref: BAD"
-        return "$verdict_bad"
-    fi
-    current=$(git -C "$repo" symbolic-ref --short -q HEAD 2>/dev/null) || current=""
-    listing=$(new_temp)
-    if ! git -C "$repo" for-each-ref --format='%(refname:strip=3)' refs/remotes/origin > "$listing" 2>/dev/null; then
-        log_line "remote branch listing failed: UNKNOWN"
-        return "$verdict_unknown"
-    fi
-    while IFS= read -r b; do
-        case $b in
-            ""|HEAD|pr/*|pull/*|mr/*) continue ;;
-        esac
-        if [[ $b == "$current" ]]; then continue; fi
-        if git -C "$repo" branch --force "$b" "refs/remotes/origin/$b" >/dev/null 2>&1; then
-            made=$((made+1))
-        else
-            log_line "WARNING: could not create local branch $b"
-        fi
-    done < "$listing"
-    log_line "local branches created/refreshed for offline browsing: $made"
-    return "$verdict_ok"
+local repo=$1 host=$2 out rc=0 v=0 shallow listing b current spec made=0
+local -a specs=()
+out=$(new_temp)
+spec=$(extra_refspec_for_host "$host")
+specs=('+refs/heads/*:refs/remotes/origin/*')
+if [[ -n $spec ]]; then
+specs+=("$spec")
+log_line "history sync: fetch --prune --tags origin (heads + tags + the extra refs enabled this run)"
+log_line "extra refs in the same fetch: $spec (one fetch keeps --prune from deleting them)"
+else
+log_line "history sync: fetch --prune --tags origin +refs/heads/*:refs/remotes/origin/*"
+log_line "extra refs: none enabled for this host this run"
+case $host in
+huggingface.co|github.com|gitlab.com)
+log_line "note: --prune also removes pr/pull/mr refs an earlier run archived with extras enabled" ;;
+esac
+fi
+run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" "${git_rewrite_args[@]}" \
+fetch --prune --tags origin "${specs[@]}" || rc=$?
+if [[ $rc -ne 0 && ${#specs[@]} -gt 1 ]]; then
+if grep -q "expected 'acknowledgments'" -- "$out" 2>/dev/null || grep -Eqi 'no such ref|couldn.t find remote ref|no matching refs' -- "$out" 2>/dev/null; then
+log_line "extra refs: the remote has none (normal for an empty PR/MR set) - NOTICE, not a failure"
+log_line "retrying the fetch with heads and tags only"
+rc=0
+run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" "${git_rewrite_args[@]}" \
+fetch --prune --tags origin '+refs/heads/*:refs/remotes/origin/*' || rc=$?
+fi
+fi
+if [[ $rc -ne 0 ]]; then
+classify_failure "$rc" "$out" || v=$?
+log_line "history fetch failed (exit $rc): $(verdict_name "$v")"
+return "$v"
+fi
+shallow=$(git -C "$repo" rev-parse --is-shallow-repository 2>/dev/null) || shallow=""
+if [[ $shallow != "true" && $shallow != "false" ]]; then
+log_line "shallow state unreadable: UNKNOWN (never assumed false)"
+return "$verdict_unknown"
+fi
+if [[ $shallow == "true" ]]; then
+log_line "shallow repository detected: fetch --unshallow --tags (before any integrity check)"
+rc=0
+run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" fetch --unshallow --tags origin || rc=$?
+if [[ $rc -ne 0 ]]; then
+classify_failure "$rc" "$out" || v=$?
+log_line "unshallow failed (exit $rc): $(verdict_name "$v"); history is still SHALLOW"
+return "$v"
+fi
+shallow=$(git -C "$repo" rev-parse --is-shallow-repository 2>/dev/null) || shallow=""
+if [[ $shallow != "false" ]]; then
+log_line "still shallow after unshallow: BAD"
+return "$verdict_bad"
+fi
+log_line "unshallow complete: full history restored"
+fi
+discover_default_branch "$repo"
+if ! git -C "$repo" rev-parse --verify --quiet "refs/remotes/origin/$default_branch" >/dev/null 2>&1; then
+log_line "discovered default branch has no remote ref: BAD"
+return "$verdict_bad"
+fi
+current=$(git -C "$repo" symbolic-ref --short -q HEAD 2>/dev/null) || current=""
+listing=$(new_temp)
+if ! git -C "$repo" for-each-ref --format='%(refname:strip=3)' refs/remotes/origin > "$listing" 2>/dev/null; then
+log_line "remote branch listing failed: UNKNOWN"
+return "$verdict_unknown"
+fi
+while IFS= read -r b; do
+case $b in
+""|HEAD|pr/*|pull/*|mr/*) continue ;;
+esac
+if [[ $b == "$current" ]]; then continue; fi
+if git -C "$repo" branch --force "$b" "refs/remotes/origin/$b" >/dev/null 2>&1; then
+made=$((made+1))
+else
+log_line "WARNING: could not create local branch $b"
+fi
+done < "$listing"
+log_line "local branches created/refreshed for offline browsing: $made"
+return "$verdict_ok"
 }
 
 update_existing(){
-    local repo=$1 auth=$2 clean=$3 host=$4 rc=0 v=0 rev_before rev_after current repaired=false
-    update_moved=false
-    log_line "update: origin URL set for this fetch (scrubbed back to the clean URL afterwards)"
-    if ! git -C "$repo" remote set-url origin "$auth"; then
-        log_line "could not set origin URL: BAD"
-        return "$verdict_bad"
-    fi
-    git -C "$repo" config core.autocrlf false >/dev/null 2>&1 || true
-    rev_before=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || rev_before=""
-    history_sync "$repo" "$host" || v=$?
-    if [[ $v -ne $verdict_ok ]]; then return "$v"; fi
-    if [[ -z $rev_before ]] || ! git -C "$repo" merge-base "$rev_before" "refs/remotes/origin/$default_branch" >/dev/null 2>&1; then
-        repaired=true
-        log_line "fake-root detected: local history shares no merge-base with upstream; resetting to real upstream"
-    fi
-    rev_before=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || rev_before=""
-    rc=0
-    if [[ $host == "huggingface.co" ]]; then
-        log_line "reset --mixed (moves HEAD + index, leaves already-downloaded binaries alone)"
-        env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" reset --mixed "refs/remotes/origin/$default_branch" || rc=$?
-    else
-        log_line "reset --hard (deliberate force-sync to upstream)"
-        env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" "${git_rewrite_args[@]}" reset --hard "refs/remotes/origin/$default_branch" || rc=$?
-    fi
-    if [[ $rc -ne 0 ]]; then
-        log_line "reset failed (exit $rc): BAD (never reported as up-to-date)"
-        return "$verdict_bad"
-    fi
-    current=$(git -C "$repo" symbolic-ref --short -q HEAD 2>/dev/null) || current=""
-    if [[ -n $current ]]; then
-        if [[ $current != "$default_branch" ]]; then
-            git -C "$repo" branch -M "$default_branch" >/dev/null 2>&1 || log_line "WARNING: branch rename to $default_branch failed"
-        fi
-    else
-        git -C "$repo" branch --force "$default_branch" "refs/remotes/origin/$default_branch" >/dev/null 2>&1 || true
-        git -C "$repo" symbolic-ref HEAD "refs/heads/$default_branch" >/dev/null 2>&1 || true
-        git -C "$repo" reset --mixed "refs/remotes/origin/$default_branch" >/dev/null 2>&1 || true
-        log_line "detached HEAD attached to local branch $default_branch without touching the working tree"
-    fi
-    git -C "$repo" branch --set-upstream-to="origin/$default_branch" "$default_branch" >/dev/null 2>&1 || true
-    if [[ $host != "huggingface.co" ]]; then
-        log_line "note: tracked files were force-synced by reset --hard; binaries are re-materialized next"
-    else
-        log_line "note: no blanket worktree rewrite on HF (that would re-copy every binary); missing/stub files are restored by materialization"
-    fi
-    rc=0
-    git -C "$repo" clean -fd -e .cache >/dev/null 2>&1 || rc=$?
-    if [[ $rc -ne 0 ]]; then
-        log_line "WARNING: git clean reported an issue (exit $rc); extra untracked files may remain"
-    fi
-    if [[ $repaired == true ]]; then
-        git -C "$repo" reflog expire --expire=now --all >/dev/null 2>&1 || true
-        git -C "$repo" gc --prune=now --quiet >/dev/null 2>&1 || true
-        log_line "REPAIRED: fake local objects expired and pruned (reported as repaired, never as a re-download)"
-    fi
-    rev_after=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || rev_after=""
-    if [[ -n $rev_before && -n $rev_after && $rev_before != "$rev_after" ]]; then
-        update_moved=true
-        log_line "commit comparison: $rev_before -> $rev_after (UPDATED)"
-    else
-        log_line "commit comparison: HEAD unchanged at ${rev_after:-unknown} (UP-TO-DATE; enabled checks still run)"
-    fi
-    return "$verdict_ok"
+local repo=$1 auth=$2 clean=$3 host=$4 rc=0 v=0 rev_before rev_after current repaired=false
+update_moved=false
+log_line "update: origin URL set for this fetch (scrubbed back to the clean URL afterwards)"
+if ! git -C "$repo" remote set-url origin "$auth"; then
+log_line "could not set origin URL: BAD"
+return "$verdict_bad"
+fi
+git -C "$repo" config core.autocrlf false >/dev/null 2>&1 || true
+rev_before=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || rev_before=""
+history_sync "$repo" "$host" || v=$?
+if [[ $v -ne $verdict_ok ]]; then return "$v"; fi
+if [[ -z $rev_before ]] || ! git -C "$repo" merge-base "$rev_before" "refs/remotes/origin/$default_branch" >/dev/null 2>&1; then
+repaired=true
+log_line "fake-root detected: local history shares no merge-base with upstream; resetting to real upstream"
+fi
+rev_before=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || rev_before=""
+rc=0
+if [[ $host == "huggingface.co" ]]; then
+log_line "reset --mixed (moves HEAD + index, leaves already-downloaded binaries alone)"
+env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" reset --mixed "refs/remotes/origin/$default_branch" || rc=$?
+else
+log_line "reset --hard (deliberate force-sync to upstream)"
+env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" "${git_rewrite_args[@]}" reset --hard "refs/remotes/origin/$default_branch" || rc=$?
+fi
+if [[ $rc -ne 0 ]]; then
+log_line "reset failed (exit $rc): BAD (never reported as up-to-date)"
+return "$verdict_bad"
+fi
+current=$(git -C "$repo" symbolic-ref --short -q HEAD 2>/dev/null) || current=""
+if [[ -n $current ]]; then
+if [[ $current != "$default_branch" ]]; then
+git -C "$repo" branch -M "$default_branch" >/dev/null 2>&1 || log_line "WARNING: branch rename to $default_branch failed"
+fi
+else
+git -C "$repo" branch --force "$default_branch" "refs/remotes/origin/$default_branch" >/dev/null 2>&1 || true
+git -C "$repo" symbolic-ref HEAD "refs/heads/$default_branch" >/dev/null 2>&1 || true
+git -C "$repo" reset --mixed "refs/remotes/origin/$default_branch" >/dev/null 2>&1 || true
+log_line "detached HEAD attached to local branch $default_branch without touching the working tree"
+fi
+git -C "$repo" branch --set-upstream-to="origin/$default_branch" "$default_branch" >/dev/null 2>&1 || true
+if [[ $host != "huggingface.co" ]]; then
+log_line "note: tracked files were force-synced by reset --hard; binaries are re-materialized next"
+else
+log_line "note: no blanket worktree rewrite on HF (that would re-copy every binary); missing/stub files are restored by materialization"
+fi
+rc=0
+git -C "$repo" clean -fd -e .cache >/dev/null 2>&1 || rc=$?
+if [[ $rc -ne 0 ]]; then
+log_line "WARNING: git clean reported an issue (exit $rc); extra untracked files may remain"
+fi
+if [[ $repaired == true ]]; then
+git -C "$repo" reflog expire --expire=now --all >/dev/null 2>&1 || true
+git -C "$repo" gc --prune=now --quiet >/dev/null 2>&1 || true
+log_line "REPAIRED: fake local objects expired and pruned (reported as repaired, never as a re-download)"
+fi
+rev_after=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || rev_after=""
+if [[ -n $rev_before && -n $rev_after && $rev_before != "$rev_after" ]]; then
+update_moved=true
+log_line "commit comparison: $rev_before -> $rev_after (UPDATED)"
+else
+log_line "commit comparison: HEAD unchanged at ${rev_after:-unknown} (UP-TO-DATE; enabled checks still run)"
+fi
+return "$verdict_ok"
 }
 
 integrate_submodules(){
-    local repo=$1 out rc=0 v=0
-    if [[ ! -f $repo/.gitmodules ]]; then
-        log_line "submodules: none declared in this checkout"
-        return "$verdict_ok"
-    fi
-    if [[ $opt_submodules != true ]]; then
-        log_line "submodules SKIPPED by user this run (.gitmodules exists) - the archive is NOT complete without them"
-        return "$verdict_ok"
-    fi
-    log_line "submodules: update --init --recursive (separate step; cannot take the main repo down)"
-    out=$(new_temp)
-    run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" submodule update --init --recursive || rc=$?
-    if [[ $rc -ne 0 ]]; then
-        classify_failure "$rc" "$out" || v=$?
-        if [[ $v == "$verdict_network" ]]; then
-            log_line "submodule update hit the network: NETWORK-SKIP, retry next run"
-            return "$verdict_network"
-        fi
-        log_line "submodule update failed (exit $rc): BAD, continuing to materialization and verification"
-        return "$verdict_bad"
-    fi
-    log_line "submodules: recursive update complete"
-    return "$verdict_ok"
+local repo=$1 out rc=0 v=0
+if [[ ! -f $repo/.gitmodules ]]; then
+log_line "submodules: none declared in this checkout"
+return "$verdict_ok"
+fi
+if [[ $opt_submodules != true ]]; then
+log_line "submodules SKIPPED by user this run (.gitmodules exists) - the archive is NOT complete without them"
+return "$verdict_ok"
+fi
+log_line "submodules: update --init --recursive (separate step; cannot take the main repo down)"
+out=$(new_temp)
+run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" submodule update --init --recursive || rc=$?
+if [[ $rc -ne 0 ]]; then
+classify_failure "$rc" "$out" || v=$?
+if [[ $v == "$verdict_network" ]]; then
+log_line "submodule update hit the network: NETWORK-SKIP, retry next run"
+return "$verdict_network"
+fi
+log_line "submodule update failed (exit $rc): BAD, continuing to materialization and verification"
+return "$verdict_bad"
+fi
+log_line "submodules: recursive update complete"
+return "$verdict_ok"
 }
 
 strategy_lfs_pull(){
-    local repo=$1 out=$2 rc=0 v=0
-    log_line "materialization strategy 1: git lfs pull with smudge explicitly ON"
-    run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=0 git -C "$repo" "${git_rewrite_args[@]}" lfs pull origin || rc=$?
-    if [[ $rc -eq 0 ]]; then return "$verdict_ok"; fi
-    log_line "git lfs pull exit code $rc"
-    classify_failure "$rc" "$out" || v=$?
-    return "$v"
+local repo=$1 out=$2 rc=0 v=0
+log_line "materialization strategy 1: git lfs pull with smudge explicitly ON"
+run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=0 git -C "$repo" "${git_rewrite_args[@]}" lfs pull origin || rc=$?
+if [[ $rc -eq 0 ]]; then return "$verdict_ok"; fi
+log_line "git lfs pull exit code $rc"
+classify_failure "$rc" "$out" || v=$?
+return "$v"
 }
 
 strategy_resmudge(){
-    local repo=$1 report=$2 line rel rc fails=0
-    log_line "materialization strategy 2: forced re-smudge (delete + restore from index; the only way to trigger the Xet agent)"
-    while IFS= read -r line; do
-        if [[ $line != POINTER$'\t'* ]]; then continue; fi
-        rel=${line#POINTER$'\t'}
-        if [[ -z $rel ]]; then continue; fi
-        rm -f -- "$repo/$rel"
-        rc=0
-        env GIT_LFS_SKIP_SMUDGE=0 git -C "$repo" checkout -- "$rel" || rc=$?
-        if [[ $rc -ne 0 ]]; then
-            fails=$((fails+1))
-            log_line "re-smudge could not restore '$rel' (exit $rc); it stays counted as pending"
-        fi
-    done <<< "$report"
-    if [[ $fails -gt 0 ]]; then log_line "re-smudge failures: $fails"; fi
-    return 0
+local repo=$1 report=$2 line rel rc fails=0
+log_line "materialization strategy 2: forced re-smudge (delete + restore from index; the only way to trigger the Xet agent)"
+while IFS= read -r line; do
+if [[ $line != POINTER$'\t'* ]]; then continue; fi
+rel=${line#POINTER$'\t'}
+if [[ -z $rel ]]; then continue; fi
+rm -f -- "$repo/$rel"
+rc=0
+env GIT_LFS_SKIP_SMUDGE=0 git -C "$repo" checkout -- "$rel" || rc=$?
+if [[ $rc -ne 0 ]]; then
+fails=$((fails+1))
+log_line "re-smudge could not restore '$rel' (exit $rc); it stays counted as pending"
+fi
+done <<< "$report"
+if [[ $fails -gt 0 ]]; then log_line "re-smudge failures: $fails"; fi
+return 0
 }
 
 hide_fallback_cache(){
-    local repo=$1 gitdir exclude
-    gitdir=$(git -C "$repo" rev-parse --absolute-git-dir 2>/dev/null) || gitdir=""
-    if [[ -z $gitdir ]]; then
-        log_line "WARNING: cannot resolve the git dir; download cache not excluded"
-        return 0
-    fi
-    mkdir -p -- "$gitdir/info" 2>/dev/null || true
-    exclude=$gitdir/info/exclude
-    touch -- "$exclude" 2>/dev/null || true
-    if ! grep -qxF '.cache/' -- "$exclude" 2>/dev/null; then
-        printf '.cache/\n' >> "$exclude" 2>/dev/null || log_line "WARNING: could not write the local exclude file"
-    fi
-    log_line "download cache hidden via the repo's LOCAL exclude file (never a tracked ignore file)"
-    return 0
+local repo=$1 gitdir exclude
+gitdir=$(git -C "$repo" rev-parse --absolute-git-dir 2>/dev/null) || gitdir=""
+if [[ -z $gitdir ]]; then
+log_line "WARNING: cannot resolve the git dir; download cache not excluded"
+return 0
+fi
+mkdir -p -- "$gitdir/info" 2>/dev/null || true
+exclude=$gitdir/info/exclude
+touch -- "$exclude" 2>/dev/null || true
+if ! grep -qxF '.cache/' -- "$exclude" 2>/dev/null; then
+printf '.cache/\n' >> "$exclude" 2>/dev/null || log_line "WARNING: could not write the local exclude file"
+fi
+log_line "download cache hidden via the repo's LOCAL exclude file (never a tracked ignore file)"
+return 0
 }
 
 snapshot_fallback(){
-    local repo=$1 target=$2 sha="" out rc=0 report count tool
-    local -a rev_args=() type_args=()
-    sha=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || sha=""
-    if [[ -z $sha ]]; then
-        log_line "HEAD unresolvable: the revision argument is OMITTED entirely (an empty one aborts the CLI)"
-    else
-        rev_args=(--revision "$sha")
-        log_line "snapshot fallback pinned to the exact cloned HEAD: $sha"
-    fi
-    if [[ -n $url_hf_type && $url_hf_type != "model" ]]; then type_args=(--repo-type "$url_hf_type"); fi
-    hide_fallback_cache "$repo"
-    out=$(new_temp)
-    for tool in hf huggingface-cli; do
-        if command -v "$tool" >/dev/null 2>&1; then
-            log_line "materialization strategy 3: snapshot fallback via $tool download"
-            rc=0
-            run_logged_capture "$out" "$tool" download "$url_hf_id" --local-dir "$target" ${rev_args[@]+"${rev_args[@]}"} ${type_args[@]+"${type_args[@]}"} --max-workers 8 || rc=$?
-            log_line "$tool download exit code $rc"
-            if [[ $rc -eq 0 ]]; then
-                report=$(pointer_scan "$repo") || true
-                count=$(scan_count "$report")
-                if [[ $count == "0" ]]; then return "$verdict_ok"; fi
-            fi
-        fi
-    done
-    if command -v uvx >/dev/null 2>&1; then
-        log_line "snapshot fallback via uvx hf download"
-        rc=0
-        run_logged_capture "$out" uvx hf download "$url_hf_id" --local-dir "$target" ${rev_args[@]+"${rev_args[@]}"} ${type_args[@]+"${type_args[@]}"} --max-workers 8 || rc=$?
-        log_line "uvx hf download exit code $rc"
-        if [[ $rc -eq 0 ]]; then
-            report=$(pointer_scan "$repo") || true
-            count=$(scan_count "$report")
-            if [[ $count == "0" ]]; then return "$verdict_ok"; fi
-        fi
-        log_line "snapshot fallback via uvx --from huggingface_hub hf download"
-        rc=0
-        run_logged_capture "$out" uvx --from huggingface_hub hf download "$url_hf_id" --local-dir "$target" ${rev_args[@]+"${rev_args[@]}"} ${type_args[@]+"${type_args[@]}"} --max-workers 8 || rc=$?
-        log_line "uvx --from huggingface_hub exit code $rc"
-        if [[ $rc -eq 0 ]]; then
-            report=$(pointer_scan "$repo") || true
-            count=$(scan_count "$report")
-            if [[ $count == "0" ]]; then return "$verdict_ok"; fi
-        fi
-    fi
-    if command -v python3 >/dev/null 2>&1; then
-        log_line "snapshot fallback via single-line python3 snapshot_download"
-        rc=0
-        run_logged_capture "$out" python3 -c 'import sys; from huggingface_hub import snapshot_download; rid,ld,rev,rt=sys.argv[1:5]; snapshot_download(repo_id=rid, local_dir=ld, revision=(rev or None), repo_type=(rt or None), max_workers=8)' "$url_hf_id" "$target" "$sha" "$url_hf_type" || rc=$?
-        log_line "python3 snapshot_download exit code $rc"
-        if [[ $rc -eq 0 ]]; then
-            report=$(pointer_scan "$repo") || true
-            count=$(scan_count "$report")
-            if [[ $count == "0" ]]; then return "$verdict_ok"; fi
-        fi
-        log_line "retrying snapshot_download WITHOUT the worker-count argument (some builds reject it)"
-        rc=0
-        run_logged_capture "$out" python3 -c 'import sys; from huggingface_hub import snapshot_download; rid,ld,rev,rt=sys.argv[1:5]; snapshot_download(repo_id=rid, local_dir=ld, revision=(rev or None), repo_type=(rt or None))' "$url_hf_id" "$target" "$sha" "$url_hf_type" || rc=$?
-        log_line "python3 snapshot_download (no max_workers) exit code $rc"
-        if [[ $rc -eq 0 ]]; then
-            report=$(pointer_scan "$repo") || true
-            count=$(scan_count "$report")
-            if [[ $count == "0" ]]; then return "$verdict_ok"; fi
-        fi
-    fi
-    return "$verdict_bad"
+local repo=$1 target=$2 sha="" out rc=0 report count tool
+local -a rev_args=() type_args=()
+sha=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || sha=""
+if [[ -z $sha ]]; then
+log_line "HEAD unresolvable: the revision argument is OMITTED entirely (an empty one aborts the CLI)"
+else
+rev_args=(--revision "$sha")
+log_line "snapshot fallback pinned to the exact cloned HEAD: $sha"
+fi
+if [[ -n $url_hf_type && $url_hf_type != "model" ]]; then type_args=(--repo-type "$url_hf_type"); fi
+hide_fallback_cache "$repo"
+out=$(new_temp)
+for tool in hf huggingface-cli; do
+if command -v "$tool" >/dev/null 2>&1; then
+log_line "materialization strategy 3: snapshot fallback via $tool download"
+rc=0
+run_logged_capture "$out" "$tool" download "$url_hf_id" --local-dir "$target" ${rev_args[@]+"${rev_args[@]}"} ${type_args[@]+"${type_args[@]}"} --max-workers 8 || rc=$?
+log_line "$tool download exit code $rc"
+if [[ $rc -eq 0 ]]; then
+report=$(pointer_scan "$repo") || true
+count=$(scan_count "$report")
+if [[ $count == "0" ]]; then return "$verdict_ok"; fi
+fi
+fi
+done
+if command -v uvx >/dev/null 2>&1; then
+log_line "snapshot fallback via uvx hf download"
+rc=0
+run_logged_capture "$out" uvx hf download "$url_hf_id" --local-dir "$target" ${rev_args[@]+"${rev_args[@]}"} ${type_args[@]+"${type_args[@]}"} --max-workers 8 || rc=$?
+log_line "uvx hf download exit code $rc"
+if [[ $rc -eq 0 ]]; then
+report=$(pointer_scan "$repo") || true
+count=$(scan_count "$report")
+if [[ $count == "0" ]]; then return "$verdict_ok"; fi
+fi
+log_line "snapshot fallback via uvx --from huggingface_hub hf download"
+rc=0
+run_logged_capture "$out" uvx --from huggingface_hub hf download "$url_hf_id" --local-dir "$target" ${rev_args[@]+"${rev_args[@]}"} ${type_args[@]+"${type_args[@]}"} --max-workers 8 || rc=$?
+log_line "uvx --from huggingface_hub exit code $rc"
+if [[ $rc -eq 0 ]]; then
+report=$(pointer_scan "$repo") || true
+count=$(scan_count "$report")
+if [[ $count == "0" ]]; then return "$verdict_ok"; fi
+fi
+fi
+if command -v python3 >/dev/null 2>&1; then
+log_line "snapshot fallback via single-line python3 snapshot_download"
+rc=0
+run_logged_capture "$out" python3 -c 'import sys; from huggingface_hub import snapshot_download; rid,ld,rev,rt=sys.argv[1:5]; snapshot_download(repo_id=rid, local_dir=ld, revision=(rev or None), repo_type=(rt or None), max_workers=8)' "$url_hf_id" "$target" "$sha" "$url_hf_type" || rc=$?
+log_line "python3 snapshot_download exit code $rc"
+if [[ $rc -eq 0 ]]; then
+report=$(pointer_scan "$repo") || true
+count=$(scan_count "$report")
+if [[ $count == "0" ]]; then return "$verdict_ok"; fi
+fi
+log_line "retrying snapshot_download WITHOUT the worker-count argument (some builds reject it)"
+rc=0
+run_logged_capture "$out" python3 -c 'import sys; from huggingface_hub import snapshot_download; rid,ld,rev,rt=sys.argv[1:5]; snapshot_download(repo_id=rid, local_dir=ld, revision=(rev or None), repo_type=(rt or None))' "$url_hf_id" "$target" "$sha" "$url_hf_type" || rc=$?
+log_line "python3 snapshot_download (no max_workers) exit code $rc"
+if [[ $rc -eq 0 ]]; then
+report=$(pointer_scan "$repo") || true
+count=$(scan_count "$report")
+if [[ $count == "0" ]]; then return "$verdict_ok"; fi
+fi
+fi
+return "$verdict_bad"
 }
 
 materialize_binaries(){
-    local repo=$1 target=$2 host=$3 attempts=2 attempt=1 report count pull_v=0 lastout line rel kind shown=0
-    local net_seen=false
-    if [[ $host == "huggingface.co" ]]; then attempts=3; fi
-    lastout=$(new_temp)
-    register_local_filters "$repo"
-    while [[ $attempt -le $attempts ]]; do
-        report=$(pointer_scan "$repo") || true
-        count=$(scan_count "$report")
-        if [[ $count == "0" ]]; then
-            log_line "materialization proof: 0 pending files (pass $attempt)"
-            return "$verdict_ok"
-        fi
-        if [[ $count == "-1" ]]; then
-            log_line "truth detector UNKNOWN: inventory unreadable; retries and fallback still run (never read as 0)"
-        else
-            log_line "pass $attempt/$attempts: $count pointer/missing file(s) pending"
-        fi
-        pull_v=0
-        strategy_lfs_pull "$repo" "$lastout" || pull_v=$?
-        kind=$(classify_access "$lastout")
-        if [[ -n $kind ]]; then
-            log_line "materialization refused by the host ($kind): zero retries - $(access_hint "$host")"
-            return "$verdict_bad"
-        fi
-        if [[ -n $(classify_network "$lastout") ]]; then net_seen=true; fi
-        report=$(pointer_scan "$repo") || true
-        count=$(scan_count "$report")
-        if [[ $count == "0" ]]; then
-            log_line "materialization proof: 0 pending after git lfs pull"
-            return "$verdict_ok"
-        fi
-        strategy_resmudge "$repo" "$report"
-        report=$(pointer_scan "$repo") || true
-        count=$(scan_count "$report")
-        if [[ $count == "0" ]]; then
-            log_line "materialization proof: 0 pending after forced re-smudge"
-            return "$verdict_ok"
-        fi
-        attempt=$((attempt+1))
-        if [[ $attempt -le $attempts ]]; then
-            log_line "sleeping 5s before the next materialization pass"
-            sleep 5
-        fi
-    done
-    if [[ $host == "huggingface.co" ]]; then
-        snapshot_fallback "$repo" "$target" || true
-        report=$(pointer_scan "$repo") || true
-        count=$(scan_count "$report")
-        if [[ $count == "0" ]]; then
-            log_line "materialization proof: 0 pending after the pinned snapshot fallback"
-            return "$verdict_ok"
-        fi
-    else
-        log_line "no snapshot fallback exists for this host (that API is Hugging Face only); reporting honestly"
-    fi
-    if [[ $count == "-1" ]]; then
-        log_line "FINAL materialization verdict UNKNOWN: the inventory could not be read"
-        return "$verdict_unknown"
-    fi
-    if [[ $net_seen == true ]]; then
-        log_line "FINAL materialization verdict NETWORK-SKIP: nothing is broken, retry next run"
-        return "$verdict_network"
-    fi
-    log_line "FINAL materialization verdict BAD: $count file(s) still pointers or missing - this archive is INCOMPLETE"
-    while IFS= read -r line; do
-        if [[ $line == POINTER$'\t'* ]]; then
-            rel=${line#POINTER$'\t'}
-            log_line "  still pending: $rel"
-            shown=$((shown+1))
-            if [[ $shown -ge 20 ]]; then
-                log_line "  (further pending paths suppressed in the log; the count above is complete)"
-                break
-            fi
-        fi
-    done <<< "$report"
-    return "$verdict_bad"
+local repo=$1 target=$2 host=$3 attempts=2 attempt=1 report count pull_v=0 lastout line rel kind shown=0
+local net_seen=false
+if [[ $host == "huggingface.co" ]]; then attempts=3; fi
+lastout=$(new_temp)
+register_local_filters "$repo"
+while [[ $attempt -le $attempts ]]; do
+report=$(pointer_scan "$repo") || true
+count=$(scan_count "$report")
+if [[ $count == "0" ]]; then
+log_line "materialization proof: 0 pending files (pass $attempt)"
+return "$verdict_ok"
+fi
+if [[ $count == "-1" ]]; then
+log_line "truth detector UNKNOWN: inventory unreadable; retries and fallback still run (never read as 0)"
+else
+log_line "pass $attempt/$attempts: $count pointer/missing file(s) pending"
+fi
+pull_v=0
+strategy_lfs_pull "$repo" "$lastout" || pull_v=$?
+kind=$(classify_access "$lastout")
+if [[ -n $kind ]]; then
+log_line "materialization refused by the host ($kind): zero retries - $(access_hint "$host")"
+return "$verdict_bad"
+fi
+if [[ -n $(classify_network "$lastout") ]]; then net_seen=true; fi
+report=$(pointer_scan "$repo") || true
+count=$(scan_count "$report")
+if [[ $count == "0" ]]; then
+log_line "materialization proof: 0 pending after git lfs pull"
+return "$verdict_ok"
+fi
+strategy_resmudge "$repo" "$report"
+report=$(pointer_scan "$repo") || true
+count=$(scan_count "$report")
+if [[ $count == "0" ]]; then
+log_line "materialization proof: 0 pending after forced re-smudge"
+return "$verdict_ok"
+fi
+attempt=$((attempt+1))
+if [[ $attempt -le $attempts ]]; then
+log_line "sleeping 5s before the next materialization pass"
+sleep 5
+fi
+done
+if [[ $host == "huggingface.co" ]]; then
+snapshot_fallback "$repo" "$target" || true
+report=$(pointer_scan "$repo") || true
+count=$(scan_count "$report")
+if [[ $count == "0" ]]; then
+log_line "materialization proof: 0 pending after the pinned snapshot fallback"
+return "$verdict_ok"
+fi
+else
+log_line "no snapshot fallback exists for this host (that API is Hugging Face only); reporting honestly"
+fi
+if [[ $count == "-1" ]]; then
+log_line "FINAL materialization verdict UNKNOWN: the inventory could not be read"
+return "$verdict_unknown"
+fi
+if [[ $net_seen == true ]]; then
+log_line "FINAL materialization verdict NETWORK-SKIP: nothing is broken, retry next run"
+return "$verdict_network"
+fi
+log_line "FINAL materialization verdict BAD: $count file(s) still pointers or missing - this archive is INCOMPLETE"
+while IFS= read -r line; do
+if [[ $line == POINTER$'\t'* ]]; then
+rel=${line#POINTER$'\t'}
+log_line "  still pending: $rel"
+shown=$((shown+1))
+if [[ $shown -ge 20 ]]; then
+log_line "  (further pending paths suppressed in the log; the count above is complete)"
+break
+fi
+fi
+done <<< "$report"
+return "$verdict_bad"
 }
 
 process_item(){
-    local idx=$1 clean auth target host state v=0 attempt sub_bad=false
-    if ! parse_source_url "${it_url[idx]}"; then
-        it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="URL rejected at process time"
-        return 1
-    fi
-    host=$url_host
-    clean=$(build_git_url)
-    auth=$(auth_url_for_host "$clean" "$host")
-    target=${it_target[idx]}
-    current_target=$target
-    current_index=$idx
-    log_line "host=$host kind=$url_kind category=${it_cat[idx]:-<none>}"
-    log_line "git URL (clean): $clean"
-    log_line "destination: $target"
-    log_line "run options: verify=$opt_verify submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
-    if [[ $target != "$repo_root"/* ]]; then
-        log_line "refuse: resolved target escapes the repo root"
-        it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="target escapes repo root"
-        current_target=""; current_index=-1
-        return 1
-    fi
-    if [[ -e $target && ! -d $target ]]; then
-        log_line "refuse: target exists and is not a directory"
-        it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="target is not a directory"
-        current_target=""; current_index=-1
-        return 1
-    fi
-    if is_git_repo "$target"; then
-        state="update"
-        log_line "start state: git history exists -> UPDATE (detected with rev-parse, not by testing .git)"
-    elif [[ -d $target ]] && dir_nonempty "$target"; then
-        log_line "refuse: non-empty folder without git history (attach mode is not part of v0)"
-        it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="non-empty non-repo folder refused"
-        current_target=""; current_index=-1
-        return 1
-    else
-        state="clone"
-        log_line "start state: nothing there -> CLONE"
-    fi
-    if [[ $state == "clone" ]]; then
-        mkdir -p -- "$(dirname -- "$target")" 2>/dev/null || true
-        attempt=1
-        while :; do
-            v=0
-            clone_fresh "$auth" "$target" "$clean" || v=$?
-            if [[ $v == "$verdict_ok" ]]; then break; fi
-            if [[ $v == "$verdict_bad" ]]; then break; fi
-            if [[ $attempt -ge 3 ]]; then break; fi
-            log_line "clone retry $attempt/3 in 5s (network/unknown only; access failures never retry)"
-            sleep 5
-            attempt=$((attempt+1))
-        done
-        if [[ $v -ne $verdict_ok ]]; then
-            it_status[idx]=$(verdict_name "$v"); it_action[idx]="failed"; it_reason[idx]="clone failed"
-            scrub_remote_token "$target" "$clean"
-            current_target=""; current_index=-1
-            return 1
-        fi
-        v=0
-        history_sync "$target" "$host" || v=$?
-        if [[ $v -ne $verdict_ok ]]; then
-            it_status[idx]=$(verdict_name "$v"); it_action[idx]="failed"; it_reason[idx]="history sync failed after clone"
-            scrub_remote_token "$target" "$clean"
-            current_target=""; current_index=-1
-            return 1
-        fi
-        it_action[idx]="new"
-    else
-        attempt=1
-        while :; do
-            v=0
-            update_existing "$target" "$auth" "$clean" "$host" || v=$?
-            if [[ $v == "$verdict_ok" ]]; then break; fi
-            if [[ $v == "$verdict_bad" ]]; then break; fi
-            if [[ $attempt -ge 3 ]]; then break; fi
-            log_line "update retry $attempt/3 in 5s"
-            sleep 5
-            attempt=$((attempt+1))
-        done
-        if [[ $v -ne $verdict_ok ]]; then
-            it_status[idx]=$(verdict_name "$v"); it_action[idx]="failed"; it_reason[idx]="update/history sync failed"
-            scrub_remote_token "$target" "$clean"
-            current_target=""; current_index=-1
-            return 1
-        fi
-        if [[ $update_moved == true ]]; then
-            it_action[idx]="updated"
-        else
-            it_action[idx]="current"
-        fi
-    fi
-    v=0
-    integrate_submodules "$target" || v=$?
-    if [[ $v == "$verdict_network" ]]; then
-        it_status[idx]="NETWORK-SKIP"; it_action[idx]="failed"; it_reason[idx]="submodule fetch hit the network; retry next run"
-        scrub_remote_token "$target" "$clean"
-        current_target=""; current_index=-1
-        return 1
-    fi
-    if [[ $v -ne $verdict_ok ]]; then sub_bad=true; fi
-    if [[ $opt_submodules != true && -f $target/.gitmodules ]]; then
-        it_skipped[idx]="${it_skipped[idx]:+${it_skipped[idx]}, }submodules"
-    fi
-    v=0
-    materialize_binaries "$target" "$target" "$host" || v=$?
-    if [[ $v -ne $verdict_ok ]]; then
-        it_status[idx]=$(verdict_name "$v"); it_action[idx]="failed"; it_reason[idx]="binaries not fully materialized"
-        scrub_remote_token "$target" "$clean"
-        current_target=""; current_index=-1
-        return 1
-    fi
-    v=0
-    v_commits="-"; v_size="-"
-    verify_item "$target" "$host" || v=$?
-    if [[ $sub_bad == true ]]; then
-        v=$(combine_verdict "$v" "$verdict_bad")
-        it_reason[idx]="submodule update failed; archive incomplete"
-    fi
-    scrub_remote_token "$target" "$clean"
-    it_commits[idx]=$v_commits
-    it_size[idx]=$v_size
-    it_status[idx]=$(verdict_name "$v")
-    if [[ $v == "$verdict_ok" ]]; then
-        if [[ -n ${it_skipped[idx]} ]]; then
-            it_reason[idx]="passed enabled checks; SKIPPED: ${it_skipped[idx]}"
-        else
-            it_reason[idx]="verified complete"
-        fi
-    elif [[ -z ${it_reason[idx]} || ${it_reason[idx]} == "parsed" || ${it_reason[idx]} == "probe OK" ]]; then
-        it_reason[idx]="verification did not prove completeness"
-    fi
-    current_target=""; current_index=-1
-    if [[ $v == "$verdict_ok" ]]; then return 0; fi
-    return 1
+local idx=$1 clean auth target host state v=0 attempt sub_bad=false
+if ! parse_source_url "${it_url[idx]}"; then
+it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="URL rejected at process time"
+return 1
+fi
+host=$url_host
+clean=$(build_git_url)
+auth=$(auth_url_for_host "$clean" "$host")
+target=${it_target[idx]}
+current_target=$target
+current_index=$idx
+log_line "host=$host kind=$url_kind category=${it_cat[idx]:-<none>}"
+log_line "git URL (clean): $clean"
+log_line "destination: $target"
+log_line "run options: verify=$opt_verify submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
+if [[ $target != "$repo_root"/* ]]; then
+log_line "refuse: resolved target escapes the repo root"
+it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="target escapes repo root"
+current_target=""; current_index=-1
+return 1
+fi
+if [[ -e $target && ! -d $target ]]; then
+log_line "refuse: target exists and is not a directory"
+it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="target is not a directory"
+current_target=""; current_index=-1
+return 1
+fi
+if is_git_repo "$target"; then
+state="update"
+log_line "start state: git history exists -> UPDATE (detected with rev-parse, not by testing .git)"
+elif [[ -d $target ]] && dir_nonempty "$target"; then
+log_line "refuse: non-empty folder without git history (attach mode is not part of v0)"
+it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="non-empty non-repo folder refused"
+current_target=""; current_index=-1
+return 1
+else
+state="clone"
+log_line "start state: nothing there -> CLONE"
+fi
+if [[ $state == "clone" ]]; then
+mkdir -p -- "$(dirname -- "$target")" 2>/dev/null || true
+attempt=1
+while :; do
+v=0
+clone_fresh "$auth" "$target" "$clean" || v=$?
+if [[ $v == "$verdict_ok" ]]; then break; fi
+if [[ $v == "$verdict_bad" ]]; then break; fi
+if [[ $attempt -ge 3 ]]; then break; fi
+log_line "clone retry $attempt/3 in 5s (network/unknown only; access failures never retry)"
+sleep 5
+attempt=$((attempt+1))
+done
+if [[ $v -ne $verdict_ok ]]; then
+it_status[idx]=$(verdict_name "$v"); it_action[idx]="failed"; it_reason[idx]="clone failed"
+scrub_remote_token "$target" "$clean"
+current_target=""; current_index=-1
+return 1
+fi
+v=0
+history_sync "$target" "$host" || v=$?
+if [[ $v -ne $verdict_ok ]]; then
+it_status[idx]=$(verdict_name "$v"); it_action[idx]="failed"; it_reason[idx]="history sync failed after clone"
+scrub_remote_token "$target" "$clean"
+current_target=""; current_index=-1
+return 1
+fi
+it_action[idx]="new"
+else
+attempt=1
+while :; do
+v=0
+update_existing "$target" "$auth" "$clean" "$host" || v=$?
+if [[ $v == "$verdict_ok" ]]; then break; fi
+if [[ $v == "$verdict_bad" ]]; then break; fi
+if [[ $attempt -ge 3 ]]; then break; fi
+log_line "update retry $attempt/3 in 5s"
+sleep 5
+attempt=$((attempt+1))
+done
+if [[ $v -ne $verdict_ok ]]; then
+it_status[idx]=$(verdict_name "$v"); it_action[idx]="failed"; it_reason[idx]="update/history sync failed"
+scrub_remote_token "$target" "$clean"
+current_target=""; current_index=-1
+return 1
+fi
+if [[ $update_moved == true ]]; then
+it_action[idx]="updated"
+else
+it_action[idx]="current"
+fi
+fi
+v=0
+integrate_submodules "$target" || v=$?
+if [[ $v == "$verdict_network" ]]; then
+it_status[idx]="NETWORK-SKIP"; it_action[idx]="failed"; it_reason[idx]="submodule fetch hit the network; retry next run"
+scrub_remote_token "$target" "$clean"
+current_target=""; current_index=-1
+return 1
+fi
+if [[ $v -ne $verdict_ok ]]; then sub_bad=true; fi
+if [[ $opt_submodules != true && -f $target/.gitmodules ]]; then
+it_skipped[idx]="${it_skipped[idx]:+${it_skipped[idx]}, }submodules"
+fi
+v=0
+materialize_binaries "$target" "$target" "$host" || v=$?
+if [[ $v -ne $verdict_ok ]]; then
+it_status[idx]=$(verdict_name "$v"); it_action[idx]="failed"; it_reason[idx]="binaries not fully materialized"
+scrub_remote_token "$target" "$clean"
+current_target=""; current_index=-1
+return 1
+fi
+v=0
+v_commits="-"; v_size="-"
+verify_item "$target" "$host" || v=$?
+if [[ $sub_bad == true ]]; then
+v=$(combine_verdict "$v" "$verdict_bad")
+it_reason[idx]="submodule update failed; archive incomplete"
+fi
+scrub_remote_token "$target" "$clean"
+it_commits[idx]=$v_commits
+it_size[idx]=$v_size
+it_status[idx]=$(verdict_name "$v")
+if [[ $v == "$verdict_ok" ]]; then
+if [[ -n ${it_skipped[idx]} ]]; then
+it_reason[idx]="passed enabled checks; SKIPPED: ${it_skipped[idx]}"
+else
+it_reason[idx]="verified complete"
+fi
+elif [[ -z ${it_reason[idx]} || ${it_reason[idx]} == "parsed" || ${it_reason[idx]} == "probe OK" ]]; then
+it_reason[idx]="verification did not prove completeness"
+fi
+current_target=""; current_index=-1
+if [[ $v == "$verdict_ok" ]]; then return 0; fi
+return 1
 }
 note_skipped(){
-    local i=${current_index:-}
-    if is_number "$i"; then
-        it_skipped[i]="${it_skipped[i]:+${it_skipped[i]}, }$1"
-    fi
-    return 0
+local i=${current_index:-}
+if is_number "$i"; then
+it_skipped[i]="${it_skipped[i]:+${it_skipped[i]}, }$1"
+fi
+return 0
 }
 
 repo_uses_xet(){
-    local repo=$1
-    if git -C "$repo" grep -q -I -e 'filter[[:space:]]*=[[:space:]]*xet' HEAD -- '*.gitattributes' 2>/dev/null; then
-        return 0
-    fi
-    return 1
+local repo=$1
+if git -C "$repo" grep -q -I -e 'filter[[:space:]]*=[[:space:]]*xet' HEAD -- '*.gitattributes' 2>/dev/null; then
+return 0
+fi
+return 1
 }
 
 verify_object_database(){
-    local repo=$1 out rc=0
-    out=$(new_temp)
-    log_line "verification: git fsck --no-dangling --full (never --connectivity-only, which cannot see blob contents)"
-    run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" fsck --no-dangling --full || rc=$?
-    if [[ $rc -eq 0 ]]; then
-        if grep -Eiq '^warning' -- "$out" 2>/dev/null; then
-            log_line "note: fsck warnings describe odd-but-real upstream objects; informational, never repaired"
-        fi
-        log_line "object database: OK (every object matches its own hash)"
-        return "$verdict_ok"
-    fi
-    if [[ $rc -eq 124 || $rc -eq 137 ]]; then
-        log_line "object database: UNKNOWN (killed with exit $rc; a kill is never a verdict)"
-        return "$verdict_unknown"
-    fi
-    if grep -Eiq '^(error|fatal)|missing (blob|tree|commit|tag)|corrupt|checksum mismatch|hash mismatch|inflate:|unable to (read|open)|bad (object|pack|signature)|invalid sha1' -- "$out" 2>/dev/null; then
-        log_line "object database: BAD. fsck detects, it does not repair; rerun to re-fetch, or re-clone"
-        return "$verdict_bad"
-    fi
-    log_line "object database: UNKNOWN (exit $rc without a recognisable signature; fail closed)"
-    return "$verdict_unknown"
+local repo=$1 out rc=0
+out=$(new_temp)
+log_line "verification: git fsck --no-dangling --full (never --connectivity-only, which cannot see blob contents)"
+run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" fsck --no-dangling --full || rc=$?
+if [[ $rc -eq 0 ]]; then
+if grep -Eiq '^warning' -- "$out" 2>/dev/null; then
+log_line "note: fsck warnings describe odd-but-real upstream objects; informational, never repaired"
+fi
+log_line "object database: OK (every object matches its own hash)"
+return "$verdict_ok"
+fi
+if [[ $rc -eq 124 || $rc -eq 137 ]]; then
+log_line "object database: UNKNOWN (killed with exit $rc; a kill is never a verdict)"
+return "$verdict_unknown"
+fi
+if grep -Eiq '^(error|fatal)|missing (blob|tree|commit|tag)|corrupt|checksum mismatch|hash mismatch|inflate:|unable to (read|open)|bad (object|pack|signature)|invalid sha1' -- "$out" 2>/dev/null; then
+log_line "object database: BAD. fsck detects, it does not repair; rerun to re-fetch, or re-clone"
+return "$verdict_bad"
+fi
+log_line "object database: UNKNOWN (exit $rc without a recognisable signature; fail closed)"
+return "$verdict_unknown"
 }
 
 verify_lfs_payloads(){
-    local repo=$1 listing out rc=0 n=0 line
-    listing=$(new_temp)
-    if ! git -C "$repo" lfs ls-files > "$listing" 2>/dev/null; then
-        log_line "LFS listing FAILED: UNKNOWN (a crashed listing is never 'nothing to verify')"
-        return "$verdict_unknown"
-    fi
-    while IFS= read -r line; do
-        if [[ -n $line ]]; then n=$((n+1)); fi
-    done < "$listing"
-    if [[ $n -eq 0 ]]; then
-        log_line "LFS payloads: listing proven empty at this checkout - nothing to verify"
-        return "$verdict_ok"
-    fi
-    log_line "LFS payloads: $n tracked file(s); git lfs fsck re-hashes every stored payload (the expensive check)"
-    out=$(new_temp)
-    run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" lfs fsck || rc=$?
-    if [[ $rc -eq 0 ]]; then
-        log_line "LFS payloads: OK (SHA-256 payloads match their OIDs)"
-        return "$verdict_ok"
-    fi
-    if [[ $rc -eq 124 || $rc -eq 137 ]]; then
-        log_line "LFS payloads: UNKNOWN (killed with exit $rc)"
-        return "$verdict_unknown"
-    fi
-    if repo_uses_xet "$repo"; then
-        log_line "WARNING: git-lfs complained on a Xet-managed repo (exit $rc); git-lfs cannot validate Xet payloads"
-        log_line "this is NOT proven corruption, and NOT a pass: recorded as a skipped proof, bytes are still proven by the pointer scan"
-        note_skipped "lfs fsck (Xet payloads not validatable by git-lfs)"
-        return "$verdict_ok"
-    fi
-    log_line "LFS payloads: BAD (exit $rc)"
-    return "$verdict_bad"
+local repo=$1 listing out rc=0 n=0 line
+listing=$(new_temp)
+if ! git -C "$repo" lfs ls-files > "$listing" 2>/dev/null; then
+log_line "LFS listing FAILED: UNKNOWN (a crashed listing is never 'nothing to verify')"
+return "$verdict_unknown"
+fi
+while IFS= read -r line; do
+if [[ -n $line ]]; then n=$((n+1)); fi
+done < "$listing"
+if [[ $n -eq 0 ]]; then
+log_line "LFS payloads: listing proven empty at this checkout - nothing to verify"
+return "$verdict_ok"
+fi
+log_line "LFS payloads: $n tracked file(s); git lfs fsck re-hashes every stored payload (the expensive check)"
+out=$(new_temp)
+run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" lfs fsck || rc=$?
+if [[ $rc -eq 0 ]]; then
+log_line "LFS payloads: OK (SHA-256 payloads match their OIDs)"
+return "$verdict_ok"
+fi
+if [[ $rc -eq 124 || $rc -eq 137 ]]; then
+log_line "LFS payloads: UNKNOWN (killed with exit $rc)"
+return "$verdict_unknown"
+fi
+if repo_uses_xet "$repo"; then
+log_line "WARNING: git-lfs complained on a Xet-managed repo (exit $rc); git-lfs cannot validate Xet payloads"
+log_line "this is NOT proven corruption, and NOT a pass: recorded as a skipped proof, bytes are still proven by the pointer scan"
+note_skipped "lfs fsck (Xet payloads not validatable by git-lfs)"
+return "$verdict_ok"
+fi
+log_line "LFS payloads: BAD (exit $rc)"
+return "$verdict_bad"
 }
 
 verify_submodule_objects(){
-    local repo=$1 out rc=0
-    if [[ ! -f $repo/.gitmodules ]]; then
-        log_line "submodule objects: none declared"
-        return "$verdict_ok"
-    fi
-    if [[ $opt_submodules != true ]]; then
-        log_line "submodule objects: not examined (submodules were skipped this run; already recorded as SKIPPED)"
-        return "$verdict_ok"
-    fi
-    out=$(new_temp)
-    log_line "submodule objects: fsck every initialised submodule recursively (gitlinks are invisible to the pointer scan)"
-    run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" submodule foreach --recursive --quiet \
-        'git fsck --no-dangling --full >/dev/null 2>&1 || { echo "SUBMODULE_FSCK_FAIL: $displaypath"; exit 1; }' || rc=$?
-    if [[ $rc -eq 0 ]]; then
-        log_line "submodule objects: OK"
-        return "$verdict_ok"
-    fi
-    if [[ $rc -eq 124 || $rc -eq 137 ]]; then
-        log_line "submodule objects: UNKNOWN (killed with exit $rc)"
-        return "$verdict_unknown"
-    fi
-    log_line "submodule objects: BAD (the first failing path is named above)"
-    return "$verdict_bad"
+local repo=$1 out rc=0
+if [[ ! -f $repo/.gitmodules ]]; then
+log_line "submodule objects: none declared"
+return "$verdict_ok"
+fi
+if [[ $opt_submodules != true ]]; then
+log_line "submodule objects: not examined (submodules were skipped this run; already recorded as SKIPPED)"
+return "$verdict_ok"
+fi
+out=$(new_temp)
+log_line "submodule objects: fsck every initialised submodule recursively (gitlinks are invisible to the pointer scan)"
+run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" submodule foreach --recursive --quiet \
+'git fsck --no-dangling --full >/dev/null 2>&1 || { echo "SUBMODULE_FSCK_FAIL: $displaypath"; exit 1; }' || rc=$?
+if [[ $rc -eq 0 ]]; then
+log_line "submodule objects: OK"
+return "$verdict_ok"
+fi
+if [[ $rc -eq 124 || $rc -eq 137 ]]; then
+log_line "submodule objects: UNKNOWN (killed with exit $rc)"
+return "$verdict_unknown"
+fi
+log_line "submodule objects: BAD (the first failing path is named above)"
+return "$verdict_bad"
 }
 
 verify_metadata(){
-    local repo=$1 host=$2 worst=$verdict_ok v=0
-    local db="" head_sha shallow commits reflist b n_branch=0 n_pr=0 n_tag=0
-    local out rc=0 remote_line remote_sha
-    if db=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null); then
-        db=${db#refs/remotes/origin/}
-    fi
-    if [[ -z $db ]]; then db=$default_branch; fi
-    if [[ -z $db ]]; then db="unknown"; fi
-    head_sha=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || head_sha=""
-    shallow=$(git -C "$repo" rev-parse --is-shallow-repository 2>/dev/null) || shallow=""
-    commits=$(git -C "$repo" rev-list --count --all 2>/dev/null) || commits=""
-    reflist=$(new_temp)
-    if git -C "$repo" for-each-ref --format='%(refname:strip=3)' refs/remotes/origin > "$reflist" 2>/dev/null; then
-        while IFS= read -r b; do
-            case $b in
-                ""|HEAD) continue ;;
-                pr/*|pull/*|mr/*) n_pr=$((n_pr+1)); continue ;;
-            esac
-            n_branch=$((n_branch+1))
-        done < "$reflist"
-    else
-        log_line "metadata: remote ref listing unreadable: UNKNOWN"
-        worst=$(combine_verdict "$worst" "$verdict_unknown")
-    fi
-    reflist=$(new_temp)
-    if git -C "$repo" for-each-ref --format='%(refname:strip=2)' refs/tags > "$reflist" 2>/dev/null; then
-        while IFS= read -r b; do
-            if [[ -n $b ]]; then n_tag=$((n_tag+1)); fi
-        done < "$reflist"
-    fi
-    v_size=$(du -sh -- "$repo" 2>/dev/null | cut -f1) || v_size=""
-    if [[ -z $v_size ]]; then v_size="unknown"; fi
-    v_commits=${commits:-unknown}
-    blank
-    sep
-    log_plain "📊 ARCHIVE METADATA (local, re-hashes nothing)"
-    log_line "default branch: $db | HEAD: ${head_sha:0:12} | commits (all refs): ${commits:-unknown}"
-    log_line "remote branches: $n_branch | extra PR/MR refs: $n_pr | tags: $n_tag | shallow: ${shallow:-unknown} | size: $v_size"
-    if [[ $shallow == "true" ]]; then
-        log_line "metadata: repository is SHALLOW: BAD (full history is a contract requirement)"
-        worst=$(combine_verdict "$worst" "$verdict_bad")
-    elif [[ $shallow != "false" ]]; then
-        log_line "metadata: shallow state unreadable: UNKNOWN"
-        worst=$(combine_verdict "$worst" "$verdict_unknown")
-    fi
-    if [[ ! $head_sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
-        log_line "metadata: HEAD unresolvable: BAD"
-        worst=$(combine_verdict "$worst" "$verdict_bad")
-    fi
-    if ! is_number "$commits" || [[ $commits -eq 0 ]]; then
-        log_line "metadata: commit count unprovable or zero: BAD"
-        worst=$(combine_verdict "$worst" "$verdict_bad")
-    fi
-    out=$(new_temp)
-    log_line "metadata: LIVE remote comparison (ls-remote transfers nothing; verification never fetches)"
-    run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" ls-remote origin "refs/heads/$db" || rc=$?
-    if [[ $rc -eq 0 ]]; then
-        remote_line=$(head -n 1 -- "$out" 2>/dev/null) || remote_line=""
-        remote_sha=${remote_line%%$'\t'*}
-        if [[ -n $remote_sha && $remote_sha == "$head_sha" ]]; then
-            log_line "metadata: HEAD matches the LIVE remote $db exactly (zero local commits invented)"
-        else
-            log_line "metadata: HEAD differs from the live remote $db (upstream moved, or the branch is gone): UNKNOWN - rerun to refresh, NOT corruption"
-            worst=$(combine_verdict "$worst" "$verdict_unknown")
-        fi
-    else
-        classify_failure "$rc" "$out" || v=$?
-        if [[ $v == "$verdict_network" ]]; then
-            log_line "metadata: live comparison hit the network: NETWORK-SKIP (retry next run)"
-            worst=$(combine_verdict "$worst" "$verdict_network")
-        else
-            log_line "metadata: live comparison failed (exit $rc): UNKNOWN"
-            worst=$(combine_verdict "$worst" "$verdict_unknown")
-        fi
-    fi
-    sep
-    return "$worst"
+local repo=$1 host=$2 worst=$verdict_ok v=0
+local db="" head_sha shallow commits reflist b n_branch=0 n_pr=0 n_tag=0
+local out rc=0 remote_line remote_sha
+if db=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null); then
+db=${db#refs/remotes/origin/}
+fi
+if [[ -z $db ]]; then db=$default_branch; fi
+if [[ -z $db ]]; then db="unknown"; fi
+head_sha=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || head_sha=""
+shallow=$(git -C "$repo" rev-parse --is-shallow-repository 2>/dev/null) || shallow=""
+commits=$(git -C "$repo" rev-list --count --all 2>/dev/null) || commits=""
+reflist=$(new_temp)
+if git -C "$repo" for-each-ref --format='%(refname:strip=3)' refs/remotes/origin > "$reflist" 2>/dev/null; then
+while IFS= read -r b; do
+case $b in
+""|HEAD) continue ;;
+pr/*|pull/*|mr/*) n_pr=$((n_pr+1)); continue ;;
+esac
+n_branch=$((n_branch+1))
+done < "$reflist"
+else
+log_line "metadata: remote ref listing unreadable: UNKNOWN"
+worst=$(combine_verdict "$worst" "$verdict_unknown")
+fi
+reflist=$(new_temp)
+if git -C "$repo" for-each-ref --format='%(refname:strip=2)' refs/tags > "$reflist" 2>/dev/null; then
+while IFS= read -r b; do
+if [[ -n $b ]]; then n_tag=$((n_tag+1)); fi
+done < "$reflist"
+fi
+v_size=$(du -sh -- "$repo" 2>/dev/null | cut -f1) || v_size=""
+if [[ -z $v_size ]]; then v_size="unknown"; fi
+v_commits=${commits:-unknown}
+blank
+sep
+log_plain "📊 ARCHIVE METADATA (local, re-hashes nothing)"
+log_line "default branch: $db | HEAD: ${head_sha:0:12} | commits (all refs): ${commits:-unknown}"
+log_line "remote branches: $n_branch | extra PR/MR refs: $n_pr | tags: $n_tag | shallow: ${shallow:-unknown} | size: $v_size"
+if [[ $shallow == "true" ]]; then
+log_line "metadata: repository is SHALLOW: BAD (full history is a contract requirement)"
+worst=$(combine_verdict "$worst" "$verdict_bad")
+elif [[ $shallow != "false" ]]; then
+log_line "metadata: shallow state unreadable: UNKNOWN"
+worst=$(combine_verdict "$worst" "$verdict_unknown")
+fi
+if [[ ! $head_sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+log_line "metadata: HEAD unresolvable: BAD"
+worst=$(combine_verdict "$worst" "$verdict_bad")
+fi
+if ! is_number "$commits" || [[ $commits -eq 0 ]]; then
+log_line "metadata: commit count unprovable or zero: BAD"
+worst=$(combine_verdict "$worst" "$verdict_bad")
+fi
+out=$(new_temp)
+log_line "metadata: LIVE remote comparison (ls-remote transfers nothing; verification never fetches)"
+run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" ls-remote origin "refs/heads/$db" || rc=$?
+if [[ $rc -eq 0 ]]; then
+remote_line=$(head -n 1 -- "$out" 2>/dev/null) || remote_line=""
+remote_sha=${remote_line%%$'\t'*}
+if [[ -n $remote_sha && $remote_sha == "$head_sha" ]]; then
+log_line "metadata: HEAD matches the LIVE remote $db exactly (zero local commits invented)"
+else
+log_line "metadata: HEAD differs from the live remote $db (upstream moved, or the branch is gone): UNKNOWN - rerun to refresh, NOT corruption"
+worst=$(combine_verdict "$worst" "$verdict_unknown")
+fi
+else
+classify_failure "$rc" "$out" || v=$?
+if [[ $v == "$verdict_network" ]]; then
+log_line "metadata: live comparison hit the network: NETWORK-SKIP (retry next run)"
+worst=$(combine_verdict "$worst" "$verdict_network")
+else
+log_line "metadata: live comparison failed (exit $rc): UNKNOWN"
+worst=$(combine_verdict "$worst" "$verdict_unknown")
+fi
+fi
+sep
+return "$worst"
 }
 
 verify_item(){
-    local repo=$1 host=$2 worst=$verdict_ok v=0 report count
-    log_section "🧪 VERIFICATION (mode: $opt_verify)"
-    report=$(pointer_scan "$repo") || true
-    count=$(scan_count "$report")
-    case $count in
-        0) v=$verdict_ok ;;
-        -1) v=$verdict_unknown ;;
-        *) v=$verdict_bad ;;
-    esac
-    log_line "worktree pointer proof: pending=$count ($(verdict_name "$v")) - this scan is never toggleable"
-    worst=$(combine_verdict "$worst" "$v")
-    if [[ $opt_verify == "full" ]]; then
-        v=0
-        verify_object_database "$repo" || v=$?
-        worst=$(combine_verdict "$worst" "$v")
-        v=0
-        verify_lfs_payloads "$repo" || v=$?
-        worst=$(combine_verdict "$worst" "$v")
-        v=0
-        verify_submodule_objects "$repo" || v=$?
-        worst=$(combine_verdict "$worst" "$v")
-    else
-        note_skipped "git fsck"
-        note_skipped "lfs fsck"
-        log_line "quick mode: git fsck and lfs fsck SKIPPED by user - history and payloads were NOT examined"
-        if [[ -f $repo/.gitmodules && $opt_submodules == "true" ]]; then
-            note_skipped "submodule fsck"
-            log_line "quick mode: submodule fsck SKIPPED by user"
-        fi
-    fi
-    v=0
-    verify_metadata "$repo" "$host" || v=$?
-    worst=$(combine_verdict "$worst" "$v")
-    log_line "VERIFICATION RESULT: $(verdict_emoji "$(verdict_name "$worst")") $(verdict_name "$worst")"
-    return "$worst"
+local repo=$1 host=$2 worst=$verdict_ok v=0 report count
+log_section "🧪 VERIFICATION (mode: $opt_verify)"
+report=$(pointer_scan "$repo") || true
+count=$(scan_count "$report")
+case $count in
+0) v=$verdict_ok ;;
+-1) v=$verdict_unknown ;;
+*) v=$verdict_bad ;;
+esac
+log_line "worktree pointer proof: pending=$count ($(verdict_name "$v")) - this scan is never toggleable"
+worst=$(combine_verdict "$worst" "$v")
+if [[ $opt_verify == "full" ]]; then
+v=0
+verify_object_database "$repo" || v=$?
+worst=$(combine_verdict "$worst" "$v")
+v=0
+verify_lfs_payloads "$repo" || v=$?
+worst=$(combine_verdict "$worst" "$v")
+v=0
+verify_submodule_objects "$repo" || v=$?
+worst=$(combine_verdict "$worst" "$v")
+else
+note_skipped "git fsck"
+note_skipped "lfs fsck"
+log_line "quick mode: git fsck and lfs fsck SKIPPED by user - history and payloads were NOT examined"
+if [[ -f $repo/.gitmodules && $opt_submodules == "true" ]]; then
+note_skipped "submodule fsck"
+log_line "quick mode: submodule fsck SKIPPED by user"
+fi
+fi
+v=0
+verify_metadata "$repo" "$host" || v=$?
+worst=$(combine_verdict "$worst" "$v")
+log_line "VERIFICATION RESULT: $(verdict_emoji "$(verdict_name "$worst")") $(verdict_name "$worst")"
+return "$worst"
 }
 hf_clean_token(){
 local t=$1
@@ -3067,7 +3053,7 @@ local i st src ok=0 bad=0 net=0 unk=0 skip=0 part=0 cok cbad cnet cunk j
 printf '======== passiveclone SUMMARY %s ========\n' "$runid"
 printf 'note: %s\n' "${note:-run complete}"
 printf 'build: %s\n' "$build_id"
-printf 'code folder (untouched): %s\n' "$script_dir"
+printf 'script location: %s\n' "$script_dir"
 printf 'download directory: %s\n' "${download_dir:-<not chosen>}"
 printf 'repo root: %s\n' "${repo_root:-<not chosen>}"
 printf 'started: %s\n' "$start_stamp"
