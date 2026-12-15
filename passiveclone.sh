@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 if [ -z "${BASH_VERSINFO:-}" ] || [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
 printf 'FATAL: passiveclone requires Bash 4 or newer\n' >&2
 exit 3
@@ -9,7 +8,6 @@ if [[ -z ${HOME:-} ]]; then
 printf 'FATAL: HOME is not set; refusing to guess a download directory\n' >&2
 exit 3
 fi
-
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 build_id=$(git -C "$script_dir" describe --tags --always --dirty 2>/dev/null || printf 'unknown')
 builtin_download_dir=$HOME/Downloads/passiveclone
@@ -19,12 +17,11 @@ saved_download_dir=""
 runid=$(date +%Y%m%d-%H%M%S)-$$
 start_stamp=$(date '+%Y-%m-%d %H:%M:%S')
 archive_marker=.passiveclone-archive
-
+lock_file_name=.passiveclone.lock
 verdict_ok=0
 verdict_bad=1
 verdict_network=2
 verdict_unknown=3
-
 download_dir=""
 repo_root=""
 log_dir=""
@@ -44,27 +41,31 @@ update_moved=false
 auth_used=false
 v_commits="-"
 v_size="-"
-
 opt_verify=full
 opt_submodules=true
 opt_hf_pr_refs=true
-opt_github_pull_refs=false
-opt_gitlab_mr_refs=false
-
+opt_github_pull_refs=true
+opt_gitlab_mr_refs=true
 have_git_lfs=false
 have_git_xet=false
 have_hf_route=false
 hf_route_name=""
 have_curl=false
 have_python3=false
-
+route_default_dir=""
+log_mode=default
+log_single_dir=""
+declare -a slot_dir=() slot_hosts=() slot_logdir=()
+declare -a log_dests=()
+declare -a active_roots=()
+declare -A root_lock_fd=()
+declare -A root_repo=()
 log_line(){ printf '%s %s\n' "$(date '+%H:%M:%S')" "$*"; }
 log_plain(){ printf '%s\n' "$*"; }
 blank(){ printf '\n'; }
 sep(){ printf '%s\n' "--------------------------------------------------------------------------------"; }
 sep_double(){ printf '%s\n' "================================================================================"; }
 log_section(){ blank; sep_double; printf '%s\n' "$*"; sep_double; }
-
 clip(){
 local s=$1 n=$2
 if [[ ${#s} -gt $n ]]; then
@@ -73,7 +74,6 @@ else
 printf '%s' "$s"
 fi
 }
-
 format_secs(){
 local t=${1:-0} h m s
 [[ $t =~ ^[0-9]+$ ]] || t=0
@@ -82,7 +82,6 @@ if [[ $h -gt 0 ]]; then printf '%dh %02dm %02ds' "$h" "$m" "$s"
 elif [[ $m -gt 0 ]]; then printf '%dm %02ds' "$m" "$s"
 else printf '%ds' "$s"; fi
 }
-
 verdict_emoji(){
 case ${1:-} in
 OK) printf '✅' ;;
@@ -94,7 +93,6 @@ PARTIAL) printf '⚠️' ;;
 *) printf '•' ;;
 esac
 }
-
 tbl_rule(){
 local spec=$1 w out="+"
 local -a ws=()
@@ -105,12 +103,10 @@ out+="+"
 done
 printf '%s\n' "$out"
 }
-
 hrow(){ printf '| %-20s | %-7s | %-11s | %-40s |\n' "$1" "$2" "$3" "$4"; }
 trow(){ printf '| %-14s | %-9s | %-52s |\n' "$1" "$2" "$3"; }
 drow(){ printf '| %-24s | %-58s |\n' "$1" "$2"; }
 srow(){ printf '| %-4s | %-26s | %-50s |\n' "$1" "$2" "$3"; }
-
 trim_whitespace(){
 local s=$1
 s=${s//$'\r'/}
@@ -118,7 +114,6 @@ s=${s#"${s%%[![:space:]]*}"}
 s=${s%"${s##*[![:space:]]}"}
 printf '%s' "$s"
 }
-
 ask(){
 local ask_var=$1 ask_text=$2 ask_ans
 blank
@@ -137,7 +132,6 @@ esac
 log_line "answered: ${ask_ans:-<Enter>}"
 printf -v "$ask_var" '%s' "$ask_ans"
 }
-
 redact_secrets(){
 local line t
 local -a secrets=()
@@ -157,7 +151,6 @@ fi
 printf '%s\n' "$line"
 done
 }
-
 run_logged_capture(){
 local out=$1
 shift
@@ -165,9 +158,7 @@ local rc=0
 "$@" 2>&1 | redact_secrets | tee -- "$out" || rc=${PIPESTATUS[0]}
 return "$rc"
 }
-
 new_temp(){ mktemp "$tmp_root/f.XXXXXXXX"; }
-
 cleanup_tmp(){
 if [[ -n $tmp_root && -d $tmp_root ]]; then
 if [[ -n $log_file && $log_file == "$tmp_root"/* ]]; then
@@ -176,7 +167,6 @@ fi
 rm -rf -- "$tmp_root"
 fi
 }
-
 init_logging(){
 if ! tmp_root=$(mktemp -d "${TMPDIR:-/tmp}/passiveclone.XXXXXXXX"); then
 printf 'FATAL: cannot create a temp directory\n' >&2
@@ -188,7 +178,6 @@ exec 3>&1 4>&2
 exec > >(tee -a -- "$log_file") 2>&1
 tee_pid=$!
 }
-
 pause_logger(){
 if [[ -n $tee_pid ]]; then
 exec 1>&3 2>&4
@@ -196,34 +185,51 @@ wait "$tee_pid" 2>/dev/null || true
 tee_pid=""
 fi
 }
-
 resume_logger(){
+local d
+local -a files=()
+if [[ ${#log_dests[@]} -gt 0 ]]; then
+for d in "${log_dests[@]}"; do files+=("$d/.log/passiveclone-$runid.log"); done
+exec > >(tee -a -- "${files[@]}") 2>&1
+else
 exec > >(tee -a -- "$log_file") 2>&1
+fi
 tee_pid=$!
 }
-
-relocate_log(){
-local newdir=$1
+place_log(){
+local primary=$1 d
+shift
 pause_logger
-if ! mkdir -p -- "$newdir/.log" "$newdir/.summary"; then
+if ! mkdir -p -- "$primary/.log" "$primary/.summary"; then
 resume_logger
-log_line "refuse: cannot create .log and .summary under: $newdir"
+log_line "refuse: cannot create .log and .summary under: $primary"
 return 1
 fi
-if ! mv -- "$log_file" "$newdir/.log/passiveclone-$runid.log"; then
+if ! mv -- "$log_file" "$primary/.log/passiveclone-$runid.log"; then
 resume_logger
-log_line "refuse: cannot move the log into: $newdir"
+log_line "refuse: cannot move the log into: $primary"
 return 1
 fi
-log_dir=$newdir/.log
-summary_dir=$newdir/.summary
+log_dests=("$primary")
+for d in "$@"; do
+if [[ $d == "$primary" ]]; then continue; fi
+if mkdir -p -- "$d/.log" "$d/.summary" 2>/dev/null; then
+cp -- "$primary/.log/passiveclone-$runid.log" "$d/.log/passiveclone-$runid.log" 2>/dev/null || true
+log_dests+=("$d")
+fi
+done
+log_dir=$primary/.log
+summary_dir=$primary/.summary
 log_file=$log_dir/passiveclone-$runid.log
 summary_file=$summary_dir/summary-$runid.txt
 resume_logger
-log_line "log moved to: $log_file (every earlier line moved with it; nothing lost)"
+log_line "log placed at: $log_file (every earlier line preserved; nothing lost)"
+if [[ ${#log_dests[@]} -gt 1 ]]; then
+log_line "log and summary are mirrored to ${#log_dests[@]} destinations (verbose-from-line-one kept intact in each)"
+for d in "${log_dests[@]}"; do log_line "  mirror: $d/.log/passiveclone-$runid.log"; done
+fi
 return 0
 }
-
 adopt_orphan_paths(){
 local root=${XDG_STATE_HOME:-$HOME/.local/state}/passiveclone
 pause_logger
@@ -231,8 +237,9 @@ if mkdir -p -- "$root/.log" "$root/.summary" 2>/dev/null; then
 if mv -- "$log_file" "$root/.log/passiveclone-$runid.log" 2>/dev/null; then
 log_dir=$root/.log
 summary_dir=$root/.summary
-log_file=$log_dir/passiveclone-$runid.log
+log_file=$root/.log/passiveclone-$runid.log
 summary_file=$summary_dir/summary-$runid.txt
+log_dests=("$root")
 resume_logger
 log_line "no download directory was chosen this run"
 log_line "log and summary kept at: $root (nothing is ever written next to the script)"
@@ -246,11 +253,9 @@ summary_dir=$tmp_root
 summary_file=$tmp_root/summary-$runid.txt
 return 0
 }
-
 dir_nonempty(){ [[ -n $(ls -A -- "$1" 2>/dev/null) ]]; }
-
 validate_path_common(){
-local root=$1 comp canonical="" depth=0
+local root=$1 comp canonical="" depth=0 mp=""
 local -a comps=()
 validated_root=""
 if [[ $root != /* ]]; then
@@ -283,9 +288,15 @@ return 1
 fi
 case $canonical in
 /media/*|/mnt/*|/run/media/*)
-if [[ ! -d $canonical ]]; then
-log_line "refuse: missing path under a removable-media root: $canonical"
-log_line "passiveclone never creates paths under /media, /mnt or /run/media (the drive may be unmounted)"
+mp=$(mount_point_of "$canonical")
+if [[ ! -d $mp ]]; then
+log_line "refuse: the mount point is missing: $mp"
+log_line "this is exactly what an UNMOUNTED drive looks like; passiveclone never creates a mount point"
+log_line "mount the drive first, then rerun; the subfolder you chose will be created on the mounted drive"
+return 1
+fi
+if [[ $canonical == "$mp" && ! -d $canonical ]]; then
+log_line "refuse: the download directory IS the mount point and it is missing: $canonical"
 return 1
 fi ;;
 esac
@@ -296,30 +307,66 @@ fi
 validated_root=$canonical
 return 0
 }
-
+mount_point_of(){
+local p=$1
+local -a c=()
+IFS='/' read -r -a c <<< "$p"
+case $p in
+/run/media/*)
+if [[ ${#c[@]} -ge 4 ]]; then printf '/run/media/%s/%s' "${c[1]}" "${c[2]}"; else printf '%s' "$p"; fi ;;
+/media/*|/mnt/*)
+if [[ ${#c[@]} -ge 3 ]]; then printf '/%s/%s' "${c[1]}" "${c[2]}"; else printf '%s' "$p"; fi ;;
+*) printf '%s' "$p" ;;
+esac
+}
 path_device(){ stat -c %d -- "$1" 2>/dev/null || printf ''; }
-
 path_is_removable(){
 case $1 in
 /media/*|/mnt/*|/run/media/*) return 0 ;;
 esac
 return 1
 }
-
 nearest_existing_dir(){
 local p=$1
 while [[ -n $p && $p != "/" && ! -d $p ]]; do p=${p%/*}; done
 if [[ -z $p ]]; then p="/"; fi
 printf '%s' "$p"
 }
-
+check_ownership(){
+local target=$1 anchor owner me
+anchor=$target
+if [[ ! -d $anchor ]]; then anchor=$(nearest_existing_dir "$target"); fi
+me=$(id -un 2>/dev/null) || me="uid $(id -u)"
+if [[ ! -O $anchor ]]; then
+owner=$(stat -c %U -- "$anchor" 2>/dev/null) || owner="unknown"
+log_line "refuse: you do not OWN the directory (or its nearest existing parent): $anchor"
+log_line "  owner: $owner | you: $me"
+log_line "  $(ls -ld -- "$anchor" 2>/dev/null)"
+log_line "  healing never writes markers into a directory you do not own"
+log_line "  remedy: choose a directory you own, or: sudo chown -R $me '$anchor'  (advice only; never run by passiveclone)"
+return 1
+fi
+if [[ ! -w $anchor ]]; then
+log_line "refuse: the directory is not WRITABLE by you: $anchor"
+log_line "  $(ls -ld -- "$anchor" 2>/dev/null)"
+log_line "  remedy: choose a writable directory, or fix its permissions yourself"
+return 1
+fi
+return 0
+}
 git_worktree_at(){
 local p=$1 anchor top=""
 anchor=$(nearest_existing_dir "$p")
 top=$(git -C "$anchor" rev-parse --show-toplevel 2>/dev/null) || top=""
 printf '%s' "$top"
 }
-
+has_passiveclone_logs(){
+local p=$1 f
+for f in "$p/.log/passiveclone-"*.log "$p/.summary/summary-"*.txt; do
+if [[ -f $f ]]; then return 0; fi
+done
+return 1
+}
 download_dir_state(){
 local p=$1
 if [[ ! -d $p ]]; then
@@ -330,18 +377,44 @@ if ! dir_nonempty "$p"; then
 printf 'empty'
 return 0
 fi
-if [[ ! -d $p/repo ]]; then
-printf 'unrecognised'
-return 0
-fi
-if dir_nonempty "$p/repo" && [[ ! -f $p/repo/$archive_marker ]]; then
-printf 'unmarked'
-return 0
-fi
+if [[ -f $p/$archive_marker ]]; then
 printf 'ready'
 return 0
+fi
+if [[ -f $p/repo/$archive_marker ]]; then
+printf 'legacy'
+return 0
+fi
+if has_passiveclone_logs "$p"; then
+printf 'inferred'
+return 0
+fi
+printf 'unrecognised'
+return 0
 }
-
+stamp_marker(){
+local m=$1
+if [[ -f $m ]]; then return 0; fi
+if ! printf 'passiveclone-archive\ncreated=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" > "$m"; then
+log_line "refuse: cannot write the archive marker: $m"
+return 1
+fi
+log_line "wrote archive marker: $m"
+return 0
+}
+ensure_layout(){
+local dir=$1
+if [[ ! -d $dir/repo || ! -d $dir/.log || ! -d $dir/.summary ]]; then
+if ! mkdir -p -- "$dir/repo" "$dir/.log" "$dir/.summary"; then
+log_line "refuse: cannot create the layout under: $dir"
+return 1
+fi
+log_line "layout ensured (healed anything missing): $dir/{repo,.log,.summary}"
+fi
+if ! stamp_marker "$dir/$archive_marker"; then return 1; fi
+if ! stamp_marker "$dir/repo/$archive_marker"; then return 1; fi
+return 0
+}
 suggest_download_dirs(){
 local refused=$1 saved_root=$validated_root
 local parent c rp cparent anchor dev_ref dev_c label state st shown=0 adv=0
@@ -366,7 +439,7 @@ seen_cand[$c]=1
 if ! validate_path_common "$c" >/dev/null 2>&1; then continue; fi
 rp=$validated_root
 st=$(download_dir_state "$rp")
-if [[ $st == "unrecognised" || $st == "unmarked" ]]; then continue; fi
+if [[ $st == "unrecognised" || $st == "inferred" ]]; then continue; fi
 dev_c=$(path_device "$rp")
 if [[ -n $dev_ref && -n $dev_c && $dev_ref == "$dev_c" ]]; then
 label="same drive as the path you tried"
@@ -393,9 +466,10 @@ if ! path_is_removable "$c"; then continue; fi
 if [[ -e $c ]]; then continue; fi
 cparent=${c%/*}
 if [[ ! -d $cparent ]]; then continue; fi
+if [[ ! -d $(mount_point_of "$c") ]]; then continue; fi
 if [[ $adv -eq 0 ]]; then
 blank
-log_plain "  advice only (a missing path on removable media is never created by passiveclone):"
+log_plain "  advice only (the mount point must exist; passiveclone creates the subfolder, never the mount point):"
 fi
 dev_c=$(path_device "$cparent")
 if [[ -n $dev_ref && -n $dev_c && $dev_ref == "$dev_c" ]]; then
@@ -412,26 +486,40 @@ if [[ $adv -ge 2 ]]; then break; fi
 done
 if [[ $shown -eq 0 && $adv -eq 0 ]]; then
 log_plain "    no alternative could be offered automatically"
-log_plain "    choose an empty directory, or one whose repo/ carries $archive_marker"
+log_plain "    choose an empty directory, or one that carries $archive_marker"
 fi
 validated_root=$saved_root
 return 0
 }
-
+inferred_guidance(){
+local dir=$1
+blank
+log_line "This directory is NON-EMPTY and carries NO archive marker, but it holds passiveclone-named"
+log_line "log/summary files. That is strong evidence it was yours, yet it is NOT proof, so passiveclone"
+log_line "refuses to adopt it automatically (fail-closed: it could be a folder that merely looks similar)."
+log_line "Nothing was deleted or changed. The old marker's bytes are never needed: a marker is existence-only,"
+log_line "its contents are informational, so a FRESH marker at the same path is fully equivalent."
+log_line "Choose ONE deliberate remedy, then rerun:"
+log_line "  (a) it really is yours  ->  touch '$dir/$archive_marker'   (assert ownership; healing rebuilds the rest)"
+log_line "  (b) you are unsure      ->  move its contents aside or empty it yourself; an empty dir is adopted fresh"
+}
 validate_download_dir(){
 local root=$1 st wt
 if ! validate_path_common "$root"; then
 return 1
 fi
+if ! check_ownership "$validated_root"; then
+return 1
+fi
 st=$(download_dir_state "$validated_root")
 case $st in
 unrecognised)
-log_line "refuse: non-empty directory is not a passiveclone download directory (no repo/ inside): $validated_root"
-log_line "choose an empty directory, or an existing one whose repo/ carries $archive_marker"
+log_line "refuse: non-empty directory is not a passiveclone download directory (no marker, no passiveclone logs): $validated_root"
+log_line "choose an empty directory, or one that carries $archive_marker"
 suggest_download_dirs "$validated_root"
 return 1 ;;
-unmarked)
-log_line "refuse: non-empty repo root without the $archive_marker marker: $validated_root/repo"
+inferred)
+inferred_guidance "$validated_root"
 suggest_download_dirs "$validated_root"
 return 1 ;;
 esac
@@ -443,57 +531,91 @@ log_line "      proceeding anyway; an allowlist .gitignore in that repo is your 
 fi
 return 0
 }
-
-adopt_repo_root(){
-if [[ ! -d $repo_root ]]; then
-if ! mkdir -p -- "$repo_root"; then
-log_line "refuse: cannot create repo root: $repo_root"
-return 1
+lock_owner_pid=""
+lock_root(){
+local root=$1 fd
+lock_owner_pid=""
+if ! exec {fd}>>"$root/$lock_file_name"; then
+log_line "refuse: cannot open the lock file under: $root"
+return 2
 fi
-log_line "created repo root: $repo_root"
-fi
-if [[ ! -f $repo_root/$archive_marker ]]; then
-if ! printf 'passiveclone-archive\ncreated=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" > "$repo_root/$archive_marker"; then
-log_line "refuse: cannot write the archive marker: $repo_root/$archive_marker"
-return 1
-fi
-log_line "wrote archive marker: $repo_root/$archive_marker"
-fi
+if flock -n "$fd"; then
+printf 'pid=%s\nstarted=%s\nrunid=%s\n' "$$" "$start_stamp" "$runid" >&"$fd"
+root_lock_fd[$root]=$fd
 return 0
+fi
+lock_owner_pid=$(sed -n 's/^pid=//p' "$root/$lock_file_name" 2>/dev/null | head -n 1) || lock_owner_pid=""
+exec {fd}>&-
+return 1
 }
-
-write_config_value(){
-local p=$1 tmp
+root_for_host(){
+local host=$1 i n
+n=${#slot_dir[@]}
+for (( i=0; i<n; i++ )); do
+if [[ ,${slot_hosts[i]}, == *",$host,"* ]]; then
+printf '%s' "${slot_dir[i]}"
+return 0
+fi
+done
+printf '%s' "$route_default_dir"
+}
+logdir_for_root(){
+local root=$1 i n
+case $log_mode in
+single) printf '%s' "$log_single_dir"; return 0 ;;
+perslot)
+n=${#slot_dir[@]}
+for (( i=0; i<n; i++ )); do
+if [[ ${slot_dir[i]} == "$root" && -n ${slot_logdir[i]:-} ]]; then
+printf '%s' "${slot_logdir[i]}"
+return 0
+fi
+done
+printf '%s' "$root"
+return 0 ;;
+*) printf '%s' "$root"; return 0 ;;
+esac
+}
+write_config(){
+local tmp i n
 if ! mkdir -p -- "$config_dir"; then
 log_line "cannot create the config directory: $config_dir"
 return 1
 fi
 tmp=$config_file.tmp.$$
-if ! printf 'download_dir=%s\n' "$p" > "$tmp"; then
-log_line "cannot write the config file: $tmp"
-return 1
-fi
+{
+printf 'download_dir=%s\n' "$route_default_dir"
+n=${#slot_dir[@]}
+for (( i=0; i<n; i++ )); do
+printf 'slot%d_dir=%s\n' "$((i+1))" "${slot_dir[i]}"
+printf 'slot%d_hosts=%s\n' "$((i+1))" "${slot_hosts[i]}"
+if [[ -n ${slot_logdir[i]:-} ]]; then printf 'slot%d_logdir=%s\n' "$((i+1))" "${slot_logdir[i]}"; fi
+done
+printf 'log_mode=%s\n' "$log_mode"
+if [[ -n $log_single_dir ]]; then printf 'log_dir=%s\n' "$log_single_dir"; fi
+} > "$tmp" || { log_line "cannot write the config file: $tmp"; return 1; }
 if ! mv -f -- "$tmp" "$config_file"; then
 log_line "cannot install the config file: $config_file"
 return 1
 fi
-saved_download_dir=$p
-if [[ -n $p ]]; then
-log_line "saved default download directory: $p"
-else
-log_line "saved default cleared; future runs use $builtin_download_dir"
-fi
+saved_download_dir=$route_default_dir
+log_line "saved routing: default=$route_default_dir | slots=${#slot_dir[@]} | log_mode=$log_mode"
 log_line "config file: $config_file"
 return 0
 }
-
 load_config(){
 saved_download_dir=""
+route_default_dir=""
+slot_dir=(); slot_hosts=(); slot_logdir=()
+log_mode=default
+log_single_dir=""
 if [[ ! -f $config_file ]]; then
 log_line "config: none yet ($config_file); using the built-in default"
+route_default_dir=$builtin_download_dir
 return 0
 fi
-local line k v
+local line k v idx
+declare -A sd=() sh=() sl=()
 while IFS= read -r line || [[ -n $line ]]; do
 line=$(trim_whitespace "$line")
 if [[ -z $line || $line == \#* ]]; then continue; fi
@@ -504,19 +626,32 @@ v=${v%\"}; v=${v#\"}
 v=${v/#\~/$HOME}
 case $k in
 download_dir) saved_download_dir=$v ;;
-*) log_line "config: ignoring unknown key '$k' (only download_dir is supported; the file is parsed, never sourced)" ;;
+log_mode) case $v in default|single|perslot) log_mode=$v ;; *) log_line "config: ignoring bad log_mode '$v'" ;; esac ;;
+log_dir) log_single_dir=$v ;;
+slot*_dir) idx=${k#slot}; idx=${idx%_dir}; if is_number "$idx" && [[ $idx -ge 1 && $idx -le 10 ]]; then sd[$idx]=$v; fi ;;
+slot*_hosts) idx=${k#slot}; idx=${idx%_hosts}; if is_number "$idx" && [[ $idx -ge 1 && $idx -le 10 ]]; then sh[$idx]=$v; fi ;;
+slot*_logdir) idx=${k#slot}; idx=${idx%_logdir}; if is_number "$idx" && [[ $idx -ge 1 && $idx -le 10 ]]; then sl[$idx]=$v; fi ;;
+*) log_line "config: ignoring unknown key '$k' (whitelist-parsed, never sourced)" ;;
 esac
 done < "$config_file"
 if [[ -n $saved_download_dir && $saved_download_dir != /* ]]; then
 log_line "config: saved download_dir is not absolute; ignoring it"
 saved_download_dir=""
 fi
+route_default_dir=${saved_download_dir:-$builtin_download_dir}
+local i
+for i in $(seq 1 10); do
+if [[ -n ${sd[$i]:-} && -n ${sh[$i]:-} ]]; then
+slot_dir+=("${sd[$i]}")
+slot_hosts+=("${sh[$i]}")
+slot_logdir+=("${sl[$i]:-}")
+fi
+done
 if [[ -n $saved_download_dir ]]; then
-log_line "config: saved download directory = $saved_download_dir"
+log_line "config: saved default = $route_default_dir | slots=${#slot_dir[@]} | log_mode=$log_mode"
 fi
 return 0
 }
-
 print_banner(){
 log_section "🚀 passiveclone — prompt-only full-history git cloner"
 log_line "build: $build_id | runid: $runid | started: $start_stamp"
@@ -526,7 +661,6 @@ log_plain "Verdicts: OK / BAD / NETWORK-SKIP / UNKNOWN. Your list files are read
 log_plain "Every prompt accepts [q] to quit gracefully; the log and summary are always saved."
 log_line "log (temporary until you choose a download directory): $log_file"
 }
-
 require_tty(){
 if [[ ! -t 0 || ! -t 3 ]]; then
 log_line "FATAL: passiveclone is prompt-only and needs an interactive terminal"
@@ -534,15 +668,14 @@ log_line "cron, pipes and other non-interactive use are refused by design (no re
 finish 3
 fi
 }
-
 print_hosts_panel(){
 log_section "🌐 SUPPORTED HOSTS"
 tbl_rule "20,7,11,40"
 hrow "HOST" "CLONE" "CREATOR" "NOTES"
 tbl_rule "20,7,11,40"
-hrow "github.com" "yes" "yes" "LFS; pull refs optional (default off)"
+hrow "github.com" "yes" "yes" "LFS; pull refs ON by default"
 hrow "huggingface.co" "yes" "yes" "LFS + Xet + snapshot fallback; pr refs on"
-hrow "gitlab.com" "yes" "yes" "merge-request refs optional (default off)"
+hrow "gitlab.com" "yes" "yes" "merge-request refs ON by default"
 hrow "codeberg.org" "yes" "yes" "Gitea/Forgejo API shape"
 hrow "bitbucket.org" "yes" "yes" "cursor pagination"
 hrow "modelscope.cn / .ai" "yes" "UNSUPPORTED" "browser URL != git URL; LFS, no Xet"
@@ -554,7 +687,6 @@ tbl_rule "20,7,11,40"
 log_plain "self-hosted: export SELF_HOSTED_DOMAIN / SELF_HOSTED_TYPE (gitea|forgejo|gitlab) / SELF_HOSTED_TOKEN"
 log_plain "private repos: log in outside passiveclone first (uvx hf auth login) or export host tokens"
 }
-
 check_tools(){
 local -a missing=()
 local t
@@ -616,9 +748,9 @@ if [[ $have_curl != true && $have_python3 != true ]]; then
 trow "creator list" "MISSING" "need curl OR python3 for API listing"
 missing+=("curl-or-python3")
 fi
-for t in realpath df du stat; do
+for t in realpath df du stat flock; do
 if command -v "$t" >/dev/null 2>&1; then
-trow "$t" "OK" "path guards / disk overview / sizes / drive labels"
+trow "$t" "OK" "path guards / disk overview / sizes / drive labels / concurrency lock"
 else
 trow "$t" "missing" "optional; some overview cells will say unknown"
 fi
@@ -654,10 +786,9 @@ export HF_HUB_DISABLE_TELEMETRY=1
 log_line "✅ all cloner tools present: every supported git host is READY"
 return 0
 }
-
 print_dirs_panel(){
-local cand=${saved_download_dir:-$builtin_download_dir}
-local free=""
+local cand=${route_default_dir:-$builtin_download_dir}
+local free="" i n
 log_section "📁 DIRECTORIES"
 tbl_rule "24,58"
 drow "WHAT" "WHERE"
@@ -665,9 +796,14 @@ tbl_rule "24,58"
 drow "script location" "$(clip "$script_dir" 58)"
 drow "build identity" "$(clip "$build_id" 58)"
 drow "built-in default" "$(clip "$builtin_download_dir" 58)"
-drow "saved default" "$(clip "${saved_download_dir:-<none>}" 58)"
+drow "default download root" "$(clip "$cand" 58)"
+n=${#slot_dir[@]}
+for (( i=0; i<n; i++ )); do
+drow "  slot $((i+1)) hosts" "$(clip "${slot_hosts[i]}" 58)"
+drow "  slot $((i+1)) dir" "$(clip "${slot_dir[i]}" 58)"
+done
+drow "log mode" "$log_mode"
 drow "config file" "$(clip "$config_file" 58)"
-drow "candidate for this run" "$(clip "$cand" 58)"
 drow "  archives" "$(clip "$cand/repo/[<category>/]<host>/<owner>/<repo>/" 58)"
 drow "  log" "$(clip "$cand/.log/passiveclone-$runid.log" 58)"
 drow "  summary" "$(clip "$cand/.summary/summary-$runid.txt" 58)"
@@ -678,89 +814,275 @@ drow "  free space" "${free} GB"
 else
 drow "  free space" "unknown (df could not read it)"
 fi
-if [[ -f $cand/repo/$archive_marker ]]; then
-drow "  status" "existing passiveclone directory (marker present)"
-elif dir_nonempty "$cand"; then
-drow "  status" "exists, non-empty (validated before use)"
-else
-drow "  status" "exists, empty"
-fi
+drow "  status" "$(download_dir_state "$cand")"
 else
 drow "  free space" "unknown (directory does not exist yet)"
 drow "  status" "missing (created only after validation)"
 fi
 tbl_rule "24,58"
-log_plain "Nothing is created until you choose a directory at the next prompt."
+log_plain "Nothing is created until you confirm routing at the next prompt."
 }
-
-prompt_download_dir(){
-local choice chosen active persist=false
-while :; do
-active=${saved_download_dir:-$builtin_download_dir}
-persist=false
+declare -a known_hosts=(github.com huggingface.co gitlab.com codeberg.org bitbucket.org modelscope.cn)
+show_routing(){
+local i n
 blank
 sep_double
-log_plain "📁 DOWNLOAD DIRECTORY"
+log_plain "📁 DOWNLOAD ROUTING — which directory each host downloads into"
 sep
-log_plain "  built-in default : $builtin_download_dir"
-log_plain "  saved default    : ${saved_download_dir:-<none>}"
-log_plain "  archives         : <directory>/repo/[<category>/]<host>/<owner>/<repo>/"
-log_plain "  log and summary  : <directory>/.log/ and <directory>/.summary/"
+log_plain "  default (all unassigned hosts): $route_default_dir"
+n=${#slot_dir[@]}
+if [[ $n -eq 0 ]]; then
+log_plain "  host slots: none (every host uses the default)"
+else
+for (( i=0; i<n; i++ )); do
+log_plain "  slot $((i+1)): [${slot_hosts[i]}] -> ${slot_dir[i]}"
+done
+fi
+log_plain "  log mode: $log_mode"
+log_plain "  archives: <root>/repo/[<category>/]<host>/<owner>/<repo>/"
 log_plain "  passiveclone is a single file: nothing is ever written next to the script."
-ask choice "[Enter] use $active
-[1] set a new SAVED default (permanent, used by future runs)
-[2] use another directory for THIS RUN ONLY (not saved, good for testing)
-[3] reset the saved default back to $builtin_download_dir
+}
+prompt_log_location(){
+local a p
+while :; do
+blank
+sep
+log_plain "📝 LOG LOCATION — where the verbose log and summary are written"
+log_plain "  default : .log/ and .summary/ inside each download root (every root self-describing)"
+log_plain "  single  : one custom directory holds the whole run's log and summary"
+log_plain "  perslot : each host slot may name its own log directory (default: inside that root)"
+log_plain "  The full log+summary are mirrored identically to every destination (verbose-from-line-one kept)."
+ask a "[Enter] keep current: $log_mode
+[1] default  (inside each download root)
+[2] single   (one custom log directory)
+[3] perslot  (per-slot log directories)
+[q] quit"
+case $a in
+"") return 0 ;;
+1) log_mode=default; routing_dirty=true ;;
+2)
+ask p "Custom log directory (absolute path, ~ expanded):"
+p=${p/#\~/$HOME}
+if [[ -z $p ]]; then log_line "empty path; log mode unchanged"; continue; fi
+log_single_dir=$p; log_mode=single; routing_dirty=true ;;
+3) log_mode=perslot; routing_dirty=true
+log_line "perslot: set a log dir per slot via the custom-slots menu (Enter in a slot keeps it inside the root)" ;;
+*) log_line "please press Enter, or type 1, 2, 3 or q"; continue ;;
+esac
+log_line "log mode this run: $log_mode"
+return 0
+done
+}
+prompt_custom_slots(){
+local a p h idx i n
+while :; do
+blank
+sep
+log_plain "🎰 CUSTOM HOST SLOTS (up to 10) — mix and match hosts into directories"
+n=${#slot_dir[@]}
+if [[ $n -eq 0 ]]; then log_plain "  no slots yet"; else
+for (( i=0; i<n; i++ )); do log_plain "  slot $((i+1)): [${slot_hosts[i]}] -> ${slot_dir[i]}"; done
+fi
+ask a "[Enter] back to routing
+[1] add a slot
+[2] remove a slot
+[3] set a slot's log directory
+[q] quit"
+case $a in
+"") return 0 ;;
+1)
+if [[ $n -ge 10 ]]; then log_line "maximum of 10 slots reached"; continue; fi
+ask p "Directory for this slot (absolute path, ~ expanded):"
+p=${p/#\~/$HOME}
+if [[ -z $p ]]; then log_line "empty path; slot not added"; continue; fi
+ask h "Hosts for this slot (comma-separated, e.g. huggingface.co,modelscope.cn):"
+h=$(trim_whitespace "$h")
+h=${h// /}
+if [[ -z $h ]]; then log_line "no hosts given; slot not added"; continue; fi
+slot_dir+=("$p"); slot_hosts+=("$h"); slot_logdir+=("")
+routing_dirty=true
+log_line "slot added: [$h] -> $p" ;;
+2)
+ask idx "Remove which slot number? (1-$n)"
+if is_number "$idx" && [[ $idx -ge 1 && $idx -le $n ]]; then
+idx=$((idx-1))
+slot_dir=("${slot_dir[@]:0:idx}" "${slot_dir[@]:idx+1}")
+slot_hosts=("${slot_hosts[@]:0:idx}" "${slot_hosts[@]:idx+1}")
+slot_logdir=("${slot_logdir[@]:0:idx}" "${slot_logdir[@]:idx+1}")
+routing_dirty=true
+log_line "slot removed"
+else log_line "invalid slot number"; fi ;;
+3)
+ask idx "Set log dir for which slot number? (1-$n)"
+if is_number "$idx" && [[ $idx -ge 1 && $idx -le $n ]]; then
+idx=$((idx-1))
+ask p "Log directory for slot $((idx+1)) (Enter = inside the slot root):"
+p=${p/#\~/$HOME}
+slot_logdir[idx]=$p
+routing_dirty=true
+log_line "slot $((idx+1)) log dir: ${p:-<inside root>}"
+else log_line "invalid slot number"; fi ;;
+*) log_line "please press Enter, or type 1, 2, 3 or q" ;;
+esac
+done
+}
+prompt_per_host(){
+local h p i n found
+blank
+sep
+log_plain "🗂️ PER-HOST PATHS — enter a directory for each host (Enter keeps the default)"
+for h in "${known_hosts[@]}"; do
+ask p "Directory for $h [Enter = $route_default_dir]:"
+p=${p/#\~/$HOME}
+p=$(trim_whitespace "$p")
+if [[ -z $p || $p == "$route_default_dir" ]]; then continue; fi
+found=-1
+n=${#slot_dir[@]}
+for (( i=0; i<n; i++ )); do
+if [[ ${slot_hosts[i]} == "$h" ]]; then found=$i; break; fi
+done
+if [[ $found -ge 0 ]]; then
+slot_dir[found]=$p
+else
+if [[ $n -ge 10 ]]; then log_line "10-slot limit reached; $h stays at default"; continue; fi
+slot_dir+=("$p"); slot_hosts+=("$h"); slot_logdir+=("")
+fi
+routing_dirty=true
+log_line "$h -> $p"
+done
+return 0
+}
+unique_roots(){
+local i n r
+local -a out=()
+declare -A seen=()
+out+=("$route_default_dir"); seen[$route_default_dir]=1
+n=${#slot_dir[@]}
+for (( i=0; i<n; i++ )); do
+r=${slot_dir[i]}
+if [[ -z ${seen[$r]:-} ]]; then out+=("$r"); seen[$r]=1; fi
+done
+printf '%s\n' "${out[@]}"
+}
+acquire_all_locks(){
+local root rc choice waited
+local -a roots=()
+mapfile -t roots < <(unique_roots)
+for root in "${roots[@]}"; do
+if [[ -n ${root_lock_fd[$root]:-} ]]; then continue; fi
+while :; do
+rc=0
+lock_root "$root" || rc=$?
+if [[ $rc -eq 0 ]]; then
+log_line "lock acquired: $root (pid $$; kernel releases it automatically on exit or death)"
+break
+fi
+if [[ $rc -eq 2 ]]; then return 1; fi
+blank
+log_line "⚠️ another passiveclone run owns this directory: $root"
+log_line "   owner PID: ${lock_owner_pid:-unknown} (the first run is NEVER interrupted)"
+ask choice "[Enter] wait / take turns (poll until the other run finishes; q quits the wait)
+[1] choose another directory (back to routing)
+[2] quit now (log and summary saved)
 [q] quit"
 case $choice in
-"") chosen=$active ;;
-1)
-ask chosen "New SAVED default directory (absolute path, ~ is expanded):"
-chosen=${chosen/#\~/$HOME}
-persist=true ;;
-2)
-ask chosen "Directory for THIS RUN ONLY (absolute path, ~ is expanded):"
-chosen=${chosen/#\~/$HOME} ;;
-3)
-if ! write_config_value ""; then continue; fi
-chosen=$builtin_download_dir ;;
-*)
-log_line "please press Enter, or type 1, 2, 3 or q"
-continue ;;
+"")
+log_line "waiting for the lock on $root (press q to stop waiting)"
+waited=0
+while :; do
+if lock_root "$root"; then
+log_line "lock acquired after waiting ${waited}s: $root"
+break 2
+fi
+if [[ $waited -ge 3600 ]]; then log_line "waited an hour; returning to routing"; return 1; fi
+sleep 3; waited=$((waited+3))
+done ;;
+1) return 1 ;;
+2) finish 0 ;;
+*) log_line "please press Enter, 1, 2 or q" ;;
 esac
-chosen=$(trim_whitespace "$chosen")
-if [[ -z $chosen ]]; then
-log_line "empty path; nothing chosen"
-continue
+done
+done
+active_roots=("${roots[@]}")
+return 0
+}
+finalize_routing(){
+local root ld
+local -a roots=() dests=()
+declare -A seend=()
+mapfile -t roots < <(unique_roots)
+for root in "${roots[@]}"; do
+if ! validate_download_dir "$root"; then
+log_line "routing not applied: fix the directory above, or press q to quit"
+return 1
 fi
-if ! validate_download_dir "$chosen"; then
-log_line "choose another directory, or press q to quit"
-continue
+done
+for root in "${roots[@]}"; do
+if ! ensure_layout "$root"; then return 1; fi
+root_repo[$root]=$root/repo
+done
+if ! acquire_all_locks; then return 1; fi
+for root in "${roots[@]}"; do
+ld=$(logdir_for_root "$root")
+if [[ -z ${seend[$ld]:-} ]]; then
+if ! validate_path_common "$ld"; then return 1; fi
+if ! check_ownership "$validated_root"; then return 1; fi
+dests+=("$ld"); seend[$ld]=1
 fi
-chosen=$validated_root
-if [[ $persist == true ]]; then
-if ! write_config_value "$chosen"; then continue; fi
+done
+if ! place_log "${dests[@]}"; then return 1; fi
+if [[ $routing_dirty == true ]]; then
+if ! write_config; then return 1; fi
+routing_dirty=false
 fi
-if [[ $chosen != "$download_dir" ]]; then
-if ! relocate_log "$chosen"; then continue; fi
-fi
-download_dir=$chosen
+download_dir=$route_default_dir
 repo_root=$download_dir/repo
-log_dir=$download_dir/.log
-summary_dir=$download_dir/.summary
-summary_file=$summary_dir/summary-$runid.txt
-if ! adopt_repo_root; then continue; fi
-break
+log_line "ROUTING FOR THIS RUN: default=$download_dir | roots=${#roots[@]} | log destinations=${#log_dests[@]}"
+return 0
+}
+prompt_routing(){
+local choice p
+routing_dirty=false
+while :; do
+show_routing
+ask choice "[Enter] use this routing (validate, heal, lock, place logs)
+[1] all hosts -> ONE saved path
+[2] separate saved path per host
+[3] custom host slots (up to 10, mix and match)
+[4] use a different default for THIS RUN ONLY (not saved)
+[5] log location
+[6] reset saved routing to $builtin_download_dir
+[q] quit"
+case $choice in
+"")
+if finalize_routing; then break; fi ;;
+1)
+ask p "Saved path for ALL hosts (absolute path, ~ expanded):"
+p=${p/#\~/$HOME}; p=$(trim_whitespace "$p")
+if [[ -z $p ]]; then log_line "empty path; unchanged"; continue; fi
+route_default_dir=$p; slot_dir=(); slot_hosts=(); slot_logdir=(); routing_dirty=true ;;
+2) prompt_per_host ;;
+3) prompt_custom_slots ;;
+4)
+ask p "Default directory for THIS RUN ONLY (absolute path, ~ expanded):"
+p=${p/#\~/$HOME}; p=$(trim_whitespace "$p")
+if [[ -z $p ]]; then log_line "empty path; unchanged"; continue; fi
+route_default_dir=$p; slot_dir=(); slot_hosts=(); slot_logdir=(); routing_dirty=false ;;
+5) prompt_log_location ;;
+6)
+route_default_dir=$builtin_download_dir; slot_dir=(); slot_hosts=(); slot_logdir=()
+log_mode=default; log_single_dir=""; routing_dirty=true ;;
+*) log_line "please press Enter, or type 1-6 or q" ;;
+esac
 done
 blank
 sep
-log_line "DOWNLOAD DIRECTORY FOR THIS ENTIRE RUN: $download_dir"
-log_line "repo root : $repo_root"
-log_line "log       : $log_file"
-log_line "summary   : $summary_file"
+log_line "DOWNLOAD ROUTING CONFIRMED"
+log_line "default root : $download_dir"
+log_line "log          : $log_file"
+log_line "summary      : $summary_file"
 sep
 }
-
 ask_verify(){
 local a
 while :; do
@@ -789,7 +1111,6 @@ log_line "verification this run: $opt_verify"
 return 0
 done
 }
-
 ask_submodules(){
 local a
 while :; do
@@ -817,7 +1138,6 @@ log_line "submodules this run: $opt_submodules"
 return 0
 done
 }
-
 ask_hf_pr_refs(){
 local a
 while :; do
@@ -844,7 +1164,6 @@ log_line "HF pr refs this run: $opt_hf_pr_refs"
 return 0
 done
 }
-
 ask_github_pull_refs(){
 local a
 while :; do
@@ -855,11 +1174,11 @@ sep
 log_plain "  Every GitHub pull request, including closed and unmerged ones, is kept as a hidden"
 log_plain "  ref. For a closed PR whose fork was deleted, that ref is the ONLY surviving copy of"
 log_plain "  the code. Only /head is fetched, never /merge (auto-generated test merges)."
-log_plain "  Warning: popular projects have tens of thousands of PRs. This can multiply download"
-log_plain "  size and time enormously. Off by default for that reason."
+log_plain "  ON by default. Warning: popular projects have tens of thousands of PRs; fork PRs"
+log_plain "  carry objects that exist nowhere else, so size and time can multiply enormously."
 ask a "[Enter] keep current: $opt_github_pull_refs
 [1] yes  (fetch pull refs — can be enormous)
-[2] no   (skip, recommended for big projects)
+[2] no   (skip this run)
 [q] quit"
 case $a in
 "") return 0 ;;
@@ -871,7 +1190,6 @@ log_line "GitHub pull refs this run: $opt_github_pull_refs"
 return 0
 done
 }
-
 ask_gitlab_mr_refs(){
 local a
 while :; do
@@ -881,9 +1199,10 @@ log_plain "🦊 GITLAB MERGE-REQUEST REFS — refs/merge-requests/*/head"
 sep
 log_plain "  The GitLab equivalent of GitHub pull refs: every merge request, merged or not."
 log_plain "  Same benefit (unmerged work survives) and same warning (enormous on big projects)."
+log_plain "  ON by default. Note: only gitlab.com fetches MR refs; self-hosted GitLab does not."
 ask a "[Enter] keep current: $opt_gitlab_mr_refs
 [1] yes  (fetch merge-request refs — can be enormous)
-[2] no   (skip, recommended for big projects)
+[2] no   (skip this run)
 [q] quit"
 case $a in
 "") return 0 ;;
@@ -895,7 +1214,6 @@ log_line "GitLab MR refs this run: $opt_gitlab_mr_refs"
 return 0
 done
 }
-
 ask_run_options(){
 log_section "⚙️ RUN OPTIONS — asked every run, Enter keeps the current value"
 ask_verify
@@ -911,9 +1229,8 @@ sep
 declare -a git_rewrite_args=() smudge_off_args=()
 declare -a it_line=() it_url=() it_cat=() it_kind=() it_status=() it_action=() it_reason=() it_verdict=()
 declare -a it_giturl=() it_folder=() it_key=() it_target=() it_commits=() it_size=() it_src=()
-declare -a it_host=() it_scheme=() it_cname=() it_cscope=() it_skipped=()
+declare -a it_host=() it_scheme=() it_cname=() it_cscope=() it_skipped=() it_root=()
 declare -A seen_key=()
-
 url_scheme=""
 url_authority=""
 url_host=""
@@ -927,9 +1244,7 @@ url_hf_type=""
 url_is_creator=false
 url_creator=""
 url_scope=""
-
 is_number(){ [[ ${1:-} =~ ^[0-9]+$ ]]; }
-
 verdict_name(){
 case ${1:-} in
 0) printf 'OK' ;;
@@ -938,7 +1253,6 @@ case ${1:-} in
 *) printf 'UNKNOWN' ;;
 esac
 }
-
 combine_verdict(){
 local a=${1:-0} b=${2:-0}
 if [[ $a == "$verdict_bad" || $b == "$verdict_bad" ]]; then
@@ -951,7 +1265,6 @@ else
 printf '%s' "$verdict_ok"
 fi
 }
-
 classify_access(){
 local out=$1
 if grep -Eiq 'access to (model|dataset|space).*restricted|you must have access to it|must be authenticated to access|awaiting approval|pending approval|is a gated repo|gated repo|restricted repository|agree and access' -- "$out" 2>/dev/null; then
@@ -965,7 +1278,6 @@ printf 'AUTH'; return 0
 fi
 printf ''
 }
-
 classify_network(){
 local out=$1
 if grep -Eiq 'could not resolve host|name or service not known|temporary failure in name resolution|getaddrinfo|no address associated with hostname|failed to connect|connection refused|connection timed out|connection reset by peer|network is unreachable|no route to host|operation timed out|connection closed by remote host' -- "$out" 2>/dev/null; then
@@ -982,7 +1294,6 @@ printf 'NETWORK'; return 0
 fi
 printf ''
 }
-
 classify_failure(){
 local rc=${1:-1} out=$2 kind
 if is_number "$rc"; then
@@ -996,7 +1307,6 @@ kind=$(classify_network "$out")
 if [[ -n $kind ]]; then return "$verdict_network"; fi
 return "$verdict_bad"
 }
-
 init_git_args(){
 git_rewrite_args=(
 -c credential.helper=
@@ -1026,7 +1336,6 @@ smudge_off_args=(
 )
 log_line "git config is per-command only: credential helper off, autocrlf off, SSH->HTTPS rewrites, smudge-off array ready"
 }
-
 parse_source_url(){
 local raw=$1 u schemeless authority path seg hostonly port last i m
 local -a parts=() segs=() kept=() gitparts=()
@@ -1200,7 +1509,6 @@ url_hf_id=${url_hf_id#spaces/}
 fi
 return 0
 }
-
 build_git_url(){
 local authority=$url_authority
 case $url_host in
@@ -1211,23 +1519,19 @@ huggingface.co) authority="huggingface.co$url_port" ;;
 esac
 printf '%s://%s/%s.git' "$url_scheme" "$authority" "$url_git_path"
 }
-
 build_folder_path(){ printf '%s/%s' "$url_folder_host" "$url_folder_path"; }
-
 category_fix(){
 local s=$1
 s=$(trim_whitespace "$s")
 s=${s// /_}
 printf '%s' "$s"
 }
-
 category_valid(){
 local s=$1
 if [[ ${#s} -lt 1 || ${#s} -gt 64 ]]; then return 1; fi
 if [[ ! $s =~ ^[A-Za-z0-9_-]+$ ]]; then return 1; fi
 return 0
 }
-
 prompt_category(){
 local answer fixed
 prompt_category_result=""
@@ -1251,7 +1555,6 @@ fi
 log_line "category rule: 1-64 chars, A-Z a-z 0-9 _ - only; no dots, slashes or hidden names"
 done
 }
-
 ask_category_again(){
 local i
 prompt_category
@@ -1267,14 +1570,12 @@ build_targets
 log_line "category applied to every line without a [category] header: ${prompt_category_result:-<none>}"
 return 0
 }
-
 reset_items(){
 it_line=(); it_url=(); it_cat=(); it_kind=(); it_status=(); it_action=(); it_reason=(); it_verdict=()
 it_giturl=(); it_folder=(); it_key=(); it_target=(); it_commits=(); it_size=(); it_src=()
-it_host=(); it_scheme=(); it_cname=(); it_cscope=(); it_skipped=()
+it_host=(); it_scheme=(); it_cname=(); it_cscope=(); it_skipped=(); it_root=()
 seen_key=()
 }
-
 add_item(){
 local url=$1 cat=$2 lno=$3 csrc=$4
 local idx=${#it_url[@]}
@@ -1287,6 +1588,7 @@ it_status[idx]="SKIPPED"
 it_commits[idx]="-"
 it_size[idx]="-"
 it_target[idx]=""
+it_root[idx]=""
 it_giturl[idx]=""
 it_key[idx]=""
 it_folder[idx]=""
@@ -1330,7 +1632,6 @@ it_reason[idx]="INVALID URL (see log)"
 fi
 return 0
 }
-
 parse_input_stream(){
 local src=$1 line trimmed ctext fixed lno=0 b
 local -a badcats=()
@@ -1373,7 +1674,6 @@ return 1
 fi
 return 0
 }
-
 dedupe_items(){
 local i k first
 declare -A hostfirst=()
@@ -1399,17 +1699,17 @@ fi
 done
 return 0
 }
-
 build_targets(){
-local i
+local i r
 for i in ${it_url[@]+"${!it_url[@]}"}; do
 if [[ ${it_kind[i]} == "repo" && -n ${it_folder[i]} ]]; then
-it_target[i]="$repo_root/${it_cat[i]:+${it_cat[i]}/}${it_folder[i]}"
+r=$(root_for_host "${it_host[i]}")
+it_root[i]=$r
+it_target[i]="$r/repo/${it_cat[i]:+${it_cat[i]}/}${it_folder[i]}"
 fi
 done
 return 0
 }
-
 probe_item(){
 local idx=$1 out rc=0 v=0 auth clean kind
 clean=${it_giturl[idx]}
@@ -1446,7 +1746,6 @@ log_line "probe BAD (exit $rc, ${kind:-unclassified}): $clean"
 fi
 return 0
 }
-
 preflight(){
 local i problems=0 answer vn
 log_section "🔎 PRE-FLIGHT (parse -> expand creators -> dedupe -> probe)"
@@ -1486,7 +1785,6 @@ fi
 return 0
 }
 is_git_repo(){ git -C "$1" rev-parse --git-dir >/dev/null 2>&1; }
-
 pointer_scan(){
 local repo=$1 inv entry mode rel file sig count=0
 local -a pending=()
@@ -1523,7 +1821,6 @@ done
 if [[ $count -eq 0 ]]; then return "$verdict_ok"; fi
 return "$verdict_bad"
 }
-
 scan_count(){
 local first=${1%%$'\n'*}
 if [[ $first == "-1" ]]; then
@@ -1534,7 +1831,6 @@ else
 printf -- '-1'
 fi
 }
-
 register_local_filters(){
 local repo=$1 rc=0
 git -C "$repo" lfs install --local >/dev/null 2>&1 || rc=$?
@@ -1546,7 +1842,6 @@ git -C "$repo" xet install --local >/dev/null 2>&1 || git -C "$repo" xet install
 fi
 return 0
 }
-
 clone_fresh(){
 local auth=$1 target=$2 clean=$3 out rc=0 v=0
 out=$(new_temp)
@@ -1559,6 +1854,7 @@ log_line "clone: smudge OFF on EVERY host, full history, all branches and tags"
 log_line "clone URL (clean form): $clean"
 log_line "authenticated fetch: $auth_used"
 log_line "clone target: $target"
+log_line "git's own percentage progress (Receiving objects / Resolving deltas) streams below as it runs"
 run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=1 git "${git_rewrite_args[@]}" "${smudge_off_args[@]}" \
 clone --no-single-branch --verbose --progress -- "$auth" "$target" || rc=$?
 if [[ $rc -ne 0 ]]; then
@@ -1574,7 +1870,6 @@ fi
 log_line "clone complete: full history present, binaries are still pointers at this stage"
 return "$verdict_ok"
 }
-
 discover_default_branch(){
 local repo=$1 sym listing first
 default_branch=""
@@ -1606,7 +1901,6 @@ fi
 log_line "discovered default branch: $default_branch (never hardcoded)"
 return 0
 }
-
 extra_refspec_for_host(){
 local host=$1
 case $host in
@@ -1619,7 +1913,6 @@ if [[ $opt_gitlab_mr_refs == true ]]; then printf '%s' '+refs/merge-requests/*/h
 esac
 return 0
 }
-
 history_sync(){
 local repo=$1 host=$2 out rc=0 v=0 shallow listing b current spec made=0
 local -a specs=()
@@ -1700,7 +1993,6 @@ done < "$listing"
 log_line "local branches created/refreshed for offline browsing: $made"
 return "$verdict_ok"
 }
-
 update_existing(){
 local repo=$1 auth=$2 clean=$3 host=$4 rc=0 v=0 rev_before rev_after current repaired=false
 update_moved=false
@@ -1766,7 +2058,28 @@ log_line "commit comparison: HEAD unchanged at ${rev_after:-unknown} (UP-TO-DATE
 fi
 return "$verdict_ok"
 }
-
+husk_action=""
+husk_menu(){
+local target=$1 a
+husk_action=""
+blank
+sep
+log_line "⚠️ this folder has files but NO readable git history (a crash can leave such a husk): $target"
+log_line "passiveclone will not silently delete it. Choose what to do:"
+ask a "[1] rename it aside to <name>.broken-<timestamp>, then fresh clone (nothing destroyed)
+[2] DELETE this whole repo folder (files + .git), then fresh clone (you elect this; announced)
+[3] keep the files and re-attach (git init + fetch + force-reset; reuses existing bytes)
+[Enter] skip this repo (report BAD, touch nothing)
+[q] quit"
+case $a in
+1) husk_action=rename ;;
+2) husk_action=delete ;;
+3) husk_action=attach ;;
+"") husk_action=skip ;;
+*) husk_action=skip ;;
+esac
+return 0
+}
 integrate_submodules(){
 local repo=$1 out rc=0 v=0
 if [[ ! -f $repo/.gitmodules ]]; then
@@ -1792,7 +2105,6 @@ fi
 log_line "submodules: recursive update complete"
 return "$verdict_ok"
 }
-
 strategy_lfs_pull(){
 local repo=$1 out=$2 rc=0 v=0
 log_line "materialization strategy 1: git lfs pull with smudge explicitly ON"
@@ -1802,7 +2114,6 @@ log_line "git lfs pull exit code $rc"
 classify_failure "$rc" "$out" || v=$?
 return "$v"
 }
-
 strategy_resmudge(){
 local repo=$1 report=$2 line rel rc fails=0
 log_line "materialization strategy 2: forced re-smudge (delete + restore from index; the only way to trigger the Xet agent)"
@@ -1821,7 +2132,6 @@ done <<< "$report"
 if [[ $fails -gt 0 ]]; then log_line "re-smudge failures: $fails"; fi
 return 0
 }
-
 hide_fallback_cache(){
 local repo=$1 gitdir exclude
 gitdir=$(git -C "$repo" rev-parse --absolute-git-dir 2>/dev/null) || gitdir=""
@@ -1838,7 +2148,6 @@ fi
 log_line "download cache hidden via the repo's LOCAL exclude file (never a tracked ignore file)"
 return 0
 }
-
 snapshot_fallback(){
 local repo=$1 target=$2 sha="" out rc=0 report count tool
 local -a rev_args=() type_args=()
@@ -1878,7 +2187,7 @@ fi
 log_line "snapshot fallback via uvx --from huggingface_hub hf download"
 rc=0
 run_logged_capture "$out" uvx --from huggingface_hub hf download "$url_hf_id" --local-dir "$target" ${rev_args[@]+"${rev_args[@]}"} ${type_args[@]+"${type_args[@]}"} --max-workers 8 || rc=$?
-log_line "uvx --from huggingface_hub exit code $rc"
+log_line "uvx --from huggingface_hub download exit code $rc"
 if [[ $rc -eq 0 ]]; then
 report=$(pointer_scan "$repo") || true
 count=$(scan_count "$report")
@@ -1907,7 +2216,6 @@ fi
 fi
 return "$verdict_bad"
 }
-
 materialize_binaries(){
 local repo=$1 target=$2 host=$3 attempts=2 attempt=1 report count pull_v=0 lastout line rel kind shown=0
 local net_seen=false
@@ -1986,9 +2294,8 @@ fi
 done <<< "$report"
 return "$verdict_bad"
 }
-
 process_item(){
-local idx=$1 clean auth target host state v=0 attempt sub_bad=false
+local idx=$1 clean auth target host state v=0 attempt sub_bad=false root aside
 if ! parse_source_url "${it_url[idx]}"; then
 it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="URL rejected at process time"
 return 1
@@ -1997,13 +2304,14 @@ host=$url_host
 clean=$(build_git_url)
 auth=$(auth_url_for_host "$clean" "$host")
 target=${it_target[idx]}
+root=${it_root[idx]}
 current_target=$target
 current_index=$idx
-log_line "host=$host kind=$url_kind category=${it_cat[idx]:-<none>}"
+log_line "host=$host kind=$url_kind category=${it_cat[idx]:-<none>} root=$root"
 log_line "git URL (clean): $clean"
 log_line "destination: $target"
 log_line "run options: verify=$opt_verify submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
-if [[ $target != "$repo_root"/* ]]; then
+if [[ $target != "$root/repo/"* ]]; then
 log_line "refuse: resolved target escapes the repo root"
 it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="target escapes repo root"
 current_target=""; current_index=-1
@@ -2019,10 +2327,42 @@ if is_git_repo "$target"; then
 state="update"
 log_line "start state: git history exists -> UPDATE (detected with rev-parse, not by testing .git)"
 elif [[ -d $target ]] && dir_nonempty "$target"; then
-log_line "refuse: non-empty folder without git history (attach mode is not part of v0)"
-it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="non-empty non-repo folder refused"
-current_target=""; current_index=-1
-return 1
+husk_menu "$target"
+case $husk_action in
+rename)
+aside="$target.broken-$(date +%Y%m%d-%H%M%S)"
+if mv -- "$target" "$aside"; then
+log_line "husk renamed aside (nothing destroyed): $aside"
+state="clone"
+else
+log_line "could not rename the husk: BAD"
+it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="husk rename failed"
+current_target=""; current_index=-1; return 1
+fi ;;
+delete)
+log_line "USER ELECTED deletion of this one repo folder (files + .git): $target"
+if rm -rf -- "$target"; then
+log_line "deleted by explicit choice; fresh clone follows"
+state="clone"
+else
+log_line "could not delete the folder: BAD"
+it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="husk delete failed"
+current_target=""; current_index=-1; return 1
+fi ;;
+attach)
+log_line "re-attach: git init + remote add, then fetch + force-reset (existing bytes reused)"
+if git -C "$target" init -q >/dev/null 2>&1 && git -C "$target" remote add origin "$clean" >/dev/null 2>&1; then
+state="update"
+else
+log_line "could not init/attach the husk: BAD"
+it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="husk attach failed"
+current_target=""; current_index=-1; return 1
+fi ;;
+*)
+log_line "husk left untouched by choice; reported BAD (attach/rename/delete were offered)"
+it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="non-empty non-repo folder; user skipped"
+current_target=""; current_index=-1; return 1 ;;
+esac
 else
 state="clone"
 log_line "start state: nothing there -> CLONE"
@@ -2130,7 +2470,6 @@ it_skipped[i]="${it_skipped[i]:+${it_skipped[i]}, }$1"
 fi
 return 0
 }
-
 repo_uses_xet(){
 local repo=$1
 if git -C "$repo" grep -q -I -e 'filter[[:space:]]*=[[:space:]]*xet' HEAD -- '*.gitattributes' 2>/dev/null; then
@@ -2138,7 +2477,21 @@ return 0
 fi
 return 1
 }
-
+print_repair_guidance(){
+local repo=$1 what=$2
+blank
+log_line "🛠️ REPAIR GUIDANCE (passiveclone detects; it does not auto-repair or auto-delete): $what"
+log_line "  archive: $repo"
+log_line "  Nothing was changed. Options, safest first:"
+log_line "  1) rerun passiveclone on the same directory: the update path re-fetches missing objects"
+log_line "     and re-materializes missing payloads; a healthy upstream usually heals this for free."
+log_line "  2) if it persists, move the corrupt object store aside yourself and re-fetch, e.g.:"
+log_line "       mv '$repo/.git' '$repo/.git.corrupt-TIMESTAMP'   (then rerun; fresh clone re-attaches)"
+log_line "  3) for a single corrupt LFS payload, delete just that object under .git/lfs/objects and rerun"
+log_line "     (lfs pull re-downloads only the missing OID)."
+log_line "  If upstream is gone or the object is irreparable, keep what verifies OK; the archive is PARTIAL."
+log_line "  passiveclone never deletes your archive automatically; deletion only happens when YOU elect it."
+}
 verify_object_database(){
 local repo=$1 out rc=0
 out=$(new_temp)
@@ -2156,13 +2509,14 @@ log_line "object database: UNKNOWN (killed with exit $rc; a kill is never a verd
 return "$verdict_unknown"
 fi
 if grep -Eiq '^(error|fatal)|missing (blob|tree|commit|tag)|corrupt|checksum mismatch|hash mismatch|inflate:|unable to (read|open)|bad (object|pack|signature)|invalid sha1' -- "$out" 2>/dev/null; then
-log_line "object database: BAD. fsck detects, it does not repair; rerun to re-fetch, or re-clone"
+log_line "object database: BAD. fsck detects, it does not repair."
+grep -Ei 'missing (blob|tree|commit|tag)|corrupt|bad (object|pack)|checksum mismatch|hash mismatch' -- "$out" 2>/dev/null | head -n 10 | sed 's/^/    | /' || true
+print_repair_guidance "$repo" "corrupt git object database"
 return "$verdict_bad"
 fi
 log_line "object database: UNKNOWN (exit $rc without a recognisable signature; fail closed)"
 return "$verdict_unknown"
 }
-
 verify_lfs_payloads(){
 local repo=$1 listing out rc=0 n=0 line
 listing=$(new_temp)
@@ -2195,9 +2549,10 @@ note_skipped "lfs fsck (Xet payloads not validatable by git-lfs)"
 return "$verdict_ok"
 fi
 log_line "LFS payloads: BAD (exit $rc)"
+grep -Ei 'corrupt|hash|mismatch|missing|error' -- "$out" 2>/dev/null | head -n 10 | sed 's/^/    | /' || true
+print_repair_guidance "$repo" "corrupt LFS payload(s)"
 return "$verdict_bad"
 }
-
 verify_submodule_objects(){
 local repo=$1 out rc=0
 if [[ ! -f $repo/.gitmodules ]]; then
@@ -2223,7 +2578,6 @@ fi
 log_line "submodule objects: BAD (the first failing path is named above)"
 return "$verdict_bad"
 }
-
 verify_metadata(){
 local repo=$1 host=$2 worst=$verdict_ok v=0
 local db="" head_sha shallow commits reflist b n_branch=0 n_pr=0 n_tag=0
@@ -2303,7 +2657,6 @@ fi
 sep
 return "$worst"
 }
-
 verify_item(){
 local repo=$1 host=$2 worst=$verdict_ok v=0 report count
 log_section "🧪 VERIFICATION (mode: $opt_verify)"
@@ -2348,7 +2701,6 @@ t=${t%\"}; t=${t#\"}
 t=${t%\'}; t=${t#\'}
 printf '%s' "$t"
 }
-
 hf_token_from_lib(){
 if [[ $have_python3 != true ]]; then return 1; fi
 local t
@@ -2359,7 +2711,6 @@ token_candidate=$t
 token_source="huggingface_hub.get_token() (the library used by hf auth login)"
 return 0
 }
-
 hf_token_from_files(){
 local -a candidates=()
 local f t
@@ -2380,7 +2731,6 @@ fi
 done
 return 1
 }
-
 hf_token_from_stored(){
 if [[ $have_python3 != true ]]; then return 1; fi
 local f t
@@ -2396,7 +2746,6 @@ fi
 done
 return 1
 }
-
 resolve_hf_token(){
 token_candidate=""
 token_source=""
@@ -2430,7 +2779,6 @@ log_line "fix: uvx hf auth login   (run it OUTSIDE passiveclone, then rerun)"
 fi
 return 0
 }
-
 auth_url_for_host(){
 local clean=$1 host=$2
 local scheme=${clean%%://*}
@@ -2477,7 +2825,6 @@ esac
 printf '%s' "$clean"
 return 0
 }
-
 access_hint(){
 case ${1:-} in
 huggingface.co) printf 'uvx hf auth login (gated repos also need the license accepted on the repo page)' ;;
@@ -2489,7 +2836,6 @@ bitbucket.org) printf 'export BITBUCKET_TOKEN=<repository access token or app pa
 esac
 return 0
 }
-
 scrub_remote_token(){
 local repo=$1 clean=$2
 if [[ -z $clean ]]; then return 0; fi
@@ -2501,7 +2847,7 @@ log_line "WARNING: could not scrub origin; a token may remain inside $repo/.git/
 fi
 return 0
 }
-
+routing_dirty=false
 api_auth_header(){
 local host=$1
 local sd=${SELF_HOSTED_DOMAIN:-}
@@ -2524,7 +2870,6 @@ fi ;;
 esac
 return 0
 }
-
 api_fetch(){
 local url=$1 body=$2 hdr=$3 host=$4
 local err cfg authline accept="" rc=0 code="" v=0
@@ -2578,7 +2923,6 @@ case $api_status in
 *) return "$verdict_unknown" ;;
 esac
 }
-
 json_field_lines(){
 local body=$1 key=$2 l v
 if [[ $have_python3 == true ]]; then
@@ -2594,14 +2938,12 @@ printf '%s\n' "$v"
 done
 return 0
 }
-
 json_scalar_field(){
 local body=$1 key=$2
 if [[ $have_python3 != true ]]; then return 1; fi
 python3 -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));v=d.get(sys.argv[2],"") if isinstance(d,dict) else "";print(v if isinstance(v,str) else "")' "$body" "$key"
 return $?
 }
-
 next_from_link(){
 local hdr=$1 line link part seg
 line=$(grep -i '^link:' -- "$hdr" 2>/dev/null | head -n 1) || line=""
@@ -2620,7 +2962,6 @@ fi
 done
 return 0
 }
-
 collect_pages(){
 local baseurl=$1 key=$2 limitparam=$3 pagesize=$4 out=$5 host=$6
 local page=1 url body hdr tmp v=0 attempt n line
@@ -2667,7 +3008,6 @@ page=$((page+1))
 done
 return "$verdict_ok"
 }
-
 hf_collect(){
 local kind=$1 prefix=$2 author=$3 out=$4 host=$5
 local url="https://$host/api/$kind?author=$author&limit=1000"
@@ -2712,7 +3052,6 @@ pages=$((pages+1))
 done
 return "$verdict_ok"
 }
-
 bitbucket_collect(){
 local ws=$1 out=$2 host=$3
 local url="https://api.bitbucket.org/2.0/repositories/$ws?pagelen=100"
@@ -2756,7 +3095,6 @@ pages=$((pages+1))
 done
 return "$verdict_ok"
 }
-
 expand_creator(){
 local idx=$1
 local host=${it_host[idx]} name=${it_cname[idx]} scope=${it_cscope[idx]} scheme=${it_scheme[idx]}
@@ -2910,7 +3248,6 @@ log_line "note: the API answered HTTP 200 with an empty list - a PROVEN empty li
 fi
 return 0
 }
-
 resolve_auth(){
 log_section "🔑 AUTHENTICATION (login happens OUTSIDE passiveclone)"
 resolve_hf_token
@@ -2953,7 +3290,6 @@ log_plain "🎯 TARGET $n/$total   started $(date '+%H:%M:%S')"
 log_line "URL: $url"
 sep_double
 }
-
 target_footer(){
 local n=$1 total=$2 st=$3 action=$4 path=$5 secs=$6
 sep
@@ -2962,7 +3298,21 @@ log_plain "   path: $path"
 sep_double
 blank
 }
-
+apply_log_routing(){
+local root ld
+local -a dests=()
+declare -A seend=()
+if [[ ${#active_roots[@]} -eq 0 ]]; then return 0; fi
+for root in "${active_roots[@]}"; do
+ld=$(logdir_for_root "$root")
+if [[ -z ${seend[$ld]:-} ]]; then
+if ! validate_path_common "$ld"; then return 1; fi
+if ! check_ownership "$validated_root"; then return 1; fi
+dests+=("$ld"); seend[$ld]=1
+fi
+done
+place_log "${dests[@]}"
+}
 review_settings(){
 local a i shown=0 viable=0 refused=0
 while :; do
@@ -2975,16 +3325,18 @@ sep_double
 tbl_rule "4,26,50"
 srow "#" "SETTING" "VALUE"
 tbl_rule "4,26,50"
-srow "1" "download directory" "$(clip "$download_dir" 50)"
+srow "1" "download routing" "$(clip "default=$download_dir slots=${#slot_dir[@]}" 50)"
 srow "2" "verification" "$opt_verify"
 srow "3" "submodules" "$opt_submodules"
 srow "4" "Hugging Face pr refs" "$opt_hf_pr_refs"
 srow "5" "GitHub pull refs" "$opt_github_pull_refs"
 srow "6" "GitLab merge-request refs" "$opt_gitlab_mr_refs"
 srow "7" "category (header-less lines)" "$(clip "${prompt_category_result:-<as parsed>}" 50)"
+srow "8" "input source" "single / paste / file"
+srow "9" "log location" "$log_mode"
 tbl_rule "4,26,50"
 blank
-log_plain "📂 EXPECTED LOCATIONS AFTER DOWNLOAD (repo root: $repo_root)"
+log_plain "📂 EXPECTED LOCATIONS AFTER DOWNLOAD (per-host routing)"
 sep
 for i in ${it_url[@]+"${!it_url[@]}"}; do
 if [[ ${it_kind[i]} == "creator" && ${it_action[i]} == "expanded" ]]; then
@@ -3010,24 +3362,26 @@ log_line "nothing viable to download"
 finish 0
 fi
 ask a "[Enter] start downloading with these settings
-[1] download directory   [2] verification      [3] submodules
+[1] download routing     [2] verification      [3] submodules
 [4] HF pr refs           [5] GitHub pull refs  [6] GitLab MR refs
 [7] category for lines without a [category] header
+[8] input source (single / paste / file)   [9] log location
 [q] quit without downloading"
 case $a in
 "") return 0 ;;
-1) prompt_download_dir ;;
+1) prompt_routing ;;
 2) ask_verify ;;
 3) ask_submodules ;;
 4) ask_hf_pr_refs ;;
 5) ask_github_pull_refs ;;
 6) ask_gitlab_mr_refs ;;
 7) ask_category_again ;;
-*) log_line "please press Enter, a number 1-7, or q" ;;
+8) log_line "re-selecting input source"; input_menu ;;
+9) prompt_log_location; if ! apply_log_routing; then log_line "log location not applied; keeping previous"; fi; if [[ $routing_dirty == true ]]; then write_config || true; routing_dirty=false; fi ;;
+*) log_line "please press Enter, a number 1-9, or q" ;;
 esac
 done
 }
-
 compute_exit(){
 local i bad=0 unk=0 st
 for i in ${it_url[@]+"${!it_url[@]}"}; do
@@ -3042,20 +3396,20 @@ if [[ $bad -gt 0 ]]; then printf '1'
 elif [[ $unk -gt 0 ]]; then printf '2'
 else printf '0'; fi
 }
-
 write_report(){
 local code=$1 note=$2
 if [[ -z $summary_file ]]; then adopt_orphan_paths; fi
 report_written=true
 mkdir -p -- "$summary_dir" 2>/dev/null || true
-local i st src ok=0 bad=0 net=0 unk=0 skip=0 part=0 cok cbad cnet cunk j
+local i st src ok=0 bad=0 net=0 unk=0 skip=0 part=0 cok cbad cnet cunk j d
 {
 printf '======== passiveclone SUMMARY %s ========\n' "$runid"
 printf 'note: %s\n' "${note:-run complete}"
 printf 'build: %s\n' "$build_id"
 printf 'script location: %s\n' "$script_dir"
-printf 'download directory: %s\n' "${download_dir:-<not chosen>}"
-printf 'repo root: %s\n' "${repo_root:-<not chosen>}"
+printf 'default download root: %s\n' "${download_dir:-<not chosen>}"
+printf 'active roots: %s\n' "${active_roots[*]:-<none>}"
+printf 'log mode: %s\n' "$log_mode"
 printf 'started: %s\n' "$start_stamp"
 printf 'ended: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
 printf 'settings: verify=%s submodules=%s hf_pr=%s github_pull=%s gitlab_mr=%s\n' \
@@ -3110,9 +3464,14 @@ done
 printf '\nlog: %s\n' "$log_file"
 printf 'summary: %s\n' "$summary_file"
 } > "$summary_file"
+for d in ${log_dests[@]+"${log_dests[@]}"}; do
+if [[ $d/.summary != "$summary_dir" ]]; then
+mkdir -p -- "$d/.summary" 2>/dev/null || true
+cp -- "$summary_file" "$d/.summary/summary-$runid.txt" 2>/dev/null || true
+fi
+done
 cat -- "$summary_file"
 }
-
 finish(){
 local code=$1
 if [[ -z $summary_file ]]; then adopt_orphan_paths; fi
@@ -3128,7 +3487,6 @@ sep_double
 pause_logger
 exit "$code"
 }
-
 on_interrupt(){
 blank
 log_line "⛔ INTERRUPTED: stopping now"
@@ -3143,7 +3501,6 @@ fi
 fi
 finish 130
 }
-
 on_exit(){
 local rc=$?
 if [[ $report_written != true ]]; then
@@ -3152,7 +3509,6 @@ write_report "$rc" "unexpected termination (see log)" || true
 fi
 cleanup_tmp
 }
-
 run_batch(){
 local i code n=0 total=0 t0 t1
 preflight
@@ -3180,7 +3536,6 @@ done
 code=$(compute_exit)
 finish "$code"
 }
-
 run_single(){
 local url idx answer t0 t1
 ask url "🔗 Repository or profile URL:"
@@ -3233,7 +3588,6 @@ t1=$(date +%s)
 target_footer 1 1 "${it_status[idx]}" "${it_action[idx]}" "${it_target[idx]}" "$((t1-t0))"
 finish "$(compute_exit)"
 }
-
 run_paste(){
 local tmp line had_header=false i
 tmp=$(new_temp)
@@ -3278,7 +3632,6 @@ done
 fi
 run_batch
 }
-
 run_file(){
 local path
 while :; do
@@ -3301,7 +3654,6 @@ fi
 log_line "loaded ${#it_url[@]} target lines from $path (passiveclone never writes your lists)"
 run_batch
 }
-
 input_menu(){
 local choice
 while :; do
@@ -3323,7 +3675,6 @@ case $choice in
 esac
 done
 }
-
 main(){
 init_logging
 if [[ $# -gt 0 ]]; then
@@ -3340,13 +3691,12 @@ if ! check_tools; then
 finish 3
 fi
 print_dirs_panel
-prompt_download_dir
+prompt_routing
 ask_run_options
 init_git_args
 resolve_auth
 input_menu
 }
-
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 main "$@"
 fi
