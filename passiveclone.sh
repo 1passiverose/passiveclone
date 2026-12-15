@@ -313,7 +313,7 @@ local -a c=()
 IFS='/' read -r -a c <<< "$p"
 case $p in
 /run/media/*)
-if [[ ${#c[@]} -ge 4 ]]; then printf '/run/media/%s/%s' "${c[1]}" "${c[2]}"; else printf '%s' "$p"; fi ;;
+if [[ ${#c[@]} -ge 5 ]]; then printf '/run/media/%s/%s' "${c[3]}" "${c[4]}"; else printf '%s' "$p"; fi ;;
 /media/*|/mnt/*)
 if [[ ${#c[@]} -ge 3 ]]; then printf '/%s/%s' "${c[1]}" "${c[2]}"; else printf '%s' "$p"; fi ;;
 *) printf '%s' "$p" ;;
