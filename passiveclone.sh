@@ -8,11 +8,27 @@ if [[ -z ${HOME:-} ]]; then
 printf 'FATAL: HOME is not set; refusing to guess a download directory\n' >&2
 exit 3
 fi
+canonical_path(){
+local p=$1
+if [[ $p != /* ]]; then printf '%s' "$p"; return 0; fi
+while [[ $p == *//* ]]; do p=${p//\/\//\/}; done
+while [[ $p == */ && $p != "/" ]]; do p=${p%/}; done
+printf '%s' "$p"
+}
+join_path(){
+local a b
+a=$(canonical_path "$1")
+b=$2
+if [[ $a == "/" ]]; then printf '/%s' "$b"; else printf '%s/%s' "$a" "$b"; fi
+}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 build_id=$(git -C "$script_dir" describe --tags --always --dirty 2>/dev/null || printf 'unknown')
-builtin_download_dir=$HOME/Downloads/passiveclone
-config_dir=${XDG_CONFIG_HOME:-$HOME/.config}/passiveclone
+builtin_download_dir=$(join_path "$HOME" "Downloads/passiveclone")
+config_dir=$(join_path "${XDG_CONFIG_HOME:-$HOME/.config}" "passiveclone")
 config_file=$config_dir/config
+config_lock_file=$config_dir/.config.lock
+state_root=$(join_path "${XDG_STATE_HOME:-$HOME/.local/state}" "passiveclone")
+tmp_base=$(canonical_path "${TMPDIR:-/tmp}")
 saved_download_dir=""
 config_present=false
 declare -a saved_slot_dir=() saved_slot_hosts=() saved_slot_logdir=()
@@ -22,6 +38,16 @@ routing_session_only=false
 quit_confirm_active=false
 last_failed_root=""
 last_failed_stage=""
+opt_fsck=true
+opt_lfs_fsck=true
+opt_submodule_fsck=true
+opt_remote_head=true
+opt_submodules=true
+opt_hf_pr_refs=true
+opt_github_pull_refs=true
+opt_gitlab_mr_refs=true
+declare -A saved_default=()
+defaults_present=false
 runid=$(date +%Y%m%d-%H%M%S)-$$
 start_stamp=$(date '+%Y-%m-%d %H:%M:%S')
 archive_marker=.passiveclone-archive
@@ -49,11 +75,6 @@ update_moved=false
 auth_used=false
 v_commits="-"
 v_size="-"
-opt_verify=full
-opt_submodules=true
-opt_hf_pr_refs=true
-opt_github_pull_refs=true
-opt_gitlab_mr_refs=true
 have_git_lfs=false
 have_git_xet=false
 have_hf_route=false
@@ -240,7 +261,7 @@ rm -rf -- "$tmp_root"
 fi
 }
 init_logging(){
-if ! tmp_root=$(mktemp -d "${TMPDIR:-/tmp}/passiveclone.XXXXXXXX"); then
+if ! tmp_root=$(mktemp -d "$(join_path "$tmp_base" "passiveclone.XXXXXXXX")"); then
 printf 'FATAL: cannot create a temp directory\n' >&2
 exit 3
 fi
@@ -315,7 +336,7 @@ fi
 return 0
 }
 adopt_orphan_paths(){
-local root=${XDG_STATE_HOME:-$HOME/.local/state}/passiveclone
+local root=$state_root
 pause_logger
 if mkdir -p -- "$root/.log" "$root/.summary" 2>/dev/null; then
 if mv -- "$log_file" "$root/.log/passiveclone-$runid.log" 2>/dev/null; then
@@ -338,13 +359,6 @@ summary_file=$tmp_root/summary-$runid.txt
 return 0
 }
 dir_nonempty(){ [[ -n $(ls -A -- "$1" 2>/dev/null) ]]; }
-canonical_path(){
-local p=$1
-if [[ $p != /* ]]; then printf '%s' "$p"; return 0; fi
-while [[ $p == *//* ]]; do p=${p//\/\//\/}; done
-while [[ $p == */ && $p != "/" ]]; do p=${p%/}; done
-printf '%s' "$p"
-}
 normalize_routing(){
 local i n
 route_default_dir=$(canonical_path "$route_default_dir")
@@ -634,6 +648,33 @@ fi
 return 0
 }
 lock_owner_pid=""
+config_lock_fd=""
+declare -a default_order=(fsck lfs_fsck submodule_fsck remote_head submodules hf_pr_refs github_pull_refs gitlab_mr_refs)
+declare -A default_var=() default_builtin=() default_label=()
+default_var[fsck]=opt_fsck
+default_var[lfs_fsck]=opt_lfs_fsck
+default_var[submodule_fsck]=opt_submodule_fsck
+default_var[remote_head]=opt_remote_head
+default_var[submodules]=opt_submodules
+default_var[hf_pr_refs]=opt_hf_pr_refs
+default_var[github_pull_refs]=opt_github_pull_refs
+default_var[gitlab_mr_refs]=opt_gitlab_mr_refs
+default_builtin[fsck]=true
+default_builtin[lfs_fsck]=true
+default_builtin[submodule_fsck]=true
+default_builtin[remote_head]=true
+default_builtin[submodules]=true
+default_builtin[hf_pr_refs]=true
+default_builtin[github_pull_refs]=true
+default_builtin[gitlab_mr_refs]=true
+default_label[fsck]="git fsck: history and objects"
+default_label[lfs_fsck]="git lfs fsck: re-hash every stored binary"
+default_label[submodule_fsck]="submodule fsck: recursive gitlink objects"
+default_label[remote_head]="live remote HEAD comparison (one ls-remote)"
+default_label[submodules]="fetch submodules recursively"
+default_label[hf_pr_refs]="Hugging Face refs/pr/*"
+default_label[github_pull_refs]="GitHub refs/pull/*/head"
+default_label[gitlab_mr_refs]="GitLab refs/merge-requests/*/head"
 lock_root(){
 local root=$1 fd
 lock_owner_pid=""
@@ -649,6 +690,178 @@ fi
 lock_owner_pid=$(sed -n 's/^pid=//p' "$root/$lock_file_name" 2>/dev/null | head -n 1) || lock_owner_pid=""
 exec {fd}>&-
 return 1
+}
+config_lock_acquire(){
+local fd
+if ! command -v flock >/dev/null 2>&1; then
+log_line "note: flock is absent; the config write is not locked against another instance"
+return 0
+fi
+if ! exec {fd}>>"$config_lock_file"; then
+log_line "cannot open the config lock file: $config_lock_file"
+return 1
+fi
+if ! flock -w 10 "$fd"; then
+exec {fd}>&-
+log_line "another instance is writing the config; waited 10s and gave up"
+return 1
+fi
+config_lock_fd=$fd
+return 0
+}
+config_lock_release(){
+if [[ -n ${config_lock_fd:-} ]]; then
+exec {config_lock_fd}>&-
+config_lock_fd=""
+fi
+return 0
+}
+default_value(){
+local n=$1 v
+v=${default_var[$n]}
+printf '%s' "${!v}"
+}
+default_set(){
+local n=$1 val=$2 v
+v=${default_var[$n]}
+printf -v "$v" '%s' "$val"
+}
+default_marker(){
+local n=$1 cur
+cur=$(default_value "$n")
+if [[ -n ${saved_default[$n]:-} ]]; then
+if [[ ${saved_default[$n]} == "$cur" ]]; then printf '[saved default]'; else printf '[this run only]'; fi
+return 0
+fi
+if [[ $cur == "${default_builtin[$n]}" ]]; then printf '[built-in default]'; else printf '[this run only]'; fi
+}
+apply_saved_defaults(){
+local n
+for n in "${default_order[@]}"; do
+if [[ -n ${saved_default[$n]:-} ]]; then default_set "$n" "${saved_default[$n]}"; fi
+done
+return 0
+}
+remember_saved_defaults(){
+local n
+defaults_present=false
+for n in "${default_order[@]}"; do
+if [[ -n ${saved_default[$n]:-} ]]; then defaults_present=true; fi
+done
+return 0
+}
+save_default(){
+local n=$1 val=$2 prev=${saved_default[$n]:-}
+default_set "$n" "$val"
+saved_default[$n]=$val
+if write_defaults; then
+log_line "SAVED as default: $n=$val — written to the config file now; future runs start with it"
+else
+if [[ -n $prev ]]; then saved_default[$n]=$prev; else unset "saved_default[$n]"; fi
+remember_saved_defaults
+log_line "this value is used for THIS RUN ONLY; it was NOT saved (reason above)"
+fi
+return 0
+}
+reset_all_defaults(){
+local n
+for n in "${default_order[@]}"; do
+unset "saved_default[$n]"
+default_set "$n" "${default_builtin[$n]}"
+done
+if write_defaults; then
+defaults_present=false
+log_line "all run-option defaults reset to the built-in values and saved"
+else
+log_line "reset applies to THIS RUN ONLY; the config file could NOT be written (reason above)"
+fi
+return 0
+}
+write_defaults(){
+local tmp line k n kept=0
+if ! mkdir -p -- "$config_dir"; then
+log_line "cannot create the config directory: $config_dir"
+return 1
+fi
+if ! config_lock_acquire; then
+log_line "cannot lock the config file for writing: $config_lock_file"
+return 1
+fi
+tmp=$config_file.tmp.$$
+{
+printf '# passiveclone configuration (machine-local state, not part of the script)\n'
+printf '# written by passiveclone build %s at %s\n' "$build_id" "$(date '+%Y-%m-%d %H:%M:%S')"
+printf '# you never need to edit this file by hand: every key is set from the menus\n'
+printf '# a save regenerates the whole file; comments and unknown keys are not preserved\n'
+printf '# routing keys are written ONLY by the routing menu, after every directory check passes\n'
+printf '# default_* keys are run-option preferences, written the moment you save them\n'
+printf '# download_dir : root for every host not assigned to a slot\n'
+printf '# slotN_dir    : root for slot N (1-10)\n'
+printf '# slotN_hosts  : comma-separated hosts assigned to slot N\n'
+printf '# slotN_logdir : optional log directory for slot N (perslot mode)\n'
+printf '# log_mode     : default | single | perslot\n'
+printf '# log_dir      : custom log directory when log_mode=single\n'
+printf '# default_<option> : true|false saved default for a run option\n'
+if [[ -f $config_file ]]; then
+while IFS= read -r line || [[ -n $line ]]; do
+line=$(trim_whitespace "$line")
+if [[ -z $line || $line == \#* ]]; then continue; fi
+if [[ $line != *=* ]]; then continue; fi
+k=$(trim_whitespace "${line%%=*}")
+case $k in
+default_*) continue ;;
+esac
+printf '%s\n' "$line"
+kept=$((kept+1))
+done < "$config_file"
+fi
+for n in "${default_order[@]}"; do
+if [[ -n ${saved_default[$n]:-} ]]; then printf 'default_%s=%s\n' "$n" "${saved_default[$n]}"; fi
+done
+} > "$tmp" || { config_lock_release; log_line "cannot write the config file: $tmp"; return 1; }
+if ! mv -f -- "$tmp" "$config_file"; then
+config_lock_release
+log_line "cannot install the config file: $config_file"
+return 1
+fi
+remember_saved_defaults
+config_lock_release
+log_line "defaults written to: $config_file (routing lines preserved verbatim: $kept)"
+return 0
+}
+show_defaults(){
+local n
+blank
+sep
+log_plain "⚙️ SAVED RUN-OPTION DEFAULTS — what [Enter] keeps on future runs"
+log_plain "  file: $config_file"
+blank
+for n in "${default_order[@]}"; do
+printf '  %-18s %-6s %-19s %s\n' "$n" "$(default_value "$n")" "$(default_marker "$n")" "${default_label[$n]}"
+done
+blank
+log_plain "  [saved default]    this exact value is in the config file"
+log_plain "  [built-in default] nothing saved for this option; the script's own value is in use"
+log_plain "  [this run only]    changed for this run; it differs from the saved/built-in value"
+log_plain "  Set or change one at its own prompt, using the 'and SAVE as default' options."
+log_plain "  Preferences are written the moment you save them. Routing is different: it is"
+log_plain "  written only after every directory check passes, because a path can fail a check."
+sep
+return 0
+}
+prompt_defaults(){
+local a
+while :; do
+show_defaults
+ask a "[Enter] back to routing
+[1] reset ALL run-option defaults to the built-in values (and save)
+[q] quit"
+case $a in
+"") return 0 ;;
+1) reset_all_defaults ;;
+*) log_line "please press Enter, 1 or q" ;;
+esac
+done
 }
 root_for_host(){
 local host=$1 i n
@@ -705,9 +918,9 @@ return 1
 }
 routing_marker(){
 local cur=$1 saved=$2
-if [[ $config_present == true && $cur == "$saved" ]]; then printf '[saved]'; return 0; fi
+if [[ -n $saved && $cur == "$saved" ]]; then printf '[saved]'; return 0; fi
 if [[ $routing_dirty == true ]]; then printf '[NOT SAVED]'; return 0; fi
-if [[ $config_present != true && -z $saved ]]; then printf '[built-in default]'; return 0; fi
+if [[ -z $saved ]]; then printf '[built-in default]'; return 0; fi
 printf '[NOT SAVED]'
 }
 write_config(){
@@ -716,18 +929,25 @@ if ! mkdir -p -- "$config_dir"; then
 log_line "cannot create the config directory: $config_dir"
 return 1
 fi
+if ! config_lock_acquire; then
+log_line "cannot lock the config file for writing: $config_lock_file"
+return 1
+fi
 tmp=$config_file.tmp.$$
 {
 printf '# passiveclone configuration (machine-local state, not part of the script)\n'
 printf '# written by passiveclone build %s at %s\n' "$build_id" "$(date '+%Y-%m-%d %H:%M:%S')"
-printf '# you never need to edit this file by hand: every key is set from the routing menu\n'
+printf '# you never need to edit this file by hand: every key is set from the menus\n'
 printf '# a save regenerates the whole file; comments and unknown keys are not preserved\n'
+printf '# routing keys are written ONLY by the routing menu, after every directory check passes\n'
+printf '# default_* keys are run-option preferences, written the moment you save them\n'
 printf '# download_dir : root for every host not assigned to a slot\n'
 printf '# slotN_dir    : root for slot N (1-10)\n'
 printf '# slotN_hosts  : comma-separated hosts assigned to slot N\n'
 printf '# slotN_logdir : optional log directory for slot N (perslot mode)\n'
 printf '# log_mode     : default | single | perslot\n'
 printf '# log_dir      : custom log directory when log_mode=single\n'
+printf '# default_<option> : true|false saved default for a run option\n'
 printf 'download_dir=%s\n' "$route_default_dir"
 n=${#slot_dir[@]}
 for (( i=0; i<n; i++ )); do
@@ -737,12 +957,17 @@ if [[ -n ${slot_logdir[i]:-} ]]; then printf 'slot%d_logdir=%s\n' "$((i+1))" "${
 done
 printf 'log_mode=%s\n' "$log_mode"
 if [[ -n $log_single_dir ]]; then printf 'log_dir=%s\n' "$log_single_dir"; fi
-} > "$tmp" || { log_line "cannot write the config file: $tmp"; return 1; }
+for i in "${default_order[@]}"; do
+if [[ -n ${saved_default[$i]:-} ]]; then printf 'default_%s=%s\n' "$i" "${saved_default[$i]}"; fi
+done
+} > "$tmp" || { config_lock_release; log_line "cannot write the config file: $tmp"; return 1; }
 if ! mv -f -- "$tmp" "$config_file"; then
+config_lock_release
 log_line "cannot install the config file: $config_file"
 return 1
 fi
 remember_saved_routing
+config_lock_release
 log_line "saved routing: default=$route_default_dir | slots=${#slot_dir[@]} | log_mode=$log_mode"
 log_line "config file: $config_file"
 return 0
@@ -757,12 +982,14 @@ config_present=false
 saved_slot_dir=(); saved_slot_hosts=(); saved_slot_logdir=()
 saved_log_mode=default
 saved_log_single_dir=""
+saved_default=()
+defaults_present=false
 if [[ ! -f $config_file ]]; then
-log_line "config: none yet ($config_file); using the built-in default"
+log_line "config: none yet ($config_file); using the built-in defaults"
 route_default_dir=$builtin_download_dir
 return 0
 fi
-local line k v idx dropped_c=0 dropped_k=0
+local line k v k2 idx dropped_c=0 dropped_k=0
 declare -A sd=() sh=() sl=()
 while IFS= read -r line || [[ -n $line ]]; do
 line=$(trim_whitespace "$line")
@@ -780,6 +1007,16 @@ log_dir) log_single_dir=$v ;;
 slot*_dir) idx=${k#slot}; idx=${idx%_dir}; if is_number "$idx" && [[ $idx -ge 1 && $idx -le 10 ]]; then sd[$idx]=$v; fi ;;
 slot*_hosts) idx=${k#slot}; idx=${idx%_hosts}; if is_number "$idx" && [[ $idx -ge 1 && $idx -le 10 ]]; then sh[$idx]=$v; fi ;;
 slot*_logdir) idx=${k#slot}; idx=${idx%_logdir}; if is_number "$idx" && [[ $idx -ge 1 && $idx -le 10 ]]; then sl[$idx]=$v; fi ;;
+default_*)
+k2=${k#default_}
+case $k2 in
+fsck|lfs_fsck|submodule_fsck|remote_head|submodules|hf_pr_refs|github_pull_refs|gitlab_mr_refs)
+case $v in
+true|false) saved_default[$k2]=$v ;;
+*) log_line "config: ignoring bad default_$k2 '$v' (expected true|false); the built-in default is used" ;;
+esac ;;
+*) dropped_k=$((dropped_k+1)); log_line "config: ignoring unknown key '$k' (whitelist-parsed, never sourced)" ;;
+esac ;;
 *) dropped_k=$((dropped_k+1)); log_line "config: ignoring unknown key '$k' (whitelist-parsed, never sourced)" ;;
 esac
 done < "$config_file"
@@ -798,7 +1035,17 @@ fi
 done
 normalize_routing
 remember_saved_routing
+apply_saved_defaults
+remember_saved_defaults
 log_line "config: saved default = $route_default_dir | slots=${#slot_dir[@]} | log_mode=$log_mode"
+if [[ $defaults_present == true ]]; then
+log_line "config: saved run-option defaults applied (asked every run; Enter keeps them)"
+for i in "${default_order[@]}"; do
+if [[ -n ${saved_default[$i]:-} ]]; then log_line "  default_$i=${saved_default[$i]}"; fi
+done
+else
+log_line "config: no saved run-option defaults; every option starts at its built-in value"
+fi
 if [[ $dropped_k -gt 0 ]]; then
 log_line "note: $dropped_k unknown key(s) are ignored, and a save will NOT preserve them"
 fi
@@ -815,6 +1062,7 @@ log_plain "Fail closed: unknown is never success; a skipped check is SKIPPED, ne
 log_plain "Verdicts: OK / BAD / NETWORK-SKIP / UNKNOWN. Your list files are read-only."
 log_plain "Every prompt accepts [q] to quit gracefully; the log and summary are always saved."
 log_plain "Routing changes are saved only when you confirm them; quitting with unsaved changes asks first."
+log_plain "Run-option defaults are saved the moment you choose an 'and SAVE as default' option."
 log_line "log (temporary until you choose a download directory): $log_file"
 }
 require_tty(){
@@ -848,7 +1096,7 @@ local -a missing=()
 local t
 log_section "🧰 TOOL CHECK"
 log_plain "Cloner tools are mandatory. Verification needs no extra install: fsck ships inside git,"
-log_plain "and lfs fsck ships inside git-lfs. Verification depth is a per-run choice, not an install."
+log_plain "and lfs fsck ships inside git-lfs. Each verification check is a per-run choice, not an install."
 blank
 tbl_rule "14,9,52"
 trow "TOOL" "STATUS" "VERSION / DETAIL"
@@ -944,7 +1192,7 @@ return 0
 }
 print_dirs_panel(){
 local cand=${route_default_dir:-$builtin_download_dir}
-local free="" i n cstat
+local free="" i n cstat dstat
 log_section "📁 DIRECTORIES"
 tbl_rule "24,58"
 drow "WHAT" "WHERE"
@@ -963,9 +1211,15 @@ drow "config file" "$(clip "$config_file" 58)"
 if [[ $config_present == true ]]; then
 cstat="exists; routing below was read from it"
 else
-cstat="not created yet; built-in default in use"
+cstat="no saved routing yet; built-in default in use"
 fi
 drow "  config status" "$(clip "$cstat" 58)"
+if [[ $defaults_present == true ]]; then
+dstat="saved; run options start from them"
+else
+dstat="none saved; every run option starts built-in"
+fi
+drow "  run-option defaults" "$(clip "$dstat" 58)"
 drow "  archives" "$(clip "$cand/repo/[<category>/]<host>/<owner>/<repo>/" 58)"
 drow "  log" "$(clip "$cand/.log/passiveclone-$runid.log" 58)"
 drow "  summary" "$(clip "$cand/.summary/summary-$runid.txt" 58)"
@@ -1014,16 +1268,21 @@ fi
 if [[ $config_present == true ]]; then savedlog="$saved_log_mode|$saved_log_single_dir"; fi
 lmark=$(routing_marker "$log_mode|$log_single_dir" "$savedlog")
 log_plain "  log mode: $log_mode   $lmark"
-if [[ $config_present == true ]]; then
+if [[ $defaults_present == true ]]; then
+log_plain "  run-option defaults: saved (see [9])"
+else
+log_plain "  run-option defaults: none saved (see [9])"
+fi
+if [[ -f $config_file ]]; then
 log_plain "  saved in: $config_file"
 else
 log_plain "  no config file yet; it will be created at: $config_file"
 fi
 if [[ $routing_dirty == true ]]; then
-log_plain "  ⚠️ UNSAVED CHANGES: written ONLY when you press [Enter] and every check passes."
+log_plain "  ⚠️ UNSAVED ROUTING: written ONLY when you press [Enter] and every check passes."
 log_plain "     pressing [q] now asks whether to save first; nothing is saved silently."
 else
-log_plain "  changes are written ONLY when you press [Enter] and every check passes."
+log_plain "  routing changes are written ONLY when you press [Enter] and every check passes."
 fi
 log_plain "  archives: <root>/repo/[<category>/]<host>/<owner>/<repo>/"
 log_plain "  passiveclone is a single file: nothing is ever written next to the script."
@@ -1037,7 +1296,8 @@ log_plain "  file: $config_file"
 blank
 if [[ ! -f $config_file ]]; then
 log_plain "  there is NO config file yet: nothing has been saved on this machine."
-log_plain "  it is created automatically when you press [Enter] at the routing menu and every check passes."
+log_plain "  routing is written when you press [Enter] at the routing menu and every check passes."
+log_plain "  a run-option default is written the moment you choose 'and SAVE as default'."
 log_plain "  until then passiveclone uses the built-in default: $builtin_download_dir"
 else
 while IFS= read -r line || [[ -n $line ]]; do
@@ -1048,12 +1308,14 @@ blank
 log_plain "  keys: download_dir = root for unassigned hosts"
 log_plain "        slotN_dir / slotN_hosts / slotN_logdir = routing slot N (1-10)"
 log_plain "        log_mode = default | single | perslot   |   log_dir = custom log dir (single mode)"
+log_plain "        default_<option> = true|false saved run-option default (see [9] for the list)"
 log_plain "  a save regenerates the whole file: comments and unknown keys are not preserved."
+log_plain "  a defaults save copies the routing lines verbatim; it never writes an unvalidated path."
 fi
 blank
-log_plain "  You never need to edit or delete this file by hand: everything is set from the routing menu,"
-log_plain "  and [6] resets it to the built-in default. This file belongs to THIS machine and THIS user;"
-log_plain "  nobody who downloads passiveclone ever sees your paths."
+log_plain "  You never need to edit or delete this file by hand: everything is set from the menus,"
+log_plain "  [6] resets routing and [9] resets run-option defaults. This file belongs to THIS machine"
+log_plain "  and THIS user; nobody who downloads passiveclone ever sees your paths."
 sep
 return 0
 }
@@ -1336,6 +1598,7 @@ ask choice "[Enter] use this routing (check, build, lock, place logs, SAVE if ch
 [6] reset to the built-in default: $builtin_download_dir
 [7] show the saved config file (path + contents)
 [8] why did the last attempt fail?
+[9] run-option defaults (view / reset all)
 [q] quit"
 case $choice in
 "")
@@ -1364,7 +1627,8 @@ routing_dirty=true; routing_session_only=false
 pending_notice ;;
 7) show_config_file ;;
 8) explain_last_failure ;;
-*) log_line "please press Enter, or type 1-8 or q" ;;
+9) prompt_defaults ;;
+*) log_line "please press Enter, or type 1-9 or q" ;;
 esac
 done
 blank
@@ -1375,32 +1639,68 @@ log_line "log          : $log_file"
 log_line "summary      : $summary_file"
 sep
 }
+verify_label(){
+local n=0
+if [[ $opt_fsck == true ]]; then n=$((n+1)); fi
+if [[ $opt_lfs_fsck == true ]]; then n=$((n+1)); fi
+if [[ $opt_submodule_fsck == true ]]; then n=$((n+1)); fi
+if [[ $opt_remote_head == true ]]; then n=$((n+1)); fi
+case $n in
+4) printf 'full (4/4)' ;;
+0) printf 'quick (0/4)' ;;
+*) printf 'custom (%s/4)' "$n" ;;
+esac
+return 0
+}
+onoff(){
+if [[ ${1:-} == true ]]; then printf 'ON'; else printf 'OFF'; fi
+}
 ask_verify(){
 local a
 while :; do
 blank
 sep_double
-log_plain "🔎 VERIFICATION DEPTH — what gets PROVEN after the bytes arrive"
+log_plain "🧪 VERIFICATION CHECKS — four independent checks; all ON by default"
 sep
-log_plain "  full  : pointer proof + git fsck (history) + git lfs fsck (payload hashes)"
-log_plain "          + submodule fsck + live remote HEAD comparison."
-log_plain "          Cost: lfs fsck re-reads every stored binary from disk. Slow on TB archives."
-log_plain "  quick : pointer proof only. It proves no 130-byte stub is masquerading as a file."
-log_plain "          fsck checks are reported SKIPPED, never 'verified'."
-log_plain "  Typical workflow: quick on the first run, full on a later run."
-log_plain "  The pointer scan runs in BOTH modes and can never be turned off."
-ask a "[Enter] keep current: $opt_verify
-[1] full   (prove everything now)
-[2] quick  (download now, prove later)
+printf '  [1] %-32s %-3s %-19s %s\n' "git fsck (history + objects)" "$(onoff "$opt_fsck")" "$(default_marker fsck)" "cost: seconds"
+printf '  [2] %-32s %-3s %-19s %s\n' "git lfs fsck (payload hashes)" "$(onoff "$opt_lfs_fsck")" "$(default_marker lfs_fsck)" "cost: re-reads EVERY stored binary"
+printf '  [3] %-32s %-3s %-19s %s\n' "submodule fsck (recursive)" "$(onoff "$opt_submodule_fsck")" "$(default_marker submodule_fsck)" "cost: scales with submodule count"
+printf '  [4] %-32s %-3s %-19s %s\n' "live remote HEAD comparison" "$(onoff "$opt_remote_head")" "$(default_marker remote_head)" "cost: one ls-remote; needs network"
+blank
+log_plain "  always ON, never toggleable: the pointer truth scan and the local assertions"
+log_plain "  (shallow state, HEAD resolvable, commit count). They are free, and they are"
+log_plain "  where a SHALLOW archive is caught."
+log_plain "  [2] is the expensive one: on a 951 GB archive it took 49 minutes while [1] took"
+log_plain "  1 second. Turn OFF only what you do not want to pay for."
+if [[ $opt_submodules != true ]]; then
+log_plain "  note: submodules are skipped this run, so [3] has nothing to examine."
+fi
+if [[ $opt_fsck != true && $opt_lfs_fsck != true && $opt_submodule_fsck != true && $opt_remote_head != true ]]; then
+log_plain "  ⚠️ ALL FOUR OFF: only the pointer proof will run. History, payloads, gitlinks"
+log_plain "     and the live remote will NOT be examined. That is reported, never hidden."
+fi
+log_plain "  current selection: $(verify_label)"
+ask a "[Enter] accept these checks for this run
+[1]-[4] flip that check (this run only)
+[5] all ON
+[6] all OFF
+[7] SAVE these four as the default for future runs
 [q] quit"
 case $a in
-"") return 0 ;;
-1) opt_verify=full ;;
-2) opt_verify=quick ;;
-*) log_line "please press Enter, or type 1, 2 or q"; continue ;;
+"") log_line "verification this run: $(verify_label)"; return 0 ;;
+1) if [[ $opt_fsck == true ]]; then opt_fsck=false; else opt_fsck=true; fi ;;
+2) if [[ $opt_lfs_fsck == true ]]; then opt_lfs_fsck=false; else opt_lfs_fsck=true; fi ;;
+3) if [[ $opt_submodule_fsck == true ]]; then opt_submodule_fsck=false; else opt_submodule_fsck=true; fi ;;
+4) if [[ $opt_remote_head == true ]]; then opt_remote_head=false; else opt_remote_head=true; fi ;;
+5) opt_fsck=true; opt_lfs_fsck=true; opt_submodule_fsck=true; opt_remote_head=true ;;
+6) opt_fsck=false; opt_lfs_fsck=false; opt_submodule_fsck=false; opt_remote_head=false ;;
+7)
+save_default fsck "$opt_fsck"
+save_default lfs_fsck "$opt_lfs_fsck"
+save_default submodule_fsck "$opt_submodule_fsck"
+save_default remote_head "$opt_remote_head" ;;
+*) log_line "please press Enter, or type 1-7 or q" ;;
 esac
-log_line "verification this run: $opt_verify"
-return 0
 done
 }
 ask_submodules(){
@@ -1416,15 +1716,19 @@ log_plain "  yes : run submodule update --init --recursive. A broken submodule c
 log_plain "        main repo down, but the archive is reported INCOMPLETE if one fails."
 log_plain "  no  : skip them this run. Reported SKIPPED, never 'complete'. Faster on repos with"
 log_plain "        hundreds of submodules, some of which may be dead upstream."
-ask a "[Enter] keep current: $opt_submodules
-[1] yes  (fetch submodules)
-[2] no   (skip this run)
+ask a "[Enter] keep current: $opt_submodules   $(default_marker submodules)
+[1] yes  (fetch submodules) — this run only
+[2] no   (skip this run) — this run only
+[3] yes, and SAVE as default
+[4] no,  and SAVE as default
 [q] quit"
 case $a in
 "") return 0 ;;
 1) opt_submodules=true ;;
 2) opt_submodules=false ;;
-*) log_line "please press Enter, or type 1, 2 or q"; continue ;;
+3) save_default submodules true ;;
+4) save_default submodules false ;;
+*) log_line "please press Enter, or type 1-4 or q"; continue ;;
 esac
 log_line "submodules this run: $opt_submodules"
 return 0
@@ -1442,15 +1746,20 @@ log_plain "  git refs. A normal clone never fetches them, and they are often the
 log_plain "  code exists. HF repos usually have a handful, so fetching them is cheap."
 log_plain "  A repo with zero PRs answers with \"fatal: expected 'acknowledgments'\" — that is"
 log_plain "  normal and is reported as a notice, never as a failure."
-ask a "[Enter] keep current: $opt_hf_pr_refs
-[1] yes  (fetch HF pr refs)
-[2] no   (skip this run)
+log_plain "  This switch affects huggingface.co only; it is already per-host."
+ask a "[Enter] keep current: $opt_hf_pr_refs   $(default_marker hf_pr_refs)
+[1] yes  (fetch HF pr refs) — this run only
+[2] no   (skip this run) — this run only
+[3] yes, and SAVE as default
+[4] no,  and SAVE as default
 [q] quit"
 case $a in
 "") return 0 ;;
 1) opt_hf_pr_refs=true ;;
 2) opt_hf_pr_refs=false ;;
-*) log_line "please press Enter, or type 1, 2 or q"; continue ;;
+3) save_default hf_pr_refs true ;;
+4) save_default hf_pr_refs false ;;
+*) log_line "please press Enter, or type 1-4 or q"; continue ;;
 esac
 log_line "HF pr refs this run: $opt_hf_pr_refs"
 return 0
@@ -1468,15 +1777,20 @@ log_plain "  ref. For a closed PR whose fork was deleted, that ref is the ONLY s
 log_plain "  the code. Only /head is fetched, never /merge (auto-generated test merges)."
 log_plain "  ON by default. Warning: popular projects have tens of thousands of PRs; fork PRs"
 log_plain "  carry objects that exist nowhere else, so size and time can multiply enormously."
-ask a "[Enter] keep current: $opt_github_pull_refs
-[1] yes  (fetch pull refs — can be enormous)
-[2] no   (skip this run)
+log_plain "  This switch affects github.com only; it is already per-host."
+ask a "[Enter] keep current: $opt_github_pull_refs   $(default_marker github_pull_refs)
+[1] yes  (fetch pull refs — can be enormous) — this run only
+[2] no   (skip this run) — this run only
+[3] yes, and SAVE as default
+[4] no,  and SAVE as default
 [q] quit"
 case $a in
 "") return 0 ;;
 1) opt_github_pull_refs=true ;;
 2) opt_github_pull_refs=false ;;
-*) log_line "please press Enter, or type 1, 2 or q"; continue ;;
+3) save_default github_pull_refs true ;;
+4) save_default github_pull_refs false ;;
+*) log_line "please press Enter, or type 1-4 or q"; continue ;;
 esac
 log_line "GitHub pull refs this run: $opt_github_pull_refs"
 return 0
@@ -1492,15 +1806,20 @@ sep
 log_plain "  The GitLab equivalent of GitHub pull refs: every merge request, merged or not."
 log_plain "  Same benefit (unmerged work survives) and same warning (enormous on big projects)."
 log_plain "  ON by default. Note: only gitlab.com fetches MR refs; self-hosted GitLab does not."
-ask a "[Enter] keep current: $opt_gitlab_mr_refs
-[1] yes  (fetch merge-request refs — can be enormous)
-[2] no   (skip this run)
+log_plain "  This switch affects gitlab.com only; it is already per-host."
+ask a "[Enter] keep current: $opt_gitlab_mr_refs   $(default_marker gitlab_mr_refs)
+[1] yes  (fetch merge-request refs — can be enormous) — this run only
+[2] no   (skip this run) — this run only
+[3] yes, and SAVE as default
+[4] no,  and SAVE as default
 [q] quit"
 case $a in
 "") return 0 ;;
 1) opt_gitlab_mr_refs=true ;;
 2) opt_gitlab_mr_refs=false ;;
-*) log_line "please press Enter, or type 1, 2 or q"; continue ;;
+3) save_default gitlab_mr_refs true ;;
+4) save_default gitlab_mr_refs false ;;
+*) log_line "please press Enter, or type 1-4 or q"; continue ;;
 esac
 log_line "GitLab MR refs this run: $opt_gitlab_mr_refs"
 return 0
@@ -1515,7 +1834,12 @@ ask_github_pull_refs
 ask_gitlab_mr_refs
 blank
 sep
-log_line "RUN PLAN: verify=$opt_verify submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
+log_line "RUN PLAN: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
+if [[ $defaults_present == true ]]; then
+log_line "run-option defaults were loaded from $config_file; a choice above is this-run only unless you saved it"
+else
+log_line "no saved run-option defaults; every value above is the built-in one unless you changed it"
+fi
 sep
 }
 declare -a git_rewrite_args=() smudge_off_args=()
@@ -1578,7 +1902,7 @@ fi
 if grep -Eiq 'ssl certificate problem|ssl_error|openssl ssl_connect|gnutls_handshake|tls handshake|curl: *\((6|7|28|35|52|56|60|92)\)|rpc failed|remote end hung up unexpectedly|early eof|fetch-pack: unexpected disconnect|recv failure|send failure' -- "$out" 2>/dev/null; then
 printf 'NETWORK'; return 0
 fi
-if grep -Eiq 'returned error: 50[0-9]|http/[0-9.]+ 50[0-9]|502 bad gateway|503 service|504 gateway|internal server error' -- "$out" 2>/dev/null; then
+if grep -Eiq 'returned error: 50[0-9]|http/[0-9.]+ 50[0-9]|from http 5[0-9][0-9]|fatal error: server error|failed to fetch some objects|502 bad gateway|503 service|504 gateway|internal server error' -- "$out" 2>/dev/null; then
 printf 'NETWORK'; return 0
 fi
 if grep -Eiq 'eai_again|enotfound|econnreset|etimedout|econnrefused|readtimeouterror|newconnectionerror|max retries exceeded|connectionerror|read timed out|cannot connect to host|urlopen error|http error 5[0-9][0-9]' -- "$out" 2>/dev/null; then
@@ -2602,7 +2926,7 @@ current_index=$idx
 log_line "host=$host kind=$url_kind category=${it_cat[idx]:-<none>} root=$root"
 log_line "git URL (clean): $clean"
 log_line "destination: $target"
-log_line "run options: verify=$opt_verify submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
+log_line "run options: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
 if [[ $target != "$root/repo/"* ]]; then
 log_line "refuse: resolved target escapes the repo root"
 it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="target escapes repo root"
@@ -2924,6 +3248,12 @@ if ! is_number "$commits" || [[ $commits -eq 0 ]]; then
 log_line "metadata: commit count unprovable or zero: BAD"
 worst=$(combine_verdict "$worst" "$verdict_bad")
 fi
+if [[ $opt_remote_head != true ]]; then
+log_line "metadata: live remote comparison SKIPPED by user - verification makes NO network call"
+note_skipped "live remote HEAD comparison"
+sep
+return "$worst"
+fi
 out=$(new_temp)
 log_line "metadata: LIVE remote comparison (ls-remote transfers nothing; verification never fetches)"
 run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" ls-remote origin "refs/heads/$db" || rc=$?
@@ -2951,7 +3281,7 @@ return "$worst"
 }
 verify_item(){
 local repo=$1 host=$2 worst=$verdict_ok v=0 report count
-log_section "🧪 VERIFICATION (mode: $opt_verify)"
+log_section "🧪 VERIFICATION ($(verify_label))"
 report=$(pointer_scan "$repo") || true
 count=$(scan_count "$report")
 case $count in
@@ -2961,24 +3291,36 @@ case $count in
 esac
 log_line "worktree pointer proof: pending=$count ($(verdict_name "$v")) - this scan is never toggleable"
 worst=$(combine_verdict "$worst" "$v")
-if [[ $opt_verify == "full" ]]; then
+if [[ $opt_fsck == true ]]; then
 v=0
 verify_object_database "$repo" || v=$?
 worst=$(combine_verdict "$worst" "$v")
+else
+note_skipped "git fsck"
+log_line "git fsck SKIPPED by user - history and objects were NOT examined"
+fi
+if [[ $opt_lfs_fsck == true ]]; then
 v=0
 verify_lfs_payloads "$repo" || v=$?
 worst=$(combine_verdict "$worst" "$v")
+else
+note_skipped "lfs fsck"
+log_line "git lfs fsck SKIPPED by user - stored payload hashes were NOT re-checked"
+fi
+if [[ $opt_submodule_fsck == true ]]; then
 v=0
 verify_submodule_objects "$repo" || v=$?
 worst=$(combine_verdict "$worst" "$v")
 else
-note_skipped "git fsck"
-note_skipped "lfs fsck"
-log_line "quick mode: git fsck and lfs fsck SKIPPED by user - history and payloads were NOT examined"
-if [[ -f $repo/.gitmodules && $opt_submodules == "true" ]]; then
+if [[ -f $repo/.gitmodules ]]; then
 note_skipped "submodule fsck"
-log_line "quick mode: submodule fsck SKIPPED by user"
+log_line "submodule fsck SKIPPED by user - gitlink objects were NOT examined"
+else
+log_line "submodule fsck: no .gitmodules in this checkout, nothing to examine"
 fi
+fi
+if [[ $opt_fsck != true && $opt_lfs_fsck != true && $opt_submodule_fsck != true && $opt_remote_head != true ]]; then
+log_line "⚠️ ALL OPTIONAL CHECKS OFF: pointer proof only. History, payloads, gitlinks and the live remote were NOT examined."
 fi
 v=0
 verify_metadata "$repo" "$host" || v=$?
@@ -3621,7 +3963,7 @@ tbl_rule "4,26,50"
 srow "#" "SETTING" "VALUE"
 tbl_rule "4,26,50"
 srow "1" "download routing" "$(clip "default=$download_dir slots=${#slot_dir[@]}$rmark" 50)"
-srow "2" "verification" "$opt_verify"
+srow "2" "verification" "$(verify_label)"
 srow "3" "submodules" "$opt_submodules"
 srow "4" "Hugging Face pr refs" "$opt_hf_pr_refs"
 srow "5" "GitHub pull refs" "$opt_github_pull_refs"
@@ -3630,6 +3972,12 @@ srow "7" "category (header-less lines)" "$(clip "${prompt_category_result:-<as p
 srow "8" "input source" "single / paste / file"
 srow "9" "log location" "$log_mode"
 tbl_rule "4,26,50"
+if [[ $opt_fsck != true || $opt_lfs_fsck != true || $opt_submodule_fsck != true || $opt_remote_head != true ]]; then
+log_line "verification this run: fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head"
+fi
+if [[ $opt_fsck != true && $opt_lfs_fsck != true && $opt_submodule_fsck != true && $opt_remote_head != true ]]; then
+log_line "⚠️ ALL OPTIONAL CHECKS OFF: pointer proof only will run; nothing else is examined"
+fi
 blank
 log_plain "📂 EXPECTED LOCATIONS AFTER DOWNLOAD (per-host routing)"
 sep
@@ -3657,8 +4005,8 @@ log_line "nothing viable to download"
 finish 0
 fi
 ask a "[Enter] start downloading with these settings
-[1] download routing     [2] verification      [3] submodules
-[4] HF pr refs           [5] GitHub pull refs  [6] GitLab MR refs
+[1] download routing     [2] verification checks   [3] submodules
+[4] HF pr refs           [5] GitHub pull refs      [6] GitLab MR refs
 [7] category for lines without a [category] header
 [8] input source (single / paste / file)   [9] log location
 [q] quit without downloading"
@@ -3720,8 +4068,16 @@ printf 'routing: UNSAVED CHANGES DISCARDED (nothing was written to the config fi
 fi
 printf 'started: %s\n' "$start_stamp"
 printf 'ended: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
-printf 'settings: verify=%s submodules=%s hf_pr=%s github_pull=%s gitlab_mr=%s\n' \
-"$opt_verify" "$opt_submodules" "$opt_hf_pr_refs" "$opt_github_pull_refs" "$opt_gitlab_mr_refs"
+printf 'settings: verify=%s fsck=%s lfs_fsck=%s submodule_fsck=%s remote_head=%s submodules=%s hf_pr=%s github_pull=%s gitlab_mr=%s\n' \
+"$(verify_label)" "$opt_fsck" "$opt_lfs_fsck" "$opt_submodule_fsck" "$opt_remote_head" "$opt_submodules" "$opt_hf_pr_refs" "$opt_github_pull_refs" "$opt_gitlab_mr_refs"
+if [[ $defaults_present == true ]]; then
+printf 'run-option defaults: loaded from the config file; a choice was this-run only unless it was saved\n'
+else
+printf 'run-option defaults: none saved; built-in values unless changed this run\n'
+fi
+if [[ $opt_fsck != true && $opt_lfs_fsck != true && $opt_submodule_fsck != true && $opt_remote_head != true ]]; then
+printf 'verification: POINTER PROOF ONLY - history, payloads, gitlinks and the live remote were NOT examined\n'
+fi
 if [[ -n $preflight_text ]]; then
 printf '\n%s\n' "$preflight_text"
 fi
