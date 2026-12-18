@@ -36,6 +36,9 @@ saved_log_mode=default
 saved_log_single_dir=""
 routing_session_only=false
 quit_confirm_active=false
+routing_confirmed=false
+run_exit=0
+batch_seq=0
 last_failed_root=""
 last_failed_stage=""
 opt_fsck=true
@@ -56,6 +59,7 @@ verdict_ok=0
 verdict_bad=1
 verdict_network=2
 verdict_unknown=3
+verdict_env=4
 download_dir=""
 repo_root=""
 log_dir=""
@@ -63,6 +67,9 @@ summary_dir=""
 log_file=""
 summary_file=""
 tee_pid=""
+overview_hosts_file=""
+overview_tools_file=""
+overview_checked_at=""
 tmp_root=""
 report_written=false
 current_target=""
@@ -88,6 +95,7 @@ declare -a slot_dir=() slot_hosts=() slot_logdir=()
 declare -a log_dests=()
 declare -a active_roots=()
 declare -A root_lock_fd=()
+declare -A root_device=()
 declare -A root_repo=()
 log_line(){ printf '%s %s\n' "$(date '+%H:%M:%S')" "$*"; }
 log_plain(){ printf '%s\n' "$*"; }
@@ -119,6 +127,8 @@ NETWORK-SKIP) printf '🌐' ;;
 UNKNOWN) printf '❓' ;;
 SKIPPED) printf '⏭️' ;;
 PARTIAL) printf '⚠️' ;;
+ENV-FAIL) printf '🔌' ;;
+NOT-ATTEMPTED) printf '⏸️' ;;
 *) printf '•' ;;
 esac
 }
@@ -192,14 +202,14 @@ blank
 sep
 log_line "❌ THE SAVE FAILED: nothing was written to $config_file"
 log_line "   stage: ${last_failed_stage:-unknown} | root: ${last_failed_root:-<none>}"
-log_line "   the full reason is printed above; [8] at the routing menu re-checks it live"
+log_line "   the full reason is printed above; [8] at the main menu re-checks it live"
 ask a "The save failed. What now?
-[1] return to the routing menu (stay in passiveclone and fix it)
+[1] return to directory config (stay in passiveclone and fix it)
 [Enter] quit anyway WITHOUT saving
 [q] quit anyway WITHOUT saving"
 case $a in
 1)
-prompt_routing
+prompt_directory_config "main menu"
 quit_confirm_active=false
 return 0 ;;
 *)
@@ -219,7 +229,7 @@ esac
 }
 pending_notice(){
 if [[ $routing_dirty == true ]]; then
-log_line "routing change is PENDING: press [Enter] at the routing menu to check, build and SAVE it; [q] discards it (you will be asked first)"
+log_line "routing change is PENDING: press [Enter] at directory config to check, build and SAVE it; [q] discards it (you will be asked first)"
 else
 log_line "no pending change to save"
 fi
@@ -751,7 +761,8 @@ done
 return 0
 }
 save_default(){
-local n=$1 val=$2 prev=${saved_default[$n]:-}
+local n=$1 val=$2
+local prev=${saved_default[$n]:-}
 default_set "$n" "$val"
 saved_default[$n]=$val
 if write_defaults; then
@@ -793,7 +804,7 @@ printf '# passiveclone configuration (machine-local state, not part of the scrip
 printf '# written by passiveclone build %s at %s\n' "$build_id" "$(date '+%Y-%m-%d %H:%M:%S')"
 printf '# you never need to edit this file by hand: every key is set from the menus\n'
 printf '# a save regenerates the whole file; comments and unknown keys are not preserved\n'
-printf '# routing keys are written ONLY by the routing menu, after every directory check passes\n'
+printf '# routing keys are written ONLY by the directory config menu, after every directory check passes\n'
 printf '# default_* keys are run-option preferences, written the moment you save them\n'
 printf '# download_dir : root for every host not assigned to a slot\n'
 printf '# slotN_dir    : root for slot N (1-10)\n'
@@ -850,16 +861,18 @@ sep
 return 0
 }
 prompt_defaults(){
-local a
+local a back=${1:-directory config}
 while :; do
 show_defaults
-ask a "[Enter] back to routing
+ask a "[Enter] back to $back
 [1] reset ALL run-option defaults to the built-in values (and save)
+[0] back to $back
 [q] quit"
 case $a in
 "") return 0 ;;
+0) return 0 ;;
 1) reset_all_defaults ;;
-*) log_line "please press Enter, 1 or q" ;;
+*) log_line "please press Enter, 0, 1 or q" ;;
 esac
 done
 }
@@ -939,7 +952,7 @@ printf '# passiveclone configuration (machine-local state, not part of the scrip
 printf '# written by passiveclone build %s at %s\n' "$build_id" "$(date '+%Y-%m-%d %H:%M:%S')"
 printf '# you never need to edit this file by hand: every key is set from the menus\n'
 printf '# a save regenerates the whole file; comments and unknown keys are not preserved\n'
-printf '# routing keys are written ONLY by the routing menu, after every directory check passes\n'
+printf '# routing keys are written ONLY by the directory config menu, after every directory check passes\n'
 printf '# default_* keys are run-option preferences, written the moment you save them\n'
 printf '# download_dir : root for every host not assigned to a slot\n'
 printf '# slotN_dir    : root for slot N (1-10)\n'
@@ -1240,18 +1253,36 @@ log_plain "Nothing is created until you confirm routing at the next prompt."
 log_plain "The config file is machine-local state: it is never part of the script and never shared."
 }
 declare -a known_hosts=(github.com huggingface.co gitlab.com codeberg.org bitbucket.org modelscope.cn)
+display_path(){
+local p=$1
+if [[ $p == "$HOME" ]]; then printf '~'; return 0; fi
+if [[ $p == "$HOME"/* ]]; then printf '~/%s' "${p#"$HOME"/}"; return 0; fi
+printf '%s' "$p"
+}
+routing_mode(){
+local i n
+n=${#slot_dir[@]}
+if [[ $n -eq 0 ]]; then printf '1'; return 0; fi
+for (( i=0; i<n; i++ )); do
+if [[ ${slot_hosts[i]} == *,* ]]; then printf '3'; return 0; fi
+done
+printf '2'
+}
+active_tag(){
+if [[ $(routing_mode) == "$1" ]]; then printf ' (active)'; fi
+}
 show_routing(){
 local i n mark smark lmark savedlog=""
 blank
 sep_double
-log_plain "📁 DOWNLOAD ROUTING — which directory each host downloads into"
+log_plain "📁 DIRECTORY CONFIG — which directory each host downloads into"
 sep
 if [[ $routing_session_only == true ]]; then
 mark="[this run only]"
 else
 mark=$(routing_marker "$route_default_dir" "$saved_download_dir")
 fi
-log_plain "  default (all unassigned hosts): $route_default_dir   $mark"
+log_plain "  default (all unassigned hosts): $(display_path "$route_default_dir")   $mark"
 n=${#slot_dir[@]}
 if [[ $n -eq 0 ]]; then
 log_plain "  host slots: none (every host uses the default)"
@@ -1262,7 +1293,7 @@ smark="[saved]"
 else
 smark="[NOT SAVED]"
 fi
-log_plain "  slot $((i+1)): [${slot_hosts[i]}] -> ${slot_dir[i]}   $smark"
+log_plain "  slot $((i+1)): [${slot_hosts[i]}] -> $(display_path "${slot_dir[i]}")   $smark"
 done
 fi
 if [[ $config_present == true ]]; then savedlog="$saved_log_mode|$saved_log_single_dir"; fi
@@ -1279,13 +1310,11 @@ else
 log_plain "  no config file yet; it will be created at: $config_file"
 fi
 if [[ $routing_dirty == true ]]; then
-log_plain "  ⚠️ UNSAVED ROUTING: written ONLY when you press [Enter] and every check passes."
-log_plain "     pressing [q] now asks whether to save first; nothing is saved silently."
+log_plain "  ⚠️ UNAPPLIED CHANGES: written ONLY when you press [Enter] here and every check passes."
 else
-log_plain "  routing changes are written ONLY when you press [Enter] and every check passes."
+log_plain "  directory changes are written ONLY when you press [Enter] here and every check passes."
 fi
 log_plain "  archives: <root>/repo/[<category>/]<host>/<owner>/<repo>/"
-log_plain "  passiveclone is a single file: nothing is ever written next to the script."
 }
 show_config_file(){
 local n=0 line
@@ -1296,7 +1325,7 @@ log_plain "  file: $config_file"
 blank
 if [[ ! -f $config_file ]]; then
 log_plain "  there is NO config file yet: nothing has been saved on this machine."
-log_plain "  routing is written when you press [Enter] at the routing menu and every check passes."
+log_plain "  routing is written when you press [Enter] at directory config and every check passes."
 log_plain "  a run-option default is written the moment you choose 'and SAVE as default'."
 log_plain "  until then passiveclone uses the built-in default: $builtin_download_dir"
 else
@@ -1314,7 +1343,7 @@ log_plain "  a defaults save copies the routing lines verbatim; it never writes 
 fi
 blank
 log_plain "  You never need to edit or delete this file by hand: everything is set from the menus,"
-log_plain "  [6] resets routing and [9] resets run-option defaults. This file belongs to THIS machine"
+log_plain "  [5] resets download directories, [7] resets the log location and [9] resets run-option defaults. This file belongs to THIS machine"
 log_plain "  and THIS user; nobody who downloads passiveclone ever sees your paths."
 sep
 return 0
@@ -1325,7 +1354,7 @@ sep
 log_plain "🔎 WHY THE LAST ATTEMPT FAILED"
 if [[ -z $last_failed_stage ]]; then
 log_plain "  no failure has been recorded in this run yet."
-log_plain "  press [Enter] at the routing menu to run the checks; if one fails, come back here."
+log_plain "  press [Enter] at directory config to run the checks; if one fails, come back here."
 sep
 return 0
 fi
@@ -1338,12 +1367,12 @@ log_plain "  re-running the SAME checks now (read-only: this creates nothing):"
 blank
 if validate_download_dir "$last_failed_root"; then
 blank
-log_plain "  ✅ this root PASSES now. Press [Enter] at the routing menu to use it."
+log_plain "  ✅ this root PASSES now. Press [Enter] at directory config to use it."
 else
 blank
 log_plain "  ❌ still refused; the reason is printed above."
 log_plain "     unmounted drive: mount it first — passiveclone never creates a mount point."
-log_plain "     wrong directory: press [1] to choose another, or [6] to reset to the built-in default."
+log_plain "     wrong directory: press [1] to choose another, or [5] to reset to the built-in default."
 fi ;;
 layout)
 log_plain "  the directory passed the checks but its layout could not be created."
@@ -1353,7 +1382,7 @@ log_plain "  another passiveclone instance owns this root; the first run is neve
 log_plain "  wait for it, or press [1]/[3] to route this run somewhere else." ;;
 logdir)
 log_plain "  a log directory failed the same path checks, or the log could not be placed."
-log_plain "  press [5] log location to change it, or [1] to change the root." ;;
+log_plain "  press [6] log location to change it, or [1] to change the root." ;;
 config)
 log_plain "  the routing worked, but the config file could not be written: $config_file"
 log_plain "  check that this directory exists and is writable by you: $config_dir" ;;
@@ -1364,7 +1393,7 @@ sep
 return 0
 }
 prompt_log_location(){
-local a p
+local a p back=${1:-directory config}
 while :; do
 blank
 sep
@@ -1377,9 +1406,11 @@ ask a "[Enter] keep current: $log_mode
 [1] default  (inside each download root)
 [2] single   (one custom log directory)
 [3] perslot  (per-slot log directories)
+[0] back to $back
 [q] quit"
 case $a in
 "") return 0 ;;
+0) return 0 ;;
 1) log_mode=default; routing_dirty=true; routing_session_only=false ;;
 2)
 ask p "Custom log directory (absolute path, ~ expanded):"
@@ -1388,29 +1419,31 @@ if [[ -z $p ]]; then log_line "empty path; log mode unchanged"; continue; fi
 log_single_dir=$p; log_mode=single; routing_dirty=true; routing_session_only=false ;;
 3) log_mode=perslot; routing_dirty=true; routing_session_only=false
 log_line "perslot: set a log dir per slot via the custom-slots menu (Enter in a slot keeps it inside the root)" ;;
-*) log_line "please press Enter, or type 1, 2, 3 or q"; continue ;;
+*) log_line "please press Enter, or type 0, 1, 2, 3 or q"; continue ;;
 esac
 log_line "log mode this run: $log_mode"
 return 0
 done
 }
 prompt_custom_slots(){
-local a p h idx i n
+local a p h idx i n back=${1:-directory config}
 while :; do
 blank
 sep
 log_plain "🎰 CUSTOM HOST SLOTS (up to 10) — mix and match hosts into directories"
 n=${#slot_dir[@]}
 if [[ $n -eq 0 ]]; then log_plain "  no slots yet"; else
-for (( i=0; i<n; i++ )); do log_plain "  slot $((i+1)): [${slot_hosts[i]}] -> ${slot_dir[i]}"; done
+for (( i=0; i<n; i++ )); do log_plain "  slot $((i+1)): [${slot_hosts[i]}] -> $(display_path "${slot_dir[i]}")"; done
 fi
-ask a "[Enter] back to routing
+ask a "[Enter] back to $back
 [1] add a slot
 [2] remove a slot
 [3] set a slot's log directory
+[0] back to $back
 [q] quit"
 case $a in
 "") return 0 ;;
+0) return 0 ;;
 1)
 if [[ $n -ge 10 ]]; then log_line "maximum of 10 slots reached"; continue; fi
 ask p "Directory for this slot (absolute path, ~ expanded):"
@@ -1443,7 +1476,7 @@ slot_logdir[idx]=$p
 routing_dirty=true; routing_session_only=false
 log_line "slot $((idx+1)) log dir: ${p:-<inside root>}"
 else log_line "invalid slot number"; fi ;;
-*) log_line "please press Enter, or type 1, 2, 3 or q" ;;
+*) log_line "please press Enter, or type 0, 1, 2, 3 or q" ;;
 esac
 done
 }
@@ -1547,6 +1580,7 @@ last_failed_root=$root; last_failed_stage=layout
 return 1
 fi
 root_repo[$root]=$root/repo
+root_device[$root]=$(path_device "$root")
 done
 if ! acquire_all_locks; then
 last_failed_stage=lock
@@ -1582,36 +1616,43 @@ last_failed_root=""
 last_failed_stage=""
 download_dir=$route_default_dir
 repo_root=$download_dir/repo
+routing_confirmed=true
 log_line "ROUTING FOR THIS RUN: default=$download_dir | roots=${#roots[@]} | log destinations=${#log_dests[@]}"
 return 0
 }
-prompt_routing(){
-local choice p
+prompt_directory_config(){
+local choice p k back=${1:-main menu}
+show_overview
 while :; do
 show_routing
-ask choice "[Enter] use this routing (check, build, lock, place logs, SAVE if changed)
-[1] all hosts -> ONE path (saved when you press [Enter])
-[2] separate path per host (saved when you press [Enter])
-[3] custom host slots (up to 10, mix and match)
-[4] use a different default for THIS RUN ONLY (never saved)
-[5] log location
-[6] reset to the built-in default: $builtin_download_dir
-[7] show the saved config file (path + contents)
-[8] why did the last attempt fail?
+blank
+log_plain "  <root> = each download root listed in the overview above; ~ = your home directory"
+log_plain "  SAVE TIMING: directory changes are checked, built and SAVED only when you press [Enter] here."
+ask choice "[Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
+Download:
+[1] all hosts -> ONE directory$(active_tag 1)
+[2] separate directory per host$(active_tag 2)
+[3] custom host slots, up to 10$(active_tag 3)
+[4] change default directory (this run only, will not be saved)
+[5] reset download directories to $(display_path "$builtin_download_dir")
+Log:
+[6] log location
+[7] reset log location to <root>/.log/ and <root>/.summary/
+[8] show the saved config file (path + contents)
 [9] run-option defaults (view / reset all)
+[0] back to $back
 [q] quit"
 case $choice in
-"")
-if finalize_routing; then break; fi ;;
+"") if finalize_routing; then break; fi ;;
 1)
-ask p "Path for ALL hosts (absolute path, ~ expanded):"
+ask p "Directory for ALL hosts (absolute path, ~ expanded):"
 p=${p/#\~/$HOME}; p=$(trim_whitespace "$p")
 if [[ -z $p ]]; then log_line "empty path; unchanged"; continue; fi
 route_default_dir=$p; slot_dir=(); slot_hosts=(); slot_logdir=()
 routing_dirty=true; routing_session_only=false
 pending_notice ;;
-2) prompt_per_host; pending_notice ;;
-3) prompt_custom_slots; pending_notice ;;
+2) prompt_per_host "directory config"; pending_notice ;;
+3) prompt_custom_slots "directory config"; pending_notice ;;
 4)
 ask p "Default directory for THIS RUN ONLY (absolute path, ~ expanded):"
 p=${p/#\~/$HOME}; p=$(trim_whitespace "$p")
@@ -1619,21 +1660,25 @@ if [[ -z $p ]]; then log_line "empty path; unchanged"; continue; fi
 route_default_dir=$p; slot_dir=(); slot_hosts=(); slot_logdir=()
 routing_dirty=false; routing_session_only=true
 log_line "this default is for THIS RUN ONLY; it is never written to the config file" ;;
-5) prompt_log_location; pending_notice ;;
-6)
+5)
 route_default_dir=$builtin_download_dir; slot_dir=(); slot_hosts=(); slot_logdir=()
-log_mode=default; log_single_dir=""
 routing_dirty=true; routing_session_only=false
 pending_notice ;;
-7) show_config_file ;;
-8) explain_last_failure ;;
-9) prompt_defaults ;;
-*) log_line "please press Enter, or type 1-9 or q" ;;
+6) prompt_log_location "directory config"; pending_notice ;;
+7)
+log_mode=default; log_single_dir=""
+for k in ${slot_logdir[@]+"${!slot_logdir[@]}"}; do slot_logdir[k]=""; done
+routing_dirty=true; routing_session_only=false
+pending_notice ;;
+8) show_config_file ;;
+9) prompt_defaults "directory config" ;;
+0) return 0 ;;
+*) log_line "please press Enter, or type 0-9 or q" ;;
 esac
 done
 blank
 sep
-log_line "DOWNLOAD ROUTING CONFIRMED"
+log_line "DIRECTORY CONFIG CONFIRMED"
 log_line "default root : $download_dir"
 log_line "log          : $log_file"
 log_line "summary      : $summary_file"
@@ -1656,7 +1701,7 @@ onoff(){
 if [[ ${1:-} == true ]]; then printf 'ON'; else printf 'OFF'; fi
 }
 ask_verify(){
-local a
+local a back=${1:-main menu}
 while :; do
 blank
 sep_double
@@ -1685,8 +1730,10 @@ ask a "[Enter] accept these checks for this run
 [5] all ON
 [6] all OFF
 [7] SAVE these four as the default for future runs
+[0] back to $back
 [q] quit"
 case $a in
+0) return 0 ;;
 "") log_line "verification this run: $(verify_label)"; return 0 ;;
 1) if [[ $opt_fsck == true ]]; then opt_fsck=false; else opt_fsck=true; fi ;;
 2) if [[ $opt_lfs_fsck == true ]]; then opt_lfs_fsck=false; else opt_lfs_fsck=true; fi ;;
@@ -1704,7 +1751,7 @@ esac
 done
 }
 ask_submodules(){
-local a
+local a back=${1:-main menu}
 while :; do
 blank
 sep_double
@@ -1721,21 +1768,23 @@ ask a "[Enter] keep current: $opt_submodules   $(default_marker submodules)
 [2] no   (skip this run) — this run only
 [3] yes, and SAVE as default
 [4] no,  and SAVE as default
+[0] back to $back
 [q] quit"
 case $a in
 "") return 0 ;;
+0) return 0 ;;
 1) opt_submodules=true ;;
 2) opt_submodules=false ;;
 3) save_default submodules true ;;
 4) save_default submodules false ;;
-*) log_line "please press Enter, or type 1-4 or q"; continue ;;
+*) log_line "please press Enter, or type 0-4 or q"; continue ;;
 esac
 log_line "submodules this run: $opt_submodules"
 return 0
 done
 }
 ask_hf_pr_refs(){
-local a
+local a back=${1:-main menu}
 while :; do
 blank
 sep_double
@@ -1752,21 +1801,23 @@ ask a "[Enter] keep current: $opt_hf_pr_refs   $(default_marker hf_pr_refs)
 [2] no   (skip this run) — this run only
 [3] yes, and SAVE as default
 [4] no,  and SAVE as default
+[0] back to $back
 [q] quit"
 case $a in
 "") return 0 ;;
+0) return 0 ;;
 1) opt_hf_pr_refs=true ;;
 2) opt_hf_pr_refs=false ;;
 3) save_default hf_pr_refs true ;;
 4) save_default hf_pr_refs false ;;
-*) log_line "please press Enter, or type 1-4 or q"; continue ;;
+*) log_line "please press Enter, or type 0-4 or q"; continue ;;
 esac
 log_line "HF pr refs this run: $opt_hf_pr_refs"
 return 0
 done
 }
 ask_github_pull_refs(){
-local a
+local a back=${1:-main menu}
 while :; do
 blank
 sep_double
@@ -1783,21 +1834,23 @@ ask a "[Enter] keep current: $opt_github_pull_refs   $(default_marker github_pul
 [2] no   (skip this run) — this run only
 [3] yes, and SAVE as default
 [4] no,  and SAVE as default
+[0] back to $back
 [q] quit"
 case $a in
 "") return 0 ;;
+0) return 0 ;;
 1) opt_github_pull_refs=true ;;
 2) opt_github_pull_refs=false ;;
 3) save_default github_pull_refs true ;;
 4) save_default github_pull_refs false ;;
-*) log_line "please press Enter, or type 1-4 or q"; continue ;;
+*) log_line "please press Enter, or type 0-4 or q"; continue ;;
 esac
 log_line "GitHub pull refs this run: $opt_github_pull_refs"
 return 0
 done
 }
 ask_gitlab_mr_refs(){
-local a
+local a back=${1:-main menu}
 while :; do
 blank
 sep_double
@@ -1812,35 +1865,20 @@ ask a "[Enter] keep current: $opt_gitlab_mr_refs   $(default_marker gitlab_mr_re
 [2] no   (skip this run) — this run only
 [3] yes, and SAVE as default
 [4] no,  and SAVE as default
+[0] back to $back
 [q] quit"
 case $a in
 "") return 0 ;;
+0) return 0 ;;
 1) opt_gitlab_mr_refs=true ;;
 2) opt_gitlab_mr_refs=false ;;
 3) save_default gitlab_mr_refs true ;;
 4) save_default gitlab_mr_refs false ;;
-*) log_line "please press Enter, or type 1-4 or q"; continue ;;
+*) log_line "please press Enter, or type 0-4 or q"; continue ;;
 esac
 log_line "GitLab MR refs this run: $opt_gitlab_mr_refs"
 return 0
 done
-}
-ask_run_options(){
-log_section "⚙️ RUN OPTIONS — asked every run, Enter keeps the current value"
-ask_verify
-ask_submodules
-ask_hf_pr_refs
-ask_github_pull_refs
-ask_gitlab_mr_refs
-blank
-sep
-log_line "RUN PLAN: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
-if [[ $defaults_present == true ]]; then
-log_line "run-option defaults were loaded from $config_file; a choice above is this-run only unless you saved it"
-else
-log_line "no saved run-option defaults; every value above is the built-in one unless you changed it"
-fi
-sep
 }
 declare -a git_rewrite_args=() smudge_off_args=()
 declare -a it_line=() it_url=() it_cat=() it_kind=() it_status=() it_action=() it_reason=() it_verdict=()
@@ -1866,6 +1904,7 @@ case ${1:-} in
 0) printf 'OK' ;;
 1) printf 'BAD' ;;
 2) printf 'NETWORK-SKIP' ;;
+4) printf 'ENV-FAIL' ;;
 *) printf 'UNKNOWN' ;;
 esac
 }
@@ -1873,6 +1912,8 @@ combine_verdict(){
 local a=${1:-0} b=${2:-0}
 if [[ $a == "$verdict_bad" || $b == "$verdict_bad" ]]; then
 printf '%s' "$verdict_bad"
+elif [[ $a == "$verdict_env" || $b == "$verdict_env" ]]; then
+printf '%s' "$verdict_env"
 elif [[ $a == "$verdict_unknown" || $b == "$verdict_unknown" ]]; then
 printf '%s' "$verdict_unknown"
 elif [[ $a == "$verdict_network" || $b == "$verdict_network" ]]; then
@@ -1880,6 +1921,22 @@ printf '%s' "$verdict_network"
 else
 printf '%s' "$verdict_ok"
 fi
+}
+classify_local_io(){
+local out=$1
+if grep -Eiq 'input/output error|i/o error|stale file handle|read-only file system|transport endpoint is not connected|structure needs cleaning' -- "$out" 2>/dev/null; then
+printf 'LOCALIO'; return 0
+fi
+if grep -Eiq 'no such file or directory|permission denied' -- "$out" 2>/dev/null; then
+if grep -Eiq 'permission denied \(publickey|permission denied, please try again|permission denied \(password|keyboard-interactive' -- "$out" 2>/dev/null; then
+printf ''; return 0
+fi
+printf 'LOCALIO'; return 0
+fi
+printf ''
+}
+failure_reason(){
+printf 'environment failure (disk, permissions or path), not corruption: %s' "${1:-local I/O error}"
 }
 classify_access(){
 local out=$1
@@ -1919,6 +1976,8 @@ fi
 fi
 kind=$(classify_access "$out")
 if [[ -n $kind ]]; then return "$verdict_bad"; fi
+kind=$(classify_local_io "$out")
+if [[ -n $kind ]]; then return "$verdict_env"; fi
 kind=$(classify_network "$out")
 if [[ -n $kind ]]; then return "$verdict_network"; fi
 return "$verdict_bad"
@@ -2339,6 +2398,14 @@ log_line "probe OK: $clean"
 return 0
 fi
 classify_failure "$rc" "$out" || v=$?
+if [[ $v == "$verdict_env" ]]; then
+it_verdict[idx]=$verdict_env
+it_status[idx]="ENV-FAIL"
+it_action[idx]="not-attempted"
+it_reason[idx]=$(failure_reason "pre-flight probe could not read the local environment")
+log_line "probe ENV-FAIL (exit $rc): local environment, not a dead link"
+return 0
+fi
 if [[ $v == "$verdict_network" || $v == "$verdict_unknown" ]]; then
 it_verdict[idx]=$verdict_unknown
 it_reason[idx]="probe network/unknown; clone will still be attempted"
@@ -2711,6 +2778,10 @@ out=$(new_temp)
 run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" submodule update --init --recursive || rc=$?
 if [[ $rc -ne 0 ]]; then
 classify_failure "$rc" "$out" || v=$?
+if [[ $v == "$verdict_env" ]]; then
+log_line "submodule update hit a local environment failure: ENV-FAIL, not corruption; aborting"
+return "$verdict_env"
+fi
 if [[ $v == "$verdict_network" ]]; then
 log_line "submodule update hit the network: NETWORK-SKIP, retry next run"
 return "$verdict_network"
@@ -2852,6 +2923,10 @@ log_line "pass $attempt/$attempts: $count pointer/missing file(s) pending"
 fi
 pull_v=0
 strategy_lfs_pull "$repo" "$lastout" || pull_v=$?
+if [[ $pull_v == "$verdict_env" ]]; then
+log_line "materialization hit a local environment failure: ENV-FAIL; aborting, no retry, no fallback"
+return "$verdict_env"
+fi
 kind=$(classify_access "$lastout")
 if [[ -n $kind ]]; then
 log_line "materialization refused by the host ($kind): zero retries - $(access_hint "$host")"
@@ -2990,7 +3065,7 @@ while :; do
 v=0
 clone_fresh "$auth" "$target" "$clean" || v=$?
 if [[ $v == "$verdict_ok" ]]; then break; fi
-if [[ $v == "$verdict_bad" ]]; then break; fi
+if [[ $v == "$verdict_bad" || $v == "$verdict_env" ]]; then break; fi
 if [[ $attempt -ge 3 ]]; then break; fi
 log_line "clone retry $attempt/3 in 5s (network/unknown only; access failures never retry)"
 sleep 5
@@ -3017,7 +3092,7 @@ while :; do
 v=0
 update_existing "$target" "$auth" "$clean" "$host" || v=$?
 if [[ $v == "$verdict_ok" ]]; then break; fi
-if [[ $v == "$verdict_bad" ]]; then break; fi
+if [[ $v == "$verdict_bad" || $v == "$verdict_env" ]]; then break; fi
 if [[ $attempt -ge 3 ]]; then break; fi
 log_line "update retry $attempt/3 in 5s"
 sleep 5
@@ -3037,6 +3112,12 @@ fi
 fi
 v=0
 integrate_submodules "$target" || v=$?
+if [[ $v == "$verdict_env" ]]; then
+it_status[idx]="ENV-FAIL"; it_action[idx]="failed"; it_reason[idx]=$(failure_reason "submodule update")
+scrub_remote_token "$target" "$clean"
+current_target=""; current_index=-1
+return 1
+fi
 if [[ $v == "$verdict_network" ]]; then
 it_status[idx]="NETWORK-SKIP"; it_action[idx]="failed"; it_reason[idx]="submodule fetch hit the network; retry next run"
 scrub_remote_token "$target" "$clean"
@@ -3124,6 +3205,10 @@ if [[ $rc -eq 124 || $rc -eq 137 ]]; then
 log_line "object database: UNKNOWN (killed with exit $rc; a kill is never a verdict)"
 return "$verdict_unknown"
 fi
+if [[ -n $(classify_local_io "$out") ]]; then
+log_line "object database: ENV-FAIL (local I/O error, not proven corruption)"
+return "$verdict_env"
+fi
 if grep -Eiq '^(error|fatal)|missing (blob|tree|commit|tag)|corrupt|checksum mismatch|hash mismatch|inflate:|unable to (read|open)|bad (object|pack|signature)|invalid sha1' -- "$out" 2>/dev/null; then
 log_line "object database: BAD. fsck detects, it does not repair."
 grep -Ei 'missing (blob|tree|commit|tag)|corrupt|bad (object|pack)|checksum mismatch|hash mismatch' -- "$out" 2>/dev/null | head -n 10 | sed 's/^/    | /' || true
@@ -3157,6 +3242,10 @@ fi
 if [[ $rc -eq 124 || $rc -eq 137 ]]; then
 log_line "LFS payloads: UNKNOWN (killed with exit $rc)"
 return "$verdict_unknown"
+fi
+if [[ -n $(classify_local_io "$out") ]]; then
+log_line "LFS payloads: ENV-FAIL (local I/O error, not proven corruption)"
+return "$verdict_env"
 fi
 if repo_uses_xet "$repo"; then
 log_line "WARNING: git-lfs complained on a Xet-managed repo (exit $rc); git-lfs cannot validate Xet payloads"
@@ -3950,6 +4039,7 @@ place_log "${dests[@]}"
 }
 review_settings(){
 local a i shown=0 viable=0 refused=0 prev_log_mode prev_log_dir prev_dirty rmark=""
+show_overview
 while :; do
 build_targets
 shown=0; viable=0; refused=0
@@ -3962,7 +4052,7 @@ sep_double
 tbl_rule "4,26,50"
 srow "#" "SETTING" "VALUE"
 tbl_rule "4,26,50"
-srow "1" "download routing" "$(clip "default=$download_dir slots=${#slot_dir[@]}$rmark" 50)"
+srow "1" "directory config" "$(clip "default=$(display_path "$download_dir") slots=${#slot_dir[@]}$rmark" 50)"
 srow "2" "verification" "$(verify_label)"
 srow "3" "submodules" "$opt_submodules"
 srow "4" "Hugging Face pr refs" "$opt_hf_pr_refs"
@@ -3979,7 +4069,7 @@ if [[ $opt_fsck != true && $opt_lfs_fsck != true && $opt_submodule_fsck != true 
 log_line "⚠️ ALL OPTIONAL CHECKS OFF: pointer proof only will run; nothing else is examined"
 fi
 blank
-log_plain "📂 EXPECTED LOCATIONS AFTER DOWNLOAD (per-host routing)"
+log_plain "📂 EXPECTED LOCATIONS AFTER DOWNLOAD (per-host routing; ~ = your home directory)"
 sep
 for i in ${it_url[@]+"${!it_url[@]}"}; do
 if [[ ${it_kind[i]} == "creator" && ${it_action[i]} == "expanded" ]]; then
@@ -3993,7 +4083,7 @@ if [[ ${it_action[i]} == "skipped" || ${it_verdict[i]} == "$verdict_bad" ]]; the
 refused=$((refused+1))
 continue
 fi
-log_plain "  📁 ${it_target[i]}"
+log_plain "  📁 $(display_path "${it_target[i]}")"
 shown=$((shown+1))
 viable=$((viable+1))
 fi
@@ -4002,27 +4092,27 @@ sep
 log_line "targets to download: $viable | skipped or refused: $refused"
 if [[ $shown -eq 0 ]]; then
 log_line "nothing viable to download"
-finish 0
+return 1
 fi
 ask a "[Enter] start downloading with these settings
-[1] download routing     [2] verification checks   [3] submodules
+[1] directory config     [2] verification checks   [3] submodules
 [4] HF pr refs           [5] GitHub pull refs      [6] GitLab MR refs
 [7] category for lines without a [category] header
 [8] input source (single / paste / file)   [9] log location
 [q] quit without downloading"
 case $a in
-"") return 0 ;;
-1) prompt_routing ;;
-2) ask_verify ;;
-3) ask_submodules ;;
-4) ask_hf_pr_refs ;;
-5) ask_github_pull_refs ;;
-6) ask_gitlab_mr_refs ;;
+"") if ensure_routing_applied "review"; then return 0; fi ;;
+1) prompt_directory_config "review" ;;
+2) ask_verify "review" ;;
+3) ask_submodules "review" ;;
+4) ask_hf_pr_refs "review" ;;
+5) ask_github_pull_refs "review" ;;
+6) ask_gitlab_mr_refs "review" ;;
 7) ask_category_again ;;
 8) log_line "re-selecting input source"; input_menu ;;
 9)
 prev_log_mode=$log_mode; prev_log_dir=$log_single_dir; prev_dirty=$routing_dirty
-prompt_log_location
+prompt_log_location "review"
 if apply_log_routing; then
 if [[ $routing_dirty == true ]]; then
 if write_config; then routing_dirty=false; else log_line "log location applied for this run; the config could NOT be written (see above)"; fi
@@ -4041,8 +4131,8 @@ for i in ${it_url[@]+"${!it_url[@]}"}; do
 if [[ ${it_kind[i]} == "creator" && ${it_action[i]} == "expanded" ]]; then continue; fi
 st=${it_status[i]}
 case $st in
-BAD|PARTIAL) bad=$((bad+1)) ;;
-UNKNOWN|NETWORK-SKIP) unk=$((unk+1)) ;;
+BAD|PARTIAL|ENV-FAIL) bad=$((bad+1)) ;;
+UNKNOWN|NETWORK-SKIP|NOT-ATTEMPTED) unk=$((unk+1)) ;;
 esac
 done
 if [[ $bad -gt 0 ]]; then printf '1'
@@ -4050,11 +4140,27 @@ elif [[ $unk -gt 0 ]]; then printf '2'
 else printf '0'; fi
 }
 write_report(){
-local code=$1 note=$2
+local code=$1 note=$2 suffix="" intended d stage
+if [[ $batch_seq -ge 2 ]]; then suffix="-batch$batch_seq"; fi
 if [[ -z $summary_file ]]; then adopt_orphan_paths; fi
 report_written=true
-mkdir -p -- "$summary_dir" 2>/dev/null || true
-local i st src ok=0 bad=0 net=0 unk=0 skip=0 part=0 cok cbad cnet cunk j d
+intended=$summary_dir
+if ! mkdir -p -- "$intended" 2>/dev/null || [[ ! -w $intended ]]; then
+log_line "WARNING: the summary destination is unwritable: $intended"
+if mkdir -p -- "$state_root/.summary" 2>/dev/null && [[ -w $state_root/.summary ]]; then
+summary_dir=$state_root/.summary
+log_line "summary RELOCATED to the state directory: $summary_dir (the chosen destination could not be written; environment, not corruption)"
+elif [[ -n $tmp_root && -w $tmp_root ]]; then
+summary_dir=$tmp_root
+log_line "summary RELOCATED to the run temp directory: $summary_dir (last resort)"
+else
+log_line "FATAL: no writable summary destination exists; the summary cannot be saved"
+return 1
+fi
+fi
+summary_file=$summary_dir/summary-$runid$suffix.txt
+stage=$(new_temp)
+local i st src ok=0 bad=0 net=0 unk=0 skip=0 part=0 env=0 na=0 cok cbad cnet cunk j
 {
 printf '======== passiveclone SUMMARY %s ========\n' "$runid"
 printf 'note: %s\n' "${note:-run complete}"
@@ -4115,9 +4221,11 @@ NETWORK-SKIP) net=$((net+1)) ;;
 UNKNOWN) unk=$((unk+1)) ;;
 SKIPPED) skip=$((skip+1)) ;;
 PARTIAL) part=$((part+1)) ;;
+ENV-FAIL) env=$((env+1)) ;;
+NOT-ATTEMPTED) na=$((na+1)) ;;
 esac
 done
-printf '\nTOTALS: OK=%s BAD=%s NETWORK-SKIP=%s UNKNOWN=%s SKIPPED=%s PARTIAL=%s\n' "$ok" "$bad" "$net" "$unk" "$skip" "$part"
+printf '\nTOTALS: OK=%s BAD=%s NETWORK-SKIP=%s UNKNOWN=%s SKIPPED=%s PARTIAL=%s ENV-FAIL=%s NOT-ATTEMPTED=%s\n' "$ok" "$bad" "$net" "$unk" "$skip" "$part" "$env" "$na"
 printf 'EXIT CODE: %s\n' "$code"
 printf '\nDEAD or refused links (comment them out yourself; passiveclone never edits your lists):\n'
 for i in ${it_url[@]+"${!it_url[@]}"}; do
@@ -4127,11 +4235,19 @@ fi
 done
 printf '\nlog: %s\n' "$log_file"
 printf 'summary: %s\n' "$summary_file"
-} > "$summary_file"
+} > "$stage"
+if ! cp -- "$stage" "$summary_file"; then
+log_line "cannot write the summary file: $summary_file"
+cat -- "$stage"
+return 1
+fi
 for d in ${log_dests[@]+"${log_dests[@]}"}; do
 if [[ $d/.summary != "$summary_dir" ]]; then
-mkdir -p -- "$d/.summary" 2>/dev/null || true
-cp -- "$summary_file" "$d/.summary/summary-$runid.txt" 2>/dev/null || true
+if mkdir -p -- "$d/.summary" 2>/dev/null && [[ -w $d/.summary ]]; then
+cp -- "$stage" "$d/.summary/summary-$runid$suffix.txt" 2>/dev/null || log_line "note: could not mirror the summary to $d/.summary"
+else
+log_line "note: summary mirror skipped (unwritable): $d/.summary"
+fi
 fi
 done
 cat -- "$summary_file"
@@ -4140,7 +4256,7 @@ finish(){
 local code=$1
 if [[ $routing_dirty == true ]]; then
 log_line "UNSAVED routing changes were DISCARDED: nothing was written to $config_file"
-log_line "  to keep a routing change, press [Enter] at the routing menu and let every check pass"
+log_line "  to keep a routing change, press [Enter] at directory config and let every check pass"
 fi
 if [[ -z $summary_file ]]; then adopt_orphan_paths; fi
 if [[ $report_written != true ]]; then
@@ -4177,10 +4293,50 @@ write_report "$rc" "unexpected termination (see log)" || true
 fi
 cleanup_tmp
 }
+root_alive(){
+local root=$1 mp dev
+if [[ ! -d $root ]]; then return 1; fi
+if [[ ! -w $root ]]; then return 1; fi
+case $root in
+/media/*|/mnt/*|/run/media/*)
+mp=$(mount_point_of "$root")
+if [[ ! -d $mp ]]; then return 1; fi ;;
+esac
+dev=$(path_device "$root")
+if [[ -n ${root_device[$root]:-} && -n $dev && ${root_device[$root]} != "$dev" ]]; then return 1; fi
+return 0
+}
+mark_not_attempted(){
+local i=$1 why=$2
+it_status[i]="NOT-ATTEMPTED"
+it_action[i]="not-attempted"
+it_reason[i]=$(failure_reason "$why")
+}
+end_batch(){
+local code=$1
+batch_seq=$((batch_seq+1))
+write_report "$code" "batch $batch_seq complete" || true
+if [[ $code -eq 1 || $run_exit -eq 1 ]]; then run_exit=1
+elif [[ $code -eq 2 || $run_exit -eq 2 ]]; then run_exit=2
+fi
+log_line "batch $batch_seq finished with code $code; log and summary saved; returning to the main menu"
+return 0
+}
+log_run_plan(){
+blank
+sep
+log_line "RUN PLAN: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
+if [[ $defaults_present == true ]]; then
+log_line "run-option defaults were loaded from $config_file; a choice is this-run only unless you saved it"
+else
+log_line "no saved run-option defaults; every value is the built-in one unless you changed it"
+fi
+sep
+}
 run_batch(){
-local i code n=0 total=0 t0 t1
+local i j code n=0 total=0 t0 t1 r
 preflight
-review_settings
+review_settings || return 0
 for i in ${it_url[@]+"${!it_url[@]}"}; do
 if [[ ${it_kind[i]} != "repo" ]]; then continue; fi
 if [[ ${it_action[i]} == "skipped" ]]; then continue; fi
@@ -4193,6 +4349,17 @@ if [[ ${it_kind[i]} != "repo" ]]; then continue; fi
 if [[ ${it_action[i]} == "skipped" ]]; then continue; fi
 if [[ ${it_verdict[i]} == "$verdict_bad" ]]; then continue; fi
 if [[ -z ${it_target[i]} ]]; then continue; fi
+r=${it_root[i]}
+if ! root_alive "$r"; then
+log_line "⛔ ROOT NO LONGER USABLE: $r (vanished, unmounted, unwritable, or a different device)"
+log_line "   stopping the batch: every remaining target is NOT-ATTEMPTED, never BAD (environment, not corruption)"
+for j in ${it_url[@]+"${!it_url[@]}"}; do
+if [[ ${it_kind[j]} == "repo" && ${it_action[j]} != "skipped" && ${it_verdict[j]} != "$verdict_bad" && -n ${it_target[j]} && ${it_status[j]} == "SKIPPED" ]]; then
+mark_not_attempted "$j" "root $r became unavailable before this target"
+fi
+done
+break
+fi
 n=$((n+1))
 t0=$(date +%s)
 target_banner "$n" "$total" "${it_url[i]}"
@@ -4202,26 +4369,27 @@ target_footer "$n" "$total" "${it_status[i]}" "${it_action[i]}" "${it_target[i]}
 sleep 2
 done
 code=$(compute_exit)
-finish "$code"
+end_batch "$code"
 }
 run_single(){
 local url idx answer t0 t1
 ask url "🔗 Repository or profile URL:"
 if [[ -z $url ]]; then
 log_line "no URL entered; nothing to do"
-finish 0
+return 0
 fi
 reset_items
 if ! parse_source_url "$url"; then
 add_item "$url" "" 1 ""
 preflight_text="PRE-FLIGHT REPORT: line 1 BAD INVALID URL $url"
 log_plain "$preflight_text"
-finish 1
+end_batch 1
+return 0
 fi
 if [[ $url_kind == "page" ]]; then
 add_item "$url" "" 1 ""
 log_line "not a repository page; nothing to download"
-finish 0
+return 0
 fi
 if [[ $url_is_creator == true ]]; then
 add_item "$url" "" 1 ""
@@ -4241,20 +4409,27 @@ ask answer "⚠️ This link was refused by the host (dead, private or gated).
 [1] attempt the clone anyway
 [q] quit"
 if [[ $answer != "1" ]]; then
-finish 1
+end_batch 1
+return 0
 fi
 it_verdict[idx]=$verdict_unknown
 it_status[idx]="UNKNOWN"
 it_action[idx]="not-attempted"
 it_reason[idx]="user chose to attempt a refused link"
 fi
-review_settings
+review_settings || return 0
+if ! root_alive "${it_root[idx]}"; then
+log_line "⛔ ROOT NO LONGER USABLE: ${it_root[idx]}; NOT-ATTEMPTED (environment, not corruption)"
+mark_not_attempted "$idx" "root ${it_root[idx]} became unavailable before this target"
+end_batch "$(compute_exit)"
+return 0
+fi
 t0=$(date +%s)
 target_banner 1 1 "${it_url[idx]}"
 process_item "$idx" || true
 t1=$(date +%s)
 target_footer 1 1 "${it_status[idx]}" "${it_action[idx]}" "${it_target[idx]}" "$((t1-t0))"
-finish "$(compute_exit)"
+end_batch "$(compute_exit)"
 }
 run_paste(){
 local tmp line had_header=false i
@@ -4343,6 +4518,75 @@ case $choice in
 esac
 done
 }
+cache_overview(){
+overview_checked_at=$(date '+%H:%M:%S')
+{ print_hosts_panel; } > "$overview_hosts_file"
+if ! { check_tools; } > "$overview_tools_file"; then
+cat -- "$overview_tools_file"
+finish 3
+fi
+}
+show_overview(){
+cat -- "$overview_hosts_file"
+cat -- "$overview_tools_file"
+log_plain "  overview snapshot checked at $overview_checked_at — hosts and tools are cached; [7] at the main menu re-probes; the directories panel below is live"
+print_dirs_panel
+}
+ensure_routing_applied(){
+local back=${1:-main menu}
+if [[ $routing_confirmed == true && $routing_dirty != true ]]; then return 0; fi
+log_line "the directory config must be applied before a batch: check, build, lock, place logs, save if changed"
+prompt_directory_config "$back"
+if [[ $routing_confirmed == true && $routing_dirty != true ]]; then return 0; fi
+log_line "directory config was not applied; returning without starting a batch"
+return 1
+}
+main_hub(){
+local choice
+while :; do
+show_overview
+blank
+sep_double
+log_plain "🏠 MAIN MENU — pick a setting, or press [Enter] to start a batch"
+sep
+log_plain "  <root> = each download root listed in the overview above; ~ = your home directory"
+log_plain "  SAVE TIMING: directory changes are saved only at directory config [Enter]; run-option"
+log_plain "  defaults are saved the moment you choose an 'and SAVE as default' option."
+if [[ $routing_confirmed != true ]]; then
+log_plain "  directory config: NOT APPLIED YET — [Enter] opens it so you can check, build and apply."
+elif [[ $routing_dirty == true ]]; then
+log_plain "  ⚠️ directory config has UNAPPLIED changes — [Enter] opens it to apply them first."
+else
+log_plain "  directory config: applied; [Enter] starts a batch (choose input, review, download)."
+fi
+ask choice "[Enter] start a batch
+[1] directory config (download directories + log location)
+[2] verification checks
+[3] submodules
+[4] Hugging Face pr refs
+[5] GitHub pull refs
+[6] GitLab merge-request refs
+[7] refresh the overview (re-probe hosts and tools)
+[8] why did the last attempt fail?
+[q] quit"
+case $choice in
+"")
+if ensure_routing_applied "main menu"; then
+log_run_plan
+input_menu
+fi ;;
+1) prompt_directory_config "main menu" ;;
+2) ask_verify "main menu" ;;
+3) ask_submodules "main menu" ;;
+4) ask_hf_pr_refs "main menu" ;;
+5) ask_github_pull_refs "main menu" ;;
+6) ask_gitlab_mr_refs "main menu" ;;
+7) cache_overview; log_line "overview re-probed" ;;
+8) explain_last_failure ;;
+*) log_line "please press Enter, or type 1-8 or q" ;;
+esac
+done
+}
 main(){
 init_logging
 if [[ $# -gt 0 ]]; then
@@ -4354,16 +4598,12 @@ trap on_exit EXIT
 print_banner
 require_tty
 load_config
-print_hosts_panel
-if ! check_tools; then
-finish 3
-fi
-print_dirs_panel
-prompt_routing
-ask_run_options
+overview_hosts_file=$(new_temp)
+overview_tools_file=$(new_temp)
+cache_overview
 init_git_args
 resolve_auth
-input_menu
+main_hub
 }
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 main "$@"
