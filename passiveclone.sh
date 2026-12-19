@@ -37,6 +37,7 @@ saved_log_single_dir=""
 routing_session_only=false
 quit_confirm_active=false
 routing_confirmed=false
+routing_apply_done=false
 run_exit=0
 batch_seq=0
 last_failed_root=""
@@ -202,7 +203,7 @@ blank
 sep
 log_line "❌ THE SAVE FAILED: nothing was written to $config_file"
 log_line "   stage: ${last_failed_stage:-unknown} | root: ${last_failed_root:-<none>}"
-log_line "   the full reason is printed above; [8] at the main menu re-checks it live"
+log_line "   the full reason is printed above; main menu [5] diagnostics [3] re-checks it live"
 ask a "The save failed. What now?
 [1] return to directory config (stay in passiveclone and fix it)
 [Enter] quit anyway WITHOUT saving
@@ -404,7 +405,7 @@ case $canonical in
 /|"$HOME")
 log_line "refuse: protected path: $canonical"
 return 1 ;;
-/etc|/usr|/var|/opt|/srv|/tmp|/dev|/proc|/sys|/boot|/bin|/sbin|/lib|/root|/run|/etc/*|/usr/*|/var/*|/opt/*|/srv/*|/tmp/*|/dev/*|/proc/*|/sys/*|/boot/*|/bin/*|/sbin/*|/lib/*|/root/*|/run/*)
+/etc|/usr|/var|/opt|/srv|/tmp|/dev|/proc|/sys|/boot|/bin|/sbin|/lib|/root|/etc/*|/usr/*|/var/*|/opt/*|/srv/*|/tmp/*|/dev/*|/proc/*|/sys/*|/boot/*|/bin/*|/sbin/*|/lib/*|/root/*|/run/*)
 log_line "refuse: inside a system directory: $canonical"
 return 1 ;;
 esac
@@ -770,6 +771,8 @@ log_line "SAVED as default: $n=$val — written to the config file now; future r
 else
 if [[ -n $prev ]]; then saved_default[$n]=$prev; else unset "saved_default[$n]"; fi
 remember_saved_defaults
+last_failed_stage=defaults
+last_failed_root=""
 log_line "this value is used for THIS RUN ONLY; it was NOT saved (reason above)"
 fi
 return 0
@@ -784,6 +787,8 @@ if write_defaults; then
 defaults_present=false
 log_line "all run-option defaults reset to the built-in values and saved"
 else
+last_failed_stage=defaults
+last_failed_root=""
 log_line "reset applies to THIS RUN ONLY; the config file could NOT be written (reason above)"
 fi
 return 0
@@ -864,8 +869,10 @@ prompt_defaults(){
 local a back=${1:-directory config}
 while :; do
 show_defaults
-ask a "[Enter] back to $back
+ask a "[Enter] back to $back (same as [0])
+---
 [1] reset ALL run-option defaults to the built-in values (and save)
+---
 [0] back to $back
 [q] quit"
 case $a in
@@ -1090,9 +1097,9 @@ log_section "🌐 SUPPORTED HOSTS"
 tbl_rule "20,7,11,40"
 hrow "HOST" "CLONE" "CREATOR" "NOTES"
 tbl_rule "20,7,11,40"
-hrow "github.com" "yes" "yes" "LFS; pull refs ON by default"
-hrow "huggingface.co" "yes" "yes" "LFS + Xet + snapshot fallback; pr refs on"
-hrow "gitlab.com" "yes" "yes" "merge-request refs ON by default"
+hrow "github.com" "yes" "yes" "LFS; PR refs ON by default"
+hrow "huggingface.co" "yes" "yes" "LFS + Xet + snapshot fallback; PR refs on"
+hrow "gitlab.com" "yes" "yes" "MR refs ON by default"
 hrow "codeberg.org" "yes" "yes" "Gitea/Forgejo API shape"
 hrow "bitbucket.org" "yes" "yes" "cursor pagination"
 hrow "modelscope.cn / .ai" "yes" "UNSUPPORTED" "browser URL != git URL; LFS, no Xet"
@@ -1343,7 +1350,7 @@ log_plain "  a defaults save copies the routing lines verbatim; it never writes 
 fi
 blank
 log_plain "  You never need to edit or delete this file by hand: everything is set from the menus,"
-log_plain "  [5] resets download directories, [7] resets the log location and [9] resets run-option defaults. This file belongs to THIS machine"
+log_plain "  download directory [5] resets download directories, log directory [4] resets the log location, and [9] here resets run-option defaults. This file belongs to THIS machine"
 log_plain "  and THIS user; nobody who downloads passiveclone ever sees your paths."
 sep
 return 0
@@ -1351,10 +1358,16 @@ return 0
 explain_last_failure(){
 blank
 sep
-log_plain "🔎 WHY THE LAST ATTEMPT FAILED"
+log_plain "🔎 WHY THE LAST DIRECTORY CHECK FAILED"
+log_plain "  how to use this: press [Enter] at directory config to run the checks. When one fails,"
+log_plain "  the failing stage and root are recorded here. Fix the cause (mount the drive, choose"
+log_plain "  another directory, wait for the other instance), then read this again: for a refused"
+log_plain "  path it re-runs the SAME checks live and tells you whether it passes now. It creates"
+log_plain "  nothing. It covers directory checks and config writes only — a failed download is"
+log_plain "  explained in the summary report, not here."
+blank
 if [[ -z $last_failed_stage ]]; then
 log_plain "  no failure has been recorded in this run yet."
-log_plain "  press [Enter] at directory config to run the checks; if one fails, come back here."
 sep
 return 0
 fi
@@ -1372,44 +1385,67 @@ else
 blank
 log_plain "  ❌ still refused; the reason is printed above."
 log_plain "     unmounted drive: mount it first — passiveclone never creates a mount point."
-log_plain "     wrong directory: press [1] to choose another, or [5] to reset to the built-in default."
+log_plain "     wrong directory: directory config [1] download directory, then [1] or [2] to choose"
+log_plain "     another path, or [5] there to reset to the built-in default."
 fi ;;
 layout)
 log_plain "  the directory passed the checks but its layout could not be created."
 log_plain "  check free space, permissions, and that the drive is still mounted." ;;
 lock)
 log_plain "  another passiveclone instance owns this root; the first run is never interrupted."
-log_plain "  wait for it, or press [1]/[3] to route this run somewhere else." ;;
+log_plain "  wait for it, or route this run somewhere else at download directory [1] or [3]." ;;
 logdir)
 log_plain "  a log directory failed the same path checks, or the log could not be placed."
-log_plain "  press [6] log location to change it, or [1] to change the root." ;;
+log_plain "  change it at directory config [2] log directory, or change the download root." ;;
 config)
 log_plain "  the routing worked, but the config file could not be written: $config_file"
 log_plain "  check that this directory exists and is writable by you: $config_dir" ;;
+defaults)
+log_plain "  a run-option default could not be written: $config_file"
+log_plain "  the value is used for THIS RUN ONLY. Check that this directory is writable: $config_dir" ;;
 *)
-log_plain "  no detailed stage recorded; press [Enter] to run the checks again." ;;
+log_plain "  no detailed stage recorded; press [Enter] at directory config to run the checks again." ;;
 esac
 sep
 return 0
 }
-prompt_log_location(){
-local a p back=${1:-directory config}
+prompt_log_dirs(){
+local a p k d ld savedlog lmark
+local -a roots=()
+declare -A seenld=()
 while :; do
 blank
 sep
-log_plain "📝 LOG LOCATION — where the verbose log and summary are written"
-log_plain "  default : .log/ and .summary/ inside each download root (every root self-describing)"
+log_plain "📝 LOG DIRECTORY — where the verbose log and the summary are written"
+log_plain "  default : .log and .summary inside each download root (every root self-describing)"
 log_plain "  single  : one custom directory holds the whole run's log and summary"
-log_plain "  perslot : each host slot may name its own log directory (default: inside that root)"
+log_plain "  perslot : each host slot may name its own log directory (set it at download directory [3])"
 log_plain "  The full log+summary are mirrored identically to every destination (verbose-from-line-one kept)."
-ask a "[Enter] keep current: $log_mode
-[1] default  (inside each download root)
-[2] single   (one custom log directory)
-[3] perslot  (per-slot log directories)
-[0] back to $back
+savedlog=""
+if [[ $config_present == true ]]; then savedlog="$saved_log_mode|$saved_log_single_dir"; fi
+lmark=$(routing_marker "$log_mode|$log_single_dir" "$savedlog")
+log_plain "  current mode: $log_mode   $lmark"
+log_plain "  destinations for the routing as it stands right now:"
+mapfile -t roots < <(unique_roots)
+for d in "${roots[@]}"; do
+ld=$(logdir_for_root "$d")
+if [[ -z ${seenld[$ld]:-} ]]; then
+seenld[$ld]=1
+log_plain "    $(display_path "$ld")/.log   and   $(display_path "$ld")/.summary"
+fi
+done
+log_plain "  SAVE TIMING: a change here is checked, built and SAVED only when you press [Enter]."
+ask a "[Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
+---
+[1] default  (log and summary inside each download root)
+[2] single   (one custom directory holds this run's log and summary)
+[3] perslot  (each host slot may name its own log directory)
+[4] reset log and summary location to <root>/.log and <root>/.summary
+---
+[0] back to directory config
 [q] quit"
 case $a in
-"") return 0 ;;
+"") if apply_from_menu; then return 0; fi ;;
 0) return 0 ;;
 1) log_mode=default; routing_dirty=true; routing_session_only=false ;;
 2)
@@ -1418,31 +1454,40 @@ p=${p/#\~/$HOME}
 if [[ -z $p ]]; then log_line "empty path; log mode unchanged"; continue; fi
 log_single_dir=$p; log_mode=single; routing_dirty=true; routing_session_only=false ;;
 3) log_mode=perslot; routing_dirty=true; routing_session_only=false
-log_line "perslot: set a log dir per slot via the custom-slots menu (Enter in a slot keeps it inside the root)" ;;
-*) log_line "please press Enter, or type 0, 1, 2, 3 or q"; continue ;;
+log_line "perslot: set a log dir per slot at download directory [3] custom host slots (Enter in a slot keeps it inside the root)" ;;
+4)
+log_mode=default; log_single_dir=""
+for k in ${slot_logdir[@]+"${!slot_logdir[@]}"}; do slot_logdir[k]=""; done
+routing_dirty=true; routing_session_only=false
+log_line "log and summary routing reset: every root keeps them inside itself" ;;
+*) log_line "please press Enter, or type 0, 1, 2, 3, 4 or q"; continue ;;
 esac
 log_line "log mode this run: $log_mode"
-return 0
+pending_notice
 done
 }
 prompt_custom_slots(){
-local a p h idx i n back=${1:-directory config}
+local a p h idx i n
 while :; do
 blank
 sep
-log_plain "🎰 CUSTOM HOST SLOTS (up to 10) — mix and match hosts into directories"
+log_plain "🎰 CUSTOM HOST SLOTS (up to 10) — group one or more hosts into one directory"
 n=${#slot_dir[@]}
 if [[ $n -eq 0 ]]; then log_plain "  no slots yet"; else
 for (( i=0; i<n; i++ )); do log_plain "  slot $((i+1)): [${slot_hosts[i]}] -> $(display_path "${slot_dir[i]}")"; done
 fi
-ask a "[Enter] back to $back
+log_plain "  a host may sit in only one slot: the first matching slot always wins"
+log_plain "  SAVE TIMING: a slot changed here is checked, built and SAVED only when you press [Enter]."
+ask a "[Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
+---
 [1] add a slot
 [2] remove a slot
 [3] set a slot's log directory
-[0] back to $back
+---
+[0] back to download directory
 [q] quit"
 case $a in
-"") return 0 ;;
+"") if apply_from_menu; then return 0; fi ;;
 0) return 0 ;;
 1)
 if [[ $n -ge 10 ]]; then log_line "maximum of 10 slots reached"; continue; fi
@@ -1481,30 +1526,103 @@ esac
 done
 }
 prompt_per_host(){
-local h p i n found
+local a h p i n idx found grouped mark cur
+while :; do
 blank
+sep_double
+log_plain "🗂️ PER-HOST DIRECTORIES — one directory per host; anything not set uses the default"
 sep
-log_plain "🗂️ PER-HOST PATHS — enter a directory for each host (Enter keeps the default)"
+log_plain "  default directory: $(display_path "$route_default_dir")   $(routing_marker "$route_default_dir" "$saved_download_dir")"
+log_plain "  hosts not listed here (self-hosted, or any other git host) are routed at custom host slots [3]"
+log_plain "  SAVE TIMING: a path chosen here is checked, built and SAVED only when you press [Enter]."
+blank
+idx=0
 for h in "${known_hosts[@]}"; do
-ask p "Directory for $h [Enter = $route_default_dir]:"
-p=${p/#\~/$HOME}
-p=$(trim_whitespace "$p")
-if [[ -z $p || $p == "$route_default_dir" ]]; then continue; fi
-found=-1
-n=${#slot_dir[@]}
+idx=$((idx+1))
+found=-1; grouped=-1; n=${#slot_dir[@]}
 for (( i=0; i<n; i++ )); do
 if [[ ${slot_hosts[i]} == "$h" ]]; then found=$i; break; fi
+if [[ ,${slot_hosts[i]}, == *",$h,"* ]]; then grouped=$i; fi
 done
+if [[ $found -ge 0 ]]; then
+mark="[NOT SAVED]"
+if [[ $config_present == true ]] && slot_saved "${slot_dir[found]}" "${slot_hosts[found]}" "${slot_logdir[found]:-}"; then mark="[saved]"; fi
+printf '  [%d] [x] %-16s -> %s   %s\n' "$idx" "$h" "$(display_path "${slot_dir[found]}")" "$mark"
+elif [[ $grouped -ge 0 ]]; then
+printf '  [%d] [x] %-16s -> %s   (grouped in slot %d)\n' "$idx" "$h" "$(display_path "${slot_dir[grouped]}")" "$((grouped+1))"
+else
+printf '  [%d] [ ] %-16s -> %s   (default)\n' "$idx" "$h" "$(display_path "$route_default_dir")"
+fi
+done
+ask a "[Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
+---
+[1]-[6] set or clear that host's directory
+---
+[0] back to download directory
+[q] quit"
+if [[ $a == "0" ]]; then return 0; fi
+if [[ -z $a ]]; then if apply_from_menu; then return 0; fi; continue; fi
+if ! is_number "$a" || [[ $a -lt 1 || $a -gt ${#known_hosts[@]} ]]; then
+log_line "please press Enter, a number 1-${#known_hosts[@]}, 0 or q"
+continue
+fi
+h=${known_hosts[a-1]}
+found=-1; grouped=-1; n=${#slot_dir[@]}
+for (( i=0; i<n; i++ )); do
+if [[ ${slot_hosts[i]} == "$h" ]]; then found=$i; break; fi
+if [[ ,${slot_hosts[i]}, == *",$h,"* ]]; then grouped=$i; fi
+done
+if [[ $grouped -ge 0 ]]; then
+blank
+sep
+log_line "refuse: $h is grouped in slot $((grouped+1)) [${slot_hosts[grouped]}] -> ${slot_dir[grouped]}"
+log_line "a second slot for the same host would be ignored: the first matching slot always wins"
+log_line "edit that slot at download directory [3] custom host slots, or remove $h from it first"
+sep
+continue
+fi
+if [[ $found -ge 0 ]]; then cur=$(display_path "${slot_dir[found]}"); else cur="$(display_path "$route_default_dir")   (default)"; fi
+ask a "🗂️ $h
+  current : $cur
+  default : $(display_path "$route_default_dir")
+---
+[Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
+---
+[1] set or change the directory for this host
+[2] clear it — use the default directory
+---
+[0] back to per-host directories
+[q] quit"
+case $a in
+0) continue ;;
+"") if apply_from_menu; then return 0; fi ;;
+1)
+ask p "Directory for $h (absolute path, ~ expanded; Enter keeps it unchanged):"
+p=${p/#\~/$HOME}; p=$(trim_whitespace "$p")
+if [[ -z $p ]]; then log_line "empty path; $h unchanged"; continue; fi
 if [[ $found -ge 0 ]]; then
 slot_dir[found]=$p
 else
-if [[ $n -ge 10 ]]; then log_line "10-slot limit reached; $h stays at default"; continue; fi
+if [[ $n -ge 10 ]]; then log_line "10-slot limit reached; $h stays at the default"; continue; fi
 slot_dir+=("$p"); slot_hosts+=("$h"); slot_logdir+=("")
 fi
 routing_dirty=true; routing_session_only=false
 log_line "$h -> $p"
+pending_notice ;;
+2)
+if [[ $found -ge 0 ]]; then
+slot_dir=("${slot_dir[@]:0:found}" "${slot_dir[@]:found+1}")
+slot_hosts=("${slot_hosts[@]:0:found}" "${slot_hosts[@]:found+1}")
+slot_logdir=("${slot_logdir[@]:0:found}" "${slot_logdir[@]:found+1}")
+routing_dirty=true; routing_session_only=false
+log_line "$h cleared; it uses the default directory again"
+pending_notice
+else
+log_line "$h already uses the default directory; nothing to clear"
+fi ;;
+*) log_line "please press Enter, 0, 1, 2 or q" ;;
+esac
 done
-return 0
 }
 unique_roots(){
 local i n r
@@ -1570,7 +1688,7 @@ mapfile -t roots < <(unique_roots)
 for root in "${roots[@]}"; do
 if ! validate_download_dir "$root"; then
 last_failed_root=$root; last_failed_stage=validate
-log_line "routing not applied: fix the directory above, press [8] to see why, or [q] to quit"
+log_line "routing not applied: fix the directory above; main menu [5] diagnostics [3] explains why, or [q] quits"
 return 1
 fi
 done
@@ -1620,30 +1738,51 @@ routing_confirmed=true
 log_line "ROUTING FOR THIS RUN: default=$download_dir | roots=${#roots[@]} | log destinations=${#log_dests[@]}"
 return 0
 }
-prompt_directory_config(){
-local choice p k back=${1:-main menu}
-show_overview
+routing_confirmed_block(){
+blank
+sep
+log_line "DIRECTORY CONFIG CONFIRMED"
+log_line "default root : $download_dir"
+log_line "log          : $log_file"
+log_line "summary      : $summary_file"
+sep
+}
+apply_from_menu(){
+if finalize_routing; then
+routing_confirmed_block
+routing_apply_done=true
+return 0
+fi
+return 1
+}
+context_line(){
+local mark
+if [[ $routing_session_only == true ]]; then
+mark="[this run only]"
+else
+mark=$(routing_marker "$route_default_dir" "$saved_download_dir")
+fi
+log_plain "  roots: default $(display_path "$route_default_dir") | slots ${#slot_dir[@]} | log $log_mode   $mark"
+}
+prompt_download_dirs(){
+local a p
 while :; do
 show_routing
 blank
-log_plain "  <root> = each download root listed in the overview above; ~ = your home directory"
-log_plain "  SAVE TIMING: directory changes are checked, built and SAVED only when you press [Enter] here."
-ask choice "[Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
-Download:
-[1] all hosts -> ONE directory$(active_tag 1)
-[2] separate directory per host$(active_tag 2)
-[3] custom host slots, up to 10$(active_tag 3)
+log_plain "  <root> = each download root listed above; ~ = your home directory"
+ask a "[Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
+---
+[1] single path for all hosts$(active_tag 1)
+[2] separate path per host (one host per directory)$(active_tag 2)
+[3] custom host slots (group one or more hosts per path), up to 10$(active_tag 3)
 [4] change default directory (this run only, will not be saved)
-[5] reset download directories to $(display_path "$builtin_download_dir")
-Log:
-[6] log location
-[7] reset log location to <root>/.log/ and <root>/.summary/
-[8] show the saved config file (path + contents)
-[9] run-option defaults (view / reset all)
-[0] back to $back
+[5] reset download directories to default: $(display_path "$builtin_download_dir")
+---
+[0] back to directory config
 [q] quit"
-case $choice in
-"") if finalize_routing; then break; fi ;;
+case $a in
+"") if apply_from_menu; then return 0; fi ;;
+0) return 0 ;;
 1)
 ask p "Directory for ALL hosts (absolute path, ~ expanded):"
 p=${p/#\~/$HOME}; p=$(trim_whitespace "$p")
@@ -1651,8 +1790,12 @@ if [[ -z $p ]]; then log_line "empty path; unchanged"; continue; fi
 route_default_dir=$p; slot_dir=(); slot_hosts=(); slot_logdir=()
 routing_dirty=true; routing_session_only=false
 pending_notice ;;
-2) prompt_per_host "directory config"; pending_notice ;;
-3) prompt_custom_slots "directory config"; pending_notice ;;
+2) prompt_per_host
+if [[ $routing_apply_done == true ]]; then return 0; fi
+pending_notice ;;
+3) prompt_custom_slots
+if [[ $routing_apply_done == true ]]; then return 0; fi
+pending_notice ;;
 4)
 ask p "Default directory for THIS RUN ONLY (absolute path, ~ expanded):"
 p=${p/#\~/$HOME}; p=$(trim_whitespace "$p")
@@ -1664,25 +1807,39 @@ log_line "this default is for THIS RUN ONLY; it is never written to the config f
 route_default_dir=$builtin_download_dir; slot_dir=(); slot_hosts=(); slot_logdir=()
 routing_dirty=true; routing_session_only=false
 pending_notice ;;
-6) prompt_log_location "directory config"; pending_notice ;;
-7)
-log_mode=default; log_single_dir=""
-for k in ${slot_logdir[@]+"${!slot_logdir[@]}"}; do slot_logdir[k]=""; done
-routing_dirty=true; routing_session_only=false
-pending_notice ;;
+*) log_line "please press Enter, or type 0-5 or q" ;;
+esac
+done
+}
+prompt_directory_config(){
+local choice back=${1:-main menu}
+routing_apply_done=false
+while :; do
+show_routing
+blank
+log_plain "  <root> = each download root listed above; ~ = your home directory"
+log_plain "  SAVE TIMING: directory changes are checked, built and SAVED only when you press [Enter] here."
+ask choice "[Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
+---
+[1] download directory
+[2] log directory
+---
+[8] show the saved config file (path + contents)
+[9] view/reset run-option defaults
+[0] back to $back
+[q] quit"
+case $choice in
+"") if apply_from_menu; then return 0; fi ;;
+1) prompt_download_dirs
+if [[ $routing_apply_done == true ]]; then return 0; fi ;;
+2) prompt_log_dirs
+if [[ $routing_apply_done == true ]]; then return 0; fi ;;
 8) show_config_file ;;
 9) prompt_defaults "directory config" ;;
 0) return 0 ;;
-*) log_line "please press Enter, or type 0-9 or q" ;;
+*) log_line "please press Enter, or type 0, 1, 2, 8, 9 or q" ;;
 esac
 done
-blank
-sep
-log_line "DIRECTORY CONFIG CONFIRMED"
-log_line "default root : $download_dir"
-log_line "log          : $log_file"
-log_line "summary      : $summary_file"
-sep
 }
 verify_label(){
 local n=0
@@ -1784,7 +1941,7 @@ return 0
 done
 }
 ask_hf_pr_refs(){
-local a back=${1:-main menu}
+local a back=${1:-git references}
 while :; do
 blank
 sep_double
@@ -1817,11 +1974,11 @@ return 0
 done
 }
 ask_github_pull_refs(){
-local a back=${1:-main menu}
+local a back=${1:-git references}
 while :; do
 blank
 sep_double
-log_plain "🐙 GITHUB PULL REFS — refs/pull/*/head"
+log_plain "🐙 GITHUB PR REFS — refs/pull/*/head"
 sep
 log_plain "  Every GitHub pull request, including closed and unmerged ones, is kept as a hidden"
 log_plain "  ref. For a closed PR whose fork was deleted, that ref is the ONLY surviving copy of"
@@ -1850,11 +2007,11 @@ return 0
 done
 }
 ask_gitlab_mr_refs(){
-local a back=${1:-main menu}
+local a back=${1:-git references}
 while :; do
 blank
 sep_double
-log_plain "🦊 GITLAB MERGE-REQUEST REFS — refs/merge-requests/*/head"
+log_plain "🦊 GITLAB MR REFS — refs/merge-requests/*/head"
 sep
 log_plain "  The GitLab equivalent of GitHub pull refs: every merge request, merged or not."
 log_plain "  Same benefit (unmerged work survives) and same warning (enormous on big projects)."
@@ -1878,6 +2035,34 @@ case $a in
 esac
 log_line "GitLab MR refs this run: $opt_gitlab_mr_refs"
 return 0
+done
+}
+prompt_git_refs(){
+local a back=${1:-main menu}
+while :; do
+blank
+sep_double
+log_plain "🔗 GIT REFERENCES — hidden pull/merge request refs, per host"
+sep
+context_line
+log_plain "  each option opens its own screen, where the choice is made and can be saved"
+log_plain "  SAVE TIMING: a run-option default is written the moment you choose 'and SAVE as default'."
+log_plain "  these switches are already per-host: huggingface.co, github.com and gitlab.com only."
+ask a "[Enter] back to $back (same as [0])
+---
+[1] Hugging Face - PR refs (pull request references)   $(onoff "$opt_hf_pr_refs")   $(default_marker hf_pr_refs)
+[2] GitHub - PR refs (pull request references)         $(onoff "$opt_github_pull_refs")   $(default_marker github_pull_refs)
+[3] GitLab - MR refs (merge request references)        $(onoff "$opt_gitlab_mr_refs")   $(default_marker gitlab_mr_refs)
+---
+[0] back to $back
+[q] quit"
+case $a in
+""|0) return 0 ;;
+1) ask_hf_pr_refs "git references" ;;
+2) ask_github_pull_refs "git references" ;;
+3) ask_gitlab_mr_refs "git references" ;;
+*) log_line "please press Enter, or type 0, 1, 2, 3 or q" ;;
+esac
 done
 }
 declare -a git_rewrite_args=() smudge_off_args=()
@@ -4021,30 +4206,15 @@ log_plain "   path: $path"
 sep_double
 blank
 }
-apply_log_routing(){
-local root ld
-local -a dests=()
-declare -A seend=()
-if [[ ${#active_roots[@]} -eq 0 ]]; then return 0; fi
-normalize_routing
-for root in "${active_roots[@]}"; do
-ld=$(logdir_for_root "$root")
-if [[ -z ${seend[$ld]:-} ]]; then
-if ! validate_path_common "$ld"; then return 1; fi
-if ! check_ownership "$validated_root"; then return 1; fi
-dests+=("$ld"); seend[$ld]=1
-fi
-done
-place_log "${dests[@]}"
-}
 review_settings(){
-local a i shown=0 viable=0 refused=0 prev_log_mode prev_log_dir prev_dirty rmark=""
-show_overview
+local a i shown=0 viable=0 refused=0 rmark="" dstat="none saved"
+context_line
 while :; do
 build_targets
 shown=0; viable=0; refused=0
 rmark=""
 if [[ $routing_dirty == true ]]; then rmark=" [NOT SAVED]"; fi
+if [[ $defaults_present == true ]]; then dstat="saved"; fi
 blank
 sep_double
 log_plain "🚦 REVIEW BEFORE DOWNLOAD — nothing has been downloaded yet"
@@ -4055,12 +4225,11 @@ tbl_rule "4,26,50"
 srow "1" "directory config" "$(clip "default=$(display_path "$download_dir") slots=${#slot_dir[@]}$rmark" 50)"
 srow "2" "verification" "$(verify_label)"
 srow "3" "submodules" "$opt_submodules"
-srow "4" "Hugging Face pr refs" "$opt_hf_pr_refs"
-srow "5" "GitHub pull refs" "$opt_github_pull_refs"
-srow "6" "GitLab merge-request refs" "$opt_gitlab_mr_refs"
-srow "7" "category (header-less lines)" "$(clip "${prompt_category_result:-<as parsed>}" 50)"
-srow "8" "input source" "single / paste / file"
-srow "9" "log location" "$log_mode"
+srow "4" "git references" "$(clip "HF pr=$opt_hf_pr_refs GitHub PR=$opt_github_pull_refs GitLab MR=$opt_gitlab_mr_refs" 50)"
+srow "5" "category (header-less lines)" "$(clip "${prompt_category_result:-<as parsed>}" 50)"
+srow "6" "input source" "single / paste / file"
+srow "7" "run-option defaults" "$dstat"
+srow "-" "log directory" "$(clip "$log_mode (change it at [1] then [2])" 50)"
 tbl_rule "4,26,50"
 if [[ $opt_fsck != true || $opt_lfs_fsck != true || $opt_submodule_fsck != true || $opt_remote_head != true ]]; then
 log_line "verification this run: fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head"
@@ -4069,7 +4238,7 @@ if [[ $opt_fsck != true && $opt_lfs_fsck != true && $opt_submodule_fsck != true 
 log_line "⚠️ ALL OPTIONAL CHECKS OFF: pointer proof only will run; nothing else is examined"
 fi
 blank
-log_plain "📂 EXPECTED LOCATIONS AFTER DOWNLOAD (per-host routing; ~ = your home directory)"
+log_plain "📂 DOWNLOAD PREVIEW (per-host routing; ~ = your home directory)"
 sep
 for i in ${it_url[@]+"${!it_url[@]}"}; do
 if [[ ${it_kind[i]} == "creator" && ${it_action[i]} == "expanded" ]]; then
@@ -4095,33 +4264,33 @@ log_line "nothing viable to download"
 return 1
 fi
 ask a "[Enter] start downloading with these settings
-[1] directory config     [2] verification checks   [3] submodules
-[4] HF pr refs           [5] GitHub pull refs      [6] GitLab MR refs
-[7] category for lines without a [category] header
-[8] input source (single / paste / file)   [9] log location
+[1] directory config
+[2] verification checks
+[3] submodules
+[4] git references
+---
+[5] create a category for links without a [category] header
+[6] input source (single / paste / file)
+[7] view/reset run-option defaults
+---
+[8] diagnostics
+[0] return to main menu (discards this prepared batch; nothing is downloaded)
 [q] quit without downloading"
 case $a in
 "") if ensure_routing_applied "review"; then return 0; fi ;;
 1) prompt_directory_config "review" ;;
 2) ask_verify "review" ;;
 3) ask_submodules "review" ;;
-4) ask_hf_pr_refs "review" ;;
-5) ask_github_pull_refs "review" ;;
-6) ask_gitlab_mr_refs "review" ;;
-7) ask_category_again ;;
-8) log_line "re-selecting input source"; input_menu ;;
-9)
-prev_log_mode=$log_mode; prev_log_dir=$log_single_dir; prev_dirty=$routing_dirty
-prompt_log_location "review"
-if apply_log_routing; then
-if [[ $routing_dirty == true ]]; then
-if write_config; then routing_dirty=false; else log_line "log location applied for this run; the config could NOT be written (see above)"; fi
-fi
-else
-log_mode=$prev_log_mode; log_single_dir=$prev_log_dir; routing_dirty=$prev_dirty
-log_line "log location NOT applied; the previous log routing is restored in memory and nothing was written to the config"
-fi ;;
-*) log_line "please press Enter, a number 1-9, or q" ;;
+4) prompt_git_refs "review" ;;
+5) ask_category_again ;;
+6) log_line "re-selecting input source"; input_menu "review" ;;
+7) prompt_defaults "review" ;;
+8) prompt_diagnostics "review" ;;
+0)
+log_line "returning to the main menu: this prepared batch is DISCARDED and nothing was downloaded"
+log_line "the parsed list is not kept; [Enter] at the main menu asks for the input source again"
+return 1 ;;
+*) log_line "please press Enter, a number 0-8, or q" ;;
 esac
 done
 }
@@ -4498,23 +4667,28 @@ log_line "loaded ${#it_url[@]} target lines from $path (passiveclone never write
 run_batch
 }
 input_menu(){
-local choice
+local choice back=${1:-main menu}
 while :; do
 blank
 sep_double
-log_plain "📥 INPUT — what should passiveclone download?"
+log_plain "📥 INPUT SOURCE — what should passiveclone download?"
 sep
-ask choice "[1] single repository or profile URL
+context_line
+ask choice "[Enter] no action here; choose [1], [2] or [3]
+---
+[1] single repository or profile URL
 [2] paste several URLs (empty line ends)
 [3] path to a .txt list file
-[4] quit
+---
+[0] back to $back
 [q] quit"
 case $choice in
 1) run_single; return 0 ;;
 2) if run_paste; then return 0; fi ;;
 3) run_file; return 0 ;;
-4) log_line "quit selected"; finish 0 ;;
-*) log_line "please answer 1, 2, 3, 4 or q" ;;
+0) return 0 ;;
+"") log_line "press 1, 2 or 3 to choose a source, 0 to go back, or q to quit" ;;
+*) log_line "please answer 0, 1, 2, 3 or q" ;;
 esac
 done
 }
@@ -4529,8 +4703,39 @@ fi
 show_overview(){
 cat -- "$overview_hosts_file"
 cat -- "$overview_tools_file"
-log_plain "  overview snapshot checked at $overview_checked_at — hosts and tools are cached; [7] at the main menu re-probes; the directories panel below is live"
+log_plain "  overview snapshot checked at $overview_checked_at — hosts and tools are cached; [2] in diagnostics re-probes; the directories panel below is live"
 print_dirs_panel
+}
+prompt_diagnostics(){
+local a back=${1:-main menu}
+while :; do
+blank
+sep_double
+log_plain "🩺 DIAGNOSTICS — the overview, and why the last directory check failed"
+sep
+context_line
+log_plain "  overview snapshot checked at ${overview_checked_at:-<not probed yet>} (hosts and tools are cached)"
+log_plain "  [2] re-probes hosts and tools: it re-runs the mandatory tool gate, so a tool that has"
+log_plain "      gone missing ends this run with exit 3, and it re-registers the LFS/Xet filters"
+log_plain "      (that can write your global git config). It is not a read-only button."
+ask a "[Enter] back to $back (same as [0])
+---
+[1] show the overview (cached hosts and tools, live directories panel)
+[2] refresh the overview (re-probe hosts and tools)
+[3] why did the last directory check fail?
+---
+[0] back to $back
+[q] quit"
+case $a in
+""|0) return 0 ;;
+1) show_overview ;;
+2) cache_overview
+log_line "overview re-probed"
+show_overview ;;
+3) explain_last_failure ;;
+*) log_line "please press Enter, or type 0, 1, 2, 3 or q" ;;
+esac
+done
 }
 ensure_routing_applied(){
 local back=${1:-main menu}
@@ -4544,12 +4749,12 @@ return 1
 main_hub(){
 local choice
 while :; do
-show_overview
 blank
 sep_double
 log_plain "🏠 MAIN MENU — pick a setting, or press [Enter] to start a batch"
 sep
-log_plain "  <root> = each download root listed in the overview above; ~ = your home directory"
+context_line
+log_plain "  <root> = each download root in the directory config; ~ = your home directory"
 log_plain "  SAVE TIMING: directory changes are saved only at directory config [Enter]; run-option"
 log_plain "  defaults are saved the moment you choose an 'and SAVE as default' option."
 if [[ $routing_confirmed != true ]]; then
@@ -4559,31 +4764,27 @@ log_plain "  ⚠️ directory config has UNAPPLIED changes — [Enter] opens it 
 else
 log_plain "  directory config: applied; [Enter] starts a batch (choose input, review, download)."
 fi
+log_plain "  the hosts/tools/directories overview printed once at startup; [5] diagnostics shows it again."
 ask choice "[Enter] start a batch
-[1] directory config (download directories + log location)
+[1] directory config
 [2] verification checks
 [3] submodules
-[4] Hugging Face pr refs
-[5] GitHub pull refs
-[6] GitLab merge-request refs
-[7] refresh the overview (re-probe hosts and tools)
-[8] why did the last attempt fail?
+[4] git references
+---
+[5] diagnostics
 [q] quit"
 case $choice in
 "")
 if ensure_routing_applied "main menu"; then
 log_run_plan
-input_menu
+input_menu "main menu"
 fi ;;
 1) prompt_directory_config "main menu" ;;
 2) ask_verify "main menu" ;;
 3) ask_submodules "main menu" ;;
-4) ask_hf_pr_refs "main menu" ;;
-5) ask_github_pull_refs "main menu" ;;
-6) ask_gitlab_mr_refs "main menu" ;;
-7) cache_overview; log_line "overview re-probed" ;;
-8) explain_last_failure ;;
-*) log_line "please press Enter, or type 1-8 or q" ;;
+4) prompt_git_refs "main menu" ;;
+5) prompt_diagnostics "main menu" ;;
+*) log_line "please press Enter, or type 1-5 or q" ;;
 esac
 done
 }
@@ -4601,6 +4802,7 @@ load_config
 overview_hosts_file=$(new_temp)
 overview_tools_file=$(new_temp)
 cache_overview
+show_overview
 init_git_args
 resolve_auth
 main_hub
