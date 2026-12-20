@@ -2479,7 +2479,7 @@ it_reason[idx]="parsed"
 it_giturl[idx]=$(build_git_url)
 it_folder[idx]=$(build_folder_path)
 it_key[idx]="$cat|$url_host|$url_folder_path"
-log_line "parsed line $lno: host=$url_host kind=$url_kind"
+log_line "parsed line $lno: host=$url_host type=$url_kind"
 log_line "  git URL : ${it_giturl[idx]}"
 log_line "  folder  : ${it_folder[idx]}"
 fi
@@ -3183,7 +3183,7 @@ target=${it_target[idx]}
 root=${it_root[idx]}
 current_target=$target
 current_index=$idx
-log_line "host=$host kind=$url_kind category=${it_cat[idx]:-<none>} root=$root"
+log_line "host=$host type=$url_kind category=${it_cat[idx]:-<none>} root=$root"
 log_line "git URL (clean): $clean"
 log_line "destination: $target"
 log_line "run options: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
