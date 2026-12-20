@@ -60,7 +60,9 @@ v0.1.3 or later. v0.1.3 is v0.1.2's intended content as a single copy.
 - [The gate harness, in depth](#gate-harness)
 - [Development](#development)
 - [Lessons](#lessons)
-- [Changelog](#changelog) — [v0.1.7](#v017) · [v0.1.6](#v016) · [v0.1.5](#v015) · [v0.1.4](#v014) · [v0.1.3](#v013) · [v0.1.2](#v012) · [v0.1.1](#v011) · [v0.1.0](#v010) · [v0.0.4](#v004) · [v0.0.3](#v003) · [v0.0.2](#v002) · [v0.0.1](#v001)
+- [Changelog](#changelog) — [v0.1.8](#v018) · [v0.1.7](#v017) · [v0.1.6](#v016) · [v0.1.5](#v015) · [v0.1.4](#v014) · [v0.1.3](#v013) · [v0.1.2](#v012) · [v0.1.1](#v011) · [v0.1.0](#v010) · [v0.0.4](#v004) · [v0.0.3](#v003) · [v0.0.2](#v002) · [v0.0.1](#v001)
+- [LEGACY — pre-history (the ancestor tools)](#legacy-prehistory)
+- [LEGACY — label decoder](#legacy-decoder)
 - [LEGACY — alpha (srcdl monolith)](#legacy-alpha)
 - [LEGACY — beta (cancelled rewrite)](#legacy-beta)
 
@@ -89,11 +91,12 @@ grep -c '#!/usr/bin/env bash' passiveclone.sh    # 1
 grep -c 'main "\$@"' passiveclone.sh              # 1
 ```
 
-The published v0.1.7 file is 170,464 bytes, 4,811 newlines, and ends at `fi`
-with no trailing newline. The `kind=`→`type=` log-label rename is
-length-preserving, so the byte and line counts are unchanged from v0.1.6; the
-sha256 differs and is recomputed at gate time (the v0.1.6 base was
-`6f99af8f1c7894d1e6177a051b57c6359596feb6c594e8c8c8d7be6cfa570f70`):
+The published v0.1.8 script is **byte-identical to v0.1.7** — v0.1.8 is a
+documentation-only release. It is 170,464 bytes, 4,811 newlines, and ends at `fi`
+with no trailing newline. The `kind=`→`type=` log-label rename that produced
+those counts in v0.1.7 is length-preserving, so they are unchanged from v0.1.6;
+the sha256 differs from v0.1.6 and is recomputed at gate time (the v0.1.6 base
+was `6f99af8f1c7894d1e6177a051b57c6359596feb6c594e8c8c8d7be6cfa570f70`):
 
 ```
 sha256sum passiveclone.sh
@@ -102,6 +105,7 @@ sha256sum passiveclone.sh
 <a id="changelog-jump"></a>
 ## Changelog jump list
 
+- [v0.1.8](#v018) — the legacy history, written out in full
 - [v0.1.7](#v017) — error dictionary, and the type= log label
 - [v0.1.6](#v016) — nested submenus, per-host checklist, diagnostics, one apply point
 - [v0.1.5](#v015) — hub main menu, directory config split, and environment-failure honesty
@@ -354,7 +358,6 @@ diagnostics, and each menu carries one live context line. Every submenu has
 After a batch finishes, passiveclone returns to the hub main menu (it does not
 exit), so you can change a setting and start another batch in the same run. Each
 batch writes its own summary file.
-
 <a id="platforms"></a>
 ## Supported platforms
 
@@ -401,6 +404,9 @@ routing into a checklist, moves the overview into diagnostics, and reduces
 routing to a single apply-and-write point; like v0.1.5 it changes no download
 behaviour. `v0.1.7` adds the Error dictionary and renames the per-item log label
 `kind=` to `type=`; like v0.1.5/v0.1.6 it changes no download behaviour.
+`v0.1.8` writes the legacy history out in full — the ancestor tools, the label
+decoder, and every alpha and beta milestone with its source — and closes #22.
+It is documentation only: `passiveclone.sh` is byte-identical to v0.1.7.
 `v1.0.0` is reserved for when the parked features land and stability is proven.
 
 <a id="features"></a>
@@ -490,15 +496,17 @@ behaviour. `v0.1.7` adds the Error dictionary and renames the per-item log label
 | `defaults` failure stage | a failed preference write is recorded and explainable in diagnostics | v0.1.6 | active |
 | Error dictionary | message→cause→action lookup grouped by stage, observed/anticipated/benign tags | v0.1.7 | active |
 | Log label `type=` | per-item log prints `type=` (was `kind=`); internal identifiers and keys unchanged | v0.1.7 | active |
+| Legacy history expansion | every alpha and beta milestone written out with its date, its source and its decode rule (#22) | v0.1.8 | active |
+| Legacy label decoder | snapshot folder ↔ mined tag ↔ canonical archive tag ↔ ancient version string, in one table | v0.1.8 | active |
+| Ancestor pre-history | the three tools that existed before the monolith, dated from their own filenames | v0.1.8 | active |
 | Directory config split (flat) | Download group + Log group in one numbered list | v0.1.5 | superseded in v0.1.6 by nested submenus |
 | Review log-location jump | `[9]` change log routing immediately before download | v0.1.0 | removed in v0.1.6 (log changes at directory config `[2]`, applied at `[Enter]`) |
 | Verification quick/full binary | one switch for all checks | v0.0.1 | superseded in v0.1.4 by four independent checks |
-| Mountedness proof + label requirement | prove a filesystem is mounted, not just that the directory exists | — | planned (0.1.8) |
-| Permanent derivation cells in the harness | fold the check-script cells into `passiveclone-gate.sh` | — | planned (0.1.8) |
-| Readable 5xx failure lines | summarise a 502 instead of printing a 1500-char signed URL | — | planned (0.1.8) |
-| Legacy changelog expansion | verbose, precise per-update legacy history | — | planned (0.1.8) |
-| Clone progress bar | rendered bar during clone (must not touch redaction) | — | planned (0.1.8) |
-| Stale-lock / unexpectedGitObject classifiers | name #61/#62 instead of BAD, with the manual remedy | — | planned (0.1.8) |
+| Mountedness proof + label requirement | prove a filesystem is mounted, not just that the directory exists | — | planned (0.1.9) |
+| Permanent derivation cells in the harness | fold the check-script cells into `passiveclone-gate.sh` | — | planned (0.1.9) |
+| Readable 5xx failure lines | summarise a 502 instead of printing a 1500-char signed URL | — | planned (0.1.9) |
+| Clone progress bar | rendered bar during clone (must not touch redaction) | — | planned (0.1.9) |
+| Stale-lock / unexpectedGitObject classifiers | name #61/#62 instead of BAD, with the manual remedy | — | planned (0.1.9) |
 | Independent summary routing | give the summary its own directory keys, decoupled from log routing | — | planned (#48) |
 | Per-root option defaults | quick on the HDD, full on the laptop | — | parked (fan-out conflict unresolved, #51) |
 | Per-root config file | `<root>/.config/config` per download root | — | parked (bootstrap + fan-out, #51) |
@@ -517,7 +525,6 @@ behaviour. `v0.1.7` adds the Error dictionary and renames the per-item log label
 | Category auto-relocation | moving a URL between categories without re-download | — | parked |
 | Report rotation | prune old logs/summaries | — | parked |
 | Timer / supervisor | scheduling and process supervision | — | parked |
-
 <a id="issues"></a>
 ## Issue tracker
 
@@ -545,12 +552,12 @@ Found-in is the version where the issue existed; status is where it landed.
 | 18 | Self-hosted GitLab does not fetch MR refs (gitlab.com only) | v0.0.1 | known limit — planned |
 | 19 | `git-xet` mandatory even for runs that never touch Xet | v0.1.0 | planned — conditional gate |
 | 20 | A category literally named `q` cannot be typed | v0.0.2 | known limit — by design |
-| 21 | No rendered progress bar during clone | v0.1.0 | planned (0.1.8) |
-| 22 | Legacy changelog is terse | v0.1.0 | planned (0.1.8) |
+| 21 | No rendered progress bar during clone | v0.1.0 | planned (0.1.9) |
+| 22 | Legacy changelog is terse | v0.1.0 | fixed in v0.1.8 (ancestor pre-history, label decoder, per-version alpha and beta histories, each with its source) |
 | 23 | `/run/media` mount point derived as `/run/media/run/media`, so every path on a udisks-mounted drive was refused as "unmounted" — including directories that already existed | v0.1.0 | fixed in v0.1.1 (correct indices + field-count guard) |
-| 24 | No gate cell asserted the `/run/media/<user>/<label>` derivation, so #23 shipped | v0.1.0 | targeted cells delivered in v0.1.2, v0.1.4 and v0.1.5; permanent harness fold planned (0.1.8) |
+| 24 | No gate cell asserted the `/run/media/<user>/<label>` derivation, so #23 shipped | v0.1.0 | targeted cells delivered in v0.1.2, v0.1.4 and v0.1.5; permanent harness fold planned (0.1.9) |
 | 25 | Saved paths kept a trailing slash, so one directory spelled two ways became two roots and the run contended with its own lock | v0.1.0 | fixed in v0.1.2 (`canonical_path` + `normalize_routing`); label spellings swept in v0.1.6 |
-| 26 | The mount check proves the directory exists, not that a filesystem is mounted on it; `/run/media/<user>` with no label passes and sits on tmpfs | v0.1.1 | open — mountedness proof + label requirement planned (0.1.8) |
+| 26 | The mount check proves the directory exists, not that a filesystem is mounted on it; `/run/media/<user>` with no label passes and sits on tmpfs | v0.1.1 | open — mountedness proof + label requirement planned (0.1.9) |
 | 27 | Routing state was invisible and `[1]` said "saved path" while nothing was written until `[Enter]` | v0.0.2 | fixed in v0.1.2 (markers + truthful labels) |
 | 28 | `place_log` moved the log onto itself on re-entry, so review `[1]` looped forever and review `[9]` always reported "not applied" | v0.1.0 | fixed in v0.1.2 (same-path guard); the second apply path that exposed it was removed in v0.1.6 (#54) |
 | 29 | Review `[9]` wrote the config even when applying the log routing had failed — an accidental force-save | v0.1.0 | fixed in v0.1.2 (persist only on success, roll back memory); the whole second path was removed in v0.1.6 (#54) |
@@ -563,13 +570,13 @@ Found-in is the version where the issue existed; status is where it landed.
 | 36 | Verification was a binary full/quick, so keeping the 1-second `git fsck` meant also paying for a 49-minute `lfs fsck` — or losing both | v0.0.1 | fixed in v0.1.4 (four independent checks, all ON by default) |
 | 37 | Env-derived paths (`HOME`, `XDG_*`, `TMPDIR`) were joined raw, so a trailing slash still produced `//` after #25 | v0.1.2 | fixed in v0.1.4 (`canonical_path` + `join_path` at startup) |
 | 38 | `classify_network` did not recognise git-lfs's `from HTTP 502` wording, so a CDN outage that defeated every strategy would be labelled BAD instead of NETWORK-SKIP | v0.0.1 | fixed in v0.1.4 (5xx signatures added) |
-| 39 | One 502 prints a ~1500-character signed URL; 27 of them is a wall of noise | v0.1.3 | open — planned (0.1.8). Needs a parser (the filename lives in the query string) and must not weaken redaction |
+| 39 | One 502 prints a ~1500-character signed URL; 27 of them is a wall of noise | v0.1.3 | open — planned (0.1.9). Needs a parser (the filename lives in the query string) and must not weaken redaction |
 | 40 | The published v0.1.2 artifact was the whole script concatenated ~13 times (1.8 MB). The `fi#!` seam has no newline, so `#` was not word-initial, `fi` never closed the `if`, and `bash -n` failed — the file could not run | v0.1.2 | fixed in v0.1.3 (single copy republished; the broken tag was left in place, not moved) |
 | 41 | `save_default` used a same-line `local` cross-reference; bash expands all words before the builtin runs, so `set -u` read an unbound `n` and killed the shell on SAVE; rollback would also restore the wrong key | v0.1.4 | fixed in v0.1.5 (prev on its own line; correct-key rollback) |
 | 42 | Root validated once at routing, never re-checked; after the drive vanished, more targets were attempted against a dead path and labelled BAD | v0.1.4 | fixed in v0.1.5 (per-target root liveness; stop batch, rest NOT-ATTEMPTED) |
 | 43 | Local EIO / EACCES / ENOENT classified BAD; a vanished disk is an environment failure, not proven corruption | v0.1.4 | fixed in v0.1.5 (`classify_local_io` before `classify_failure`; ENV-FAIL, no retry) |
 | 44 | `write_report` swallowed its own mkdir failure then redirected into a path that no longer existed, losing the summary; it only fell back when `summary_file` was empty, not when it became unwritable | v0.1.4 | fixed in v0.1.5 (writability check + state-dir fallback + relocation notice) |
-| 45 | LFS staging on the target filesystem | v0.1.4 | planned (0.1.8) |
+| 45 | LFS staging on the target filesystem | v0.1.4 | planned (0.1.9) |
 | 46 | No single main menu; settings were a question gauntlet and the overview scrolled away | v0.1.4 | fixed in v0.1.5 (hub main menu); the overview itself moved to diagnostics in v0.1.6 (#59) |
 | 47 | Download routing mixed download and log choices in one numbered list | v0.1.4 | fixed in v0.1.5 (Download group + Log group); nested into real submenus in v0.1.6 |
 | 48 | Summary routing is coupled to log routing; giving it its own keys would silently relocate summaries for `log_mode=single` users on first run | v0.1.5 | planned — independent summary directory routing |
@@ -585,8 +592,8 @@ Found-in is the version where the issue existed; status is where it landed.
 | 58 | `explain_last_failure` only knew the stages `finalize_routing` records, so a failed preference write was invisible to it, and its name promised any "attempt" while it covered directory checks only | v0.1.2 | fixed in v0.1.6 (renamed to "why did the last directory check fail?", how-to block, new `defaults` stage) |
 | 59 | The overview printed above every screen (~75 lines), so each menu cost about three screens of scroll before its options were reachable | v0.1.5 | changed in v0.1.6 (full overview once at startup, then on demand in diagnostics; one live context line on every menu) |
 | 60 | `prompt_per_host` asked all six known hosts in sequence with no way to jump to one, and offered no way to clear a host back to the default once set | v0.1.0 | fixed in v0.1.6 (checklist picker + `[2] clear it`) |
-| 61 | A stale `.git/index.lock` left by a crashed run makes `reset` fail "File exists" / "Another git process … stale"; labelled BAD though it is recoverable local state, not corruption | v0.1.4 (seen in a real run) | open — documented in the Error dictionary with the manual remedy; classifier fix planned (0.1.8) |
-| 62 | `git lfs fsck` prints `pointer: unexpectedGitObject … should have been a pointer but was not` for files upstream committed as real blobs under an LFS attribute; labelled BAD (false positive) though fsck OK + HEAD==remote prove it is upstream's own tree | v0.1.4 (seen in a real run) | open — documented in the Error dictionary; treat as skipped-proof (like Xet) planned (0.1.8) |
+| 61 | A stale `.git/index.lock` left by a crashed run makes `reset` fail "File exists" / "Another git process … stale"; labelled BAD though it is recoverable local state, not corruption | v0.1.4 (seen in a real run) | open — documented in the Error dictionary with the manual remedy; classifier fix planned (0.1.9) |
+| 62 | `git lfs fsck` prints `pointer: unexpectedGitObject … should have been a pointer but was not` for files upstream committed as real blobs under an LFS attribute; labelled BAD (false positive) though fsck OK + HEAD==remote prove it is upstream's own tree | v0.1.4 (seen in a real run) | open — documented in the Error dictionary; treat as skipped-proof (like Xet) planned (0.1.9) |
 | 63 | No user-facing error→cause→action dictionary; the Issue tracker is development history, not troubleshooting | v0.1.5 | fixed in v0.1.7 (Error dictionary section) |
 
 <a id="errors"></a>
@@ -671,7 +678,7 @@ says "benign", the tool already handled it and the line is informational.
 | `shallow repository detected ... unshallow` | shallow clone | auto unshallow before checks | observed |
 | `still shallow after unshallow: BAD` | unshallow failed | history still shallow; retry / inspect | observed |
 | `fake-root detected ... resetting to real upstream` | locally invented root | auto repair to upstream | observed |
-| `reset failed (exit 128): BAD` + `index.lock: File exists` / `Another git process ... stale` | stale lock left by a crashed run | confirm no git process (`pgrep -af git`), `rm` only that `.git/index.lock`, rerun single URL; never delete the repo | #61; classifier fix 0.1.8 |
+| `reset failed (exit 128): BAD` + `index.lock: File exists` / `Another git process ... stale` | stale lock left by a crashed run | confirm no git process (`pgrep -af git`), `rm` only that `.git/index.lock`, rerun single URL; never delete the repo | #61; classifier fix 0.1.9 |
 | `discovered default branch has no remote ref: BAD` | branch gone upstream | check repo/branch | anticipated |
 | `remote branch listing failed: UNKNOWN` | ref read failed | retry | anticipated |
 | `WARNING: could not create local branch` | ref conflict | inspect that branch | anticipated |
@@ -687,7 +694,7 @@ says "benign", the tool already handled it and the line is informational.
 | `FINAL ... BAD: K file(s) still pointers or missing - INCOMPLETE` | stubs remain after all strategies | rerun; if persists inspect upstream | observed |
 | `re-smudge could not restore 'X'` | checkout failed | stays counted pending | observed |
 | `git-lfs complained on a Xet-managed repo ... skipped proof` | git-lfs cannot validate Xet | **benign**; not corruption; pointer scan proves bytes | benign |
-| `pointer: unexpectedGitObject ... should have been a pointer but was not` | upstream committed real blobs for LFS-attributed paths | **not corruption** (fsck OK + HEAD==remote prove it); do NOT re-download; classifier fix 0.1.8 | #62; fix 0.1.8 |
+| `pointer: unexpectedGitObject ... should have been a pointer but was not` | upstream committed real blobs for LFS-attributed paths | **not corruption** (fsck OK + HEAD==remote prove it); do NOT re-download; classifier fix 0.1.9 | #62; fix 0.1.9 |
 | `.gitattributes:NN ... is not a valid attribute name` | upstream mangled attribute token | **benign**; git skips it; do not edit `.gitattributes` | benign |
 | `Unstaged changes after reset: M ...` (HF) | `--mixed` design: worktree real bytes vs index pointers | **benign**; not an error | benign |
 | `git lfs install --local failed` / `git-xet filter registration failed` | registration issue | snapshot fallback covers it; warning | observed |
@@ -945,7 +952,6 @@ A log change is pending, not immediate. Since v0.1.6 it is applied and saved
 only at `[Enter]`, exactly like a download-directory change. Review no longer has
 a log jump that applies on the spot; see [One apply point](#one-apply-point) for
 why that second path was removed.
-
 <a id="prompt-options"></a>
 ## Prompt 2 — Run options
 
@@ -1110,6 +1116,7 @@ and the log announces it:
 returning to the main menu: this prepared batch is DISCARDED and nothing was downloaded
 the parsed list is not kept; [Enter] at the main menu asks for the input source again
 ```
+
 <a id="diagnostics"></a>
 ## Diagnostics
 
@@ -1197,7 +1204,6 @@ What changes for you. A log-directory change becomes pending like every other
 routing change — `[NOT SAVED]`, applied when you press `[Enter]`. If you return to
 review and press `[Enter]` to start, `ensure_routing_applied` sees the pending
 change and opens directory config first. One extra keystroke; no side door.
-
 <a id="dashboard"></a>
 ## Startup dashboard
 
@@ -1333,7 +1339,7 @@ The eight preference keys are `default_fsck`, `default_lfs_fsck`,
 are `true` or `false`; anything else is ignored with a warning and the built-in
 value is used. A missing key means built-in, so an older config loads unchanged.
 v0.1.6 and v0.1.7 rename menu/log labels only — no key changed, so no migration
-is needed.
+is needed. v0.1.8 changes no code at all, so neither keys nor labels moved.
 Up to 10 slots. A slot needs both `_dir` and `_hosts` to load. Paths are
 canonicalized on load and before every save, so `/x` and `/x/` are one root.
 Concurrent instances: preference writes take a brief `flock` on
@@ -1538,7 +1544,6 @@ GitHub, Hugging Face (LFS + Xet + pinned snapshot fallback), GitLab, Codeberg,
 Bitbucket, ModelScope, self-hosted (Gitea/Forgejo/GitLab), and any other git
 service over http(s). `ssh://` and `git://` are refused; `http://` is preserved
 for self-hosted. Default branches are always discovered. npm/PyPI: parked.
-
 <a id="verification"></a>
 ## Verification
 
@@ -1557,14 +1562,17 @@ shallow state, HEAD resolvable, commit count non-zero. Those are free, and they
 are where a SHALLOW archive is caught. Only the network comparison is optional.
 The label is derived: `full (4/4)`, `quick (0/4)`, `custom (n/4)`. It is never
 stored, so the four flags are the single source of truth.
+
 Why split them. On a real 951 GB archive, `git fsck` took 1 second and
 `git lfs fsck` took 49 minutes. Under the old binary switch, escaping the
 49-minute check meant throwing away the 1-second one too (#36).
+
 Invariants: the pointer scan is never toggleable; up-to-date repos are still
 verified; a HEAD mismatch is UNKNOWN + rerun-to-refresh, not corruption;
 verification never fetches; `git status` is not a verifier; `--connectivity-only`
 is never used; Xet-managed `lfs fsck` complaints are a skipped proof, not proven
 corruption and not a pass; skipped is never "verified".
+
 Environment honesty (#43): a local EIO / EACCES / ENOENT (or stale / read-only /
 disconnected-transport) signature during fsck or lfs fsck is ENV-FAIL, not proven
 corruption, and aborts without retry. `classify_local_io` runs before the network
@@ -1574,12 +1582,14 @@ mislabelled. Stated limitation: the local metadata assertions still report BAD i
 the disk vanishes mid-verification (they discard stderr, so there is nothing to
 classify); the per-target root gate (#42) is what prevents reaching them on a
 dead root.
+
 A recoverable upstream condition is documented, not mislabelled as corruption:
 `git lfs fsck` printing `pointer: unexpectedGitObject … should have been a pointer
 but was not` for files upstream committed as real blobs under an LFS attribute
 (#62). fsck OK + HEAD==remote prove it is upstream's own tree. Until the
-classifier lands (0.1.8) it surfaces as BAD (fail-closed, never a false success)
+classifier lands (0.1.9) it surfaces as BAD (fail-closed, never a false success)
 with the manual remedy in the [Error dictionary](#errors); do not re-download.
+
 All four off is allowed but loud. The screen warns, `verify_item` logs it, and
 the summary carries a `POINTER PROOF ONLY` line naming what was not examined. OK
 still means "the enabled checks passed" — it never means "everything was proven".
@@ -1595,6 +1605,7 @@ safest-first options: rerun to re-fetch missing objects; move the corrupt object
 store aside and re-fetch; delete a single corrupt LFS object and rerun. If
 upstream is gone, keep what verifies OK — the archive is PARTIAL. Nothing is
 changed automatically.
+
 For a message that is NOT corruption — a stale git `index.lock` (#61) or an
 upstream non-pointer object (#62) — follow the [Error dictionary](#errors)
 instead; do not re-download or move the object store.
@@ -1607,6 +1618,7 @@ severity BAD > ENV-FAIL > UNKNOWN > NETWORK > OK. Timeout (124) and SIGKILL (137
 are always UNKNOWN. Access failures: zero retries. Network: a SKIP, retried next
 run. ENV-FAIL: abort, no retry, no fallback. Everything else: up to 3 attempts
 with a sleep.
+
 A CDN 5xx during materialization is NETWORK-SKIP, not BAD — including git-lfs's
 `Fatal error: Server error … from HTTP 502` wording, which v0.1.4 added (#38).
 A local I/O error is ENV-FAIL, not BAD (#43): a vanished disk is an environment
@@ -1635,9 +1647,11 @@ discarded, exit code, timestamps, log path, and proven-dead links with line
 numbers. Mirrored to every log destination. Each batch writes its own summary
 file; if the destination is unwritable the summary is relocated to the state
 directory and the relocation is announced (#44).
+
 The `settings:` line keeps the internal flag names (`github_pull=`, `gitlab_mr=`)
 even though the menus now say "PR refs" / "MR refs": a log must stay comparable
 across versions, and a label rename never renames a key.
+
 Since v0.1.7 the per-item log line prints `type=` (it was `kind=`); the internal
 `url_kind` / `it_kind` identifiers are unchanged. The rename is length-preserving,
 so byte and line counts are unchanged and only the sha256 differs.
@@ -1715,6 +1729,10 @@ markers are never off-screen.
 A troubleshooting dictionary is documentation, not a verdict: benign rows say
 "not a failure, do not fix it", and anticipated rows are labelled not-yet-observed
 so the table never claims a run that did not happen.
+A history is held to the same rule as a verdict: every entry cites its source —
+a tag, a commit, a dated filename or a named document. Where the evidence is
+gone, write "no surviving record"; never fill a gap with a plausible paragraph.
+Where two sources disagree, show both and name the authoritative one.
 Renumbering a menu invalidates every `[n]` hint elsewhere; sweep them with a
 grep, not from memory.
 No Python heredocs; single-line `python3 -c` with argv only.
@@ -1729,16 +1747,17 @@ directory; tag only gated milestones.
 <a id="parked"></a>
 ## Parked / next / never
 
-Next tiers (0.1.8): mountedness proof + `/run/media` label requirement, permanent
+Next tiers (0.1.9): mountedness proof + `/run/media` label requirement, permanent
 derivation cells in the harness, readable 5xx failure lines, worktree hash
 checks, HF crucial-file completeness, commit-graph/MIDX deep verify, historical
 LFS revisions (opt-in), HF mirror/enterprise override, conditional git-xet gate,
 self-hosted GitLab MR refs, LFS staging on the target filesystem (#45), the clone
-progress bar (#21), the legacy changelog expansion (#22), and the #61/#62
-classifiers (stale `index.lock`, `lfs fsck … unexpectedGitObject`).
-These were targeted at 0.1.7 in earlier entries. v0.1.7 shipped the Error
-dictionary and the `type=` log label instead, so they are retargeted to 0.1.8 —
-nothing was dropped.
+progress bar (#21), and the #61/#62 classifiers (stale `index.lock`,
+`lfs fsck … unexpectedGitObject`).
+These were targeted at 0.1.8 in earlier entries. v0.1.8 shipped the legacy
+history expansion (#22) instead — the ancestor pre-history, the label decoder and
+every alpha and beta milestone with its source — so the rest are retargeted to
+0.1.9. Nothing was dropped.
 Planned: independent summary directory routing (#48) — giving the summary its
 own keys would silently relocate summaries for `log_mode=single` users on first
 run, so it is a deliberate separate change.
@@ -1757,14 +1776,14 @@ routing that failed validation; saving a destructive decision as a default.
 
 | Feature | Target | Notes |
 | --- | --- | --- |
-| Mountedness proof + label requirement | 0.1.8 | prove a filesystem is mounted (findmnt), not just that the directory exists; refuse /run/media/<user> without a label. Needs a fallback decision for systems without findmnt |
-| Permanent derivation cells in the harness | 0.1.8 | fold the v0.1.2/v0.1.4/v0.1.5/v0.1.6 check-script cells into passiveclone-gate.sh |
-| Readable 5xx failure lines | 0.1.8 | summarise 502 on model-00004-of-00048.safetensors instead of a 1500-char signed URL. The filename lives in the query string, so it needs a parser and must not weaken redaction |
-| Legacy changelog expansion | 0.1.8 | verbose, precise per-update history for the alpha monolith and beta rewrite |
-| Clone progress bar | 0.1.8 | git's native % progress already streams. A custom bar must not touch the redaction pipeline — fail-closed wins |
-| LFS staging on the target filesystem | 0.1.8 | #45 |
-| Stale-lock classifier | 0.1.8 | #61 — recognise index.lock/File exists + "Another git process" as recoverable local state, print the exact remedy, never auto-delete |
-| unexpectedGitObject classifier | 0.1.8 | #62 — treat as a skipped-proof notice (like Xet) when fsck OK + HEAD==remote and no genuine corruption signature; never BAD |
+| Mountedness proof + label requirement | 0.1.9 | prove a filesystem is mounted (findmnt), not just that the directory exists; refuse /run/media/<user> without a label. Needs a fallback decision for systems without findmnt |
+| Permanent derivation cells in the harness | 0.1.9 | fold the v0.1.2/v0.1.4/v0.1.5/v0.1.6 check-script cells into passiveclone-gate.sh |
+| Readable 5xx failure lines | 0.1.9 | summarise 502 on model-00004-of-00048.safetensors instead of a 1500-char signed URL. The filename lives in the query string, so it needs a parser and must not weaken redaction |
+| Legacy changelog expansion | shipped in v0.1.8 | #22 closed: ancestor pre-history, label decoder, and every alpha and beta milestone with its date and source. See [LEGACY — alpha](#legacy-alpha) and [LEGACY — beta](#legacy-beta) |
+| Clone progress bar | 0.1.9 | git's native % progress already streams. A custom bar must not touch the redaction pipeline — fail-closed wins |
+| LFS staging on the target filesystem | 0.1.9 | #45 |
+| Stale-lock classifier | 0.1.9 | #61 — recognise index.lock/File exists + "Another git process" as recoverable local state, print the exact remedy, never auto-delete |
+| unexpectedGitObject classifier | 0.1.9 | #62 — treat as a skipped-proof notice (like Xet) when fsck OK + HEAD==remote and no genuine corruption signature; never BAD |
 | Independent summary routing | planned | #48 — decouple the summary directory from log routing without silently relocating existing single-mode summaries |
 | Per-root option defaults / per-root config | parked | #51 — fan-out ownership and the bootstrap constraint are unresolved |
 | Worktree hash tier | next | catch worktree-only bit-rot |
@@ -1807,7 +1826,7 @@ Self-hosted GitLab does not fetch MR refs (only gitlab.com does).
 The mount check proves existence, not mountedness. A leftover mount-point
 directory on the root filesystem would pass, and `/run/media/<user>` with no
 drive label derives itself, exists while a drive is mounted, and sits on tmpfs
-(RAM). Always name the label and a subfolder. Planned for 0.1.8.
+(RAM). Always name the label and a subfolder. Planned for 0.1.9.
 The local metadata assertions (HEAD unresolvable, commit count zero) still report
 BAD if the disk vanishes mid-verification, because they discard stderr and have
 nothing to classify; the per-target root gate (#42) prevents reaching them on a
@@ -1815,7 +1834,7 @@ dead root.
 A stale git `index.lock` (#61) and `git lfs fsck … unexpectedGitObject` (#62)
 currently surface as BAD (fail-closed, never a false success) with the manual
 remedy in the [Error dictionary](#errors); the classifiers that would name them
-instead are planned for 0.1.8.
+instead are planned for 0.1.9.
 All four verification checks can be off. The run then proves only that no
 stub is masquerading as a file. It is warned about on screen, in the log and in
 the summary, but it is allowed — the choice is yours, the claim is narrowed.
@@ -1831,6 +1850,12 @@ the one-line live routing context. Refreshing the overview re-runs the tool gate
 and can end the run with exit 3 if a tool has gone missing.
 The per-host checklist covers the six known hosts only. Self-hosted and any other
 git host are routed at custom host slots; the screen says so.
+The legacy history is only as complete as the surviving evidence. The alpha
+lineage is reconstructed from snapshot folders and a mined git repo, so two
+milestones carry two different dates (change-date vs snapshot-mtime) and both are
+shown; the beta left no `.git` at all, so its narrative comes from its own README
+and the design discussion is not recoverable. Every gap is labelled in the
+[LEGACY](#legacy-alpha) sections rather than filled in.
 <a id="gate-harness"></a>
 ## The gate harness, in depth
 
@@ -1877,7 +1902,7 @@ default for an unassigned one; `logdir_for_root` for default / single / perslot.
 Lock: a held lock makes `lock_root` report busy; after release it acquires.
 
 Added by the v0.1.2 gate (targeted checks; the permanent fold is planned for
-0.1.8): `mount_point_of` asserted for every prefix; `canonical_path` on trailing
+0.1.9): `mount_point_of` asserted for every prefix; `canonical_path` on trailing
 slashes, duplicate slashes, `/`, traversal and relative input;
 `normalize_routing` + `unique_roots` proving one directory spelled two ways
 yields exactly one root; `place_log` called twice with the same primary, then
@@ -1923,7 +1948,19 @@ byte and line counts are unchanged from v0.1.6 (170,464 / 4,811) because the
 rename is 4→4 characters at two sites; the sha256 is recomputed after the rename.
 The v0.1.6 cells still pass — v0.1.7 changes no behaviour. The Error dictionary
 is documentation and adds no runtime cells; the #61/#62 classifier cells arrive
-with the classifiers in 0.1.8.
+with the classifiers in 0.1.9.
+
+Added by the v0.1.8 gate: **nothing runtime, by design.** v0.1.8 is a
+documentation-only release — the legacy history expansion (#22) — so
+`passiveclone.sh` is byte-identical to v0.1.7 and every cell above still passes
+unchanged. The gate for this release is therefore a *documentation* gate plus an
+*unchanged-script* proof: confirm the script's sha256, byte count and line count
+are exactly v0.1.7's; then check the README's structure (one `^# passiveclone`,
+one `CHANGELOG:BEGIN`, one `CHANGELOG:END`, one `<a id="v018"></a>`, an even count
+of `^````, table rows intact on single lines, zero `<strong>`), and confirm the
+line count grew rather than shrank. Every legacy claim must cite its source — a
+tag, a commit, a dated filename or a named document — and every gap must be
+labelled, not filled.
 
 **What it does NOT cover (stay manual).**
 Mounted-drive subfolder creation (needs a real mounted drive).
@@ -1961,6 +1998,11 @@ Keep the checkout out of any directory you also use as a download directory —
 not because the tool refuses it (it warns and proceeds), but because `git status`
 should not walk your archives.
 
+v0.1.8 touches `README.md` only. The script is byte-identical to v0.1.7, so for
+this release the assembly checks below are an *unchanged-script proof* rather
+than a search for new drift: every count must come back exactly as it did for
+v0.1.7. Stage both paths explicitly anyway; never `git add -A`.
+
 ### Assembly verification (mandatory since #40)
 
 If the script arrives in fragments, assemble first and gate the assembled
@@ -1969,7 +2011,7 @@ parts were checked and the joined file was not.
 
 ```
 cat p1 p2 p3 p4 p5 > passiveclone.sh
-sha256sum passiveclone.sh                          # recompute after the kind=→type= rename
+sha256sum passiveclone.sh                          # must equal the v0.1.7 hash (docs-only release)
 bash -n passiveclone.sh                            # must be silent
 grep -c '#!/usr/bin/env bash' passiveclone.sh      # 1  (anywhere, NOT ^#)
 grep -c 'main "\$@"' passiveclone.sh                # 1
@@ -1989,11 +2031,12 @@ wc -c passiveclone.sh                              # 170464
 wc -l passiveclone.sh                              # 4811
 ```
 
-The published v0.1.7 file (after the length-preserving `kind=`→`type=` rename):
-bytes 170464, lines 4811, ends at `fi` with no trailing newline, exactly like
-v0.1.5/v0.1.6. The sha256 differs from v0.1.6 and is recomputed at gate time (the
-v0.1.6 base was
-`6f99af8f1c7894d1e6177a051b57c6359596feb6c594e8c8c8d7be6cfa570f70`).
+The published v0.1.8 script is byte-identical to v0.1.7: 170,464 bytes, 4,811
+newlines, ends at `fi` with no trailing newline, exactly like v0.1.5/v0.1.6/v0.1.7.
+Its sha256 is therefore v0.1.7's, which differs from the v0.1.6 base
+`6f99af8f1c7894d1e6177a051b57c6359596feb6c594e8c8c8d7be6cfa570f70` only because of
+the length-preserving `kind=`→`type=` rename. Confirm it with `sha256sum`; a
+different value means the script changed in a release that promised not to.
 Parts 1–4 each end with a newline; part 5 does not add one.
 
 Each key function must be defined exactly once:
@@ -2013,8 +2056,8 @@ for f in canonical_path join_path display_path routing_mode active_tag \
 done
 ```
 
-v0.1.7 defines 168 functions, each exactly once — unchanged from v0.1.6; the
-label rename adds no function.
+v0.1.8 defines 168 functions, each exactly once — unchanged from v0.1.6/v0.1.7;
+a documentation release adds no function.
 A trailing newline on every fragment prevents the `fi#!` seam entirely. If a
 duplicate is suspected, compare hashes before deleting anything:
 `sha256sum p4 p5`.
@@ -2152,9 +2195,151 @@ deleting a good archive; anticipated rows are labelled not-yet-observed so it
 never claims a run that did not happen. Recoverable local states (#61, #62) get
 a manual remedy now and a classifier later — fail-closed in the meantime, never
 a false success.
+One archive can carry two date semantics, and both are true (v0.1.8). The alpha
+lineage was reconstructed from snapshot folders, so `VERSION-MAP.txt` dates a tag
+by the snapshot's file mtime while the hand-written changelog dates it by when
+the change was made. For two milestones those differ by days. Neither is wrong;
+they measure different events. Show both, name which one is authoritative for
+the tag, and record the delta — silently picking one would erase real evidence.
+A cancelled project's README can be the only surviving history (v0.1.8). The
+beta rewrite left no `.git` at all: three files, one of them a 37 KB README that
+carries the whole narrative — and, inside it, the entire alpha changelog,
+relabeled and scrubbed. When the commits are gone, the document is the artifact.
+Read it as a primary source, and say plainly which parts of the story it cannot
+prove.
+Provenance must name its own scrubbing (v0.1.8). The beta README states exactly
+what it changed on the way through: alpha relabeling, fingerprint scrubbing
+(distro/WM → generic Linux, timezone offsets → date-only), markdown structure
+repair. That single sentence is what makes the copy trustworthy — a reader can
+tell distortion from damage. Any history that passes through a rewrite owes the
+same disclosure.
 <!-- CHANGELOG:BEGIN -->
 <a id="changelog"></a>
 ## Changelog
+
+<a id="v018"></a>
+### v0.1.8 — 2026-12-21 · the legacy history, written out in full
+
+v0.1.7 made the failures explainable. This release does the same for the
+project's own past: the two terse LEGACY paragraphs become a sourced history.
+#22 ("Legacy changelog is terse") has been open since v0.1.0 and retargeted four
+times; it closes here.
+
+**Documentation only.** `passiveclone.sh` is byte-identical to v0.1.7 — the same
+170,464 bytes, the same 4,811 newlines, the same sha256. No behaviour, no menu,
+no key and no verdict changed.
+
+The evidence is the offline srcdl archive: seven documents (the pre-release
+CHANGELOG and README, the private backup's `VERSION-MAP.txt` and
+`ORIGINAL-TAGS.txt`, the public-release CHANGELOG and README, and the cancelled
+rewrite's README) plus a full `ls -laR` of that archive. Every claim cites one of
+them. Where they disagree, both readings are shown; where they are silent, the
+gap is labelled instead of filled.
+
+#### Added
+- **LEGACY — pre-history (#22).** The three ancestor tools that existed before
+  the monolith, none of which this README ever mentioned: `git-clone-bulk-hf`
+  (`git-clone-bulk-v4.sh`, 1,910 B), `hf-dl/models.sh` (277 B), and
+  `git-clone-bulk-hf-gh-npmjs-pypi` (`clone-v1.sh` → `clone-v22.sh`, 2,886 →
+  11,187 B). Their dates come from the tools' own log filenames
+  (`git-clone-bulk-v4-batch1_20261007-061010.log`,
+  `rsync-avcP-hf-dl_20261009-183949.log`), which is stronger evidence than a
+  directory mtime.
+- **LEGACY — label decoder.** One table mapping snapshot folder ↔ mined tag ↔
+  canonical archive tag ↔ ancient version string, plus the decode rule that
+  makes the folder names readable: a folder named "before X" / "fixing X"
+  describes the change that lands in the **NEXT** snapshot; "after X" folders
+  confirm it. Without that rule every folder label reads as an off-by-one.
+- **LEGACY — alpha, per version.** All 35 canonical tags (`v0.0.1`–`v0.0.35`)
+  with date, mined alias, source folder and what changed, grouped into the three
+  eras, followed by the public `v0.1.0` release with its
+  Added/Changed/Fixed/Removed/Privacy/Kept sections. Era III is no longer a
+  single sentence: the revamp's fifteen features and the layout change's ten
+  decisions are written out.
+- **LEGACY — beta, expanded.** The cancelled rewrite's contract, design rules,
+  parked list, skipped-by-decision list and its nine lessons, taken from its own
+  37,797-byte README — the only surviving narrative, because that folder contains
+  no `.git` at all (three files: `clone.sh`, `.gitignore`, `README.md`).
+- **Provenance and recorded conflicts.** A note naming each source document,
+  what was scrubbed on the way through, and the places where the sources
+  disagree or fall silent:
+  - `v0.0.14` / `v0.0.15` carry **two date semantics** — `VERSION-MAP.txt` dates
+    a tag by its snapshot's file mtime (11-05, 11-07) while the hand-written
+    changelog and the Era I table date it by when the change was made (11-01,
+    11-05). Both are shown.
+  - `v0.0.31` and `v0.0.35` differ the same way: the map says 11-20 and 11-22,
+    the Era III table says 11-21 and 11-23. The public changelog itself declares
+    `VERSION-MAP.txt` authoritative, so the map wins and the delta is recorded.
+  - the `v0.0.6` prose references folder 05's label and admits the ordering
+    change is not visible in the filtered diff. That admission is kept verbatim
+    rather than replaced with an invented sorting change.
+  - the release shrink **705,215 → 507,919 bytes (−197,296)** is measured, not
+    attributed: privacy scrubbing and feature changes both happened, and no
+    surviving diff splits the two.
+- Three facts established from the archive listing alone, now recorded: the
+  final monolith's assembly is arithmetically provable (the eight staging
+  fragments sum to exactly 705,208 B; the assembled file is 705,215 B = 705,208
+  + 7 joining newlines — eight parts, seven separators, no trailing newline, the
+  same convention passiveclone still uses); the fourteen `srcdl` snapshot
+  folders are ~7 distinct states, because the before/after pairs are
+  byte-identical in size (6=7=188,165; 8=9=302,166; 10=11=300,196;
+  12=13=521,748); and `timer.sh` disappears at the 2026-11-22 revamp — present
+  through folder 11, absent from folder 12.
+
+#### Changed
+- Nothing in the script. In this README: #22 moves from *planned* to *fixed in
+  v0.1.8*; three feature rows added (legacy history expansion, legacy label
+  decoder, ancestor pre-history); the remaining planned items retargeted
+  0.1.8 → 0.1.9; the toc gains the two new LEGACY anchors; Versioning gains one
+  sentence; the gate harness records that a documentation release adds no
+  runtime cells; Development records that only `README.md` changed.
+- Every personal path and drive label in the quoted material is rendered
+  `<user>` / `<label>`, per the standing rule that no personal identifiers or
+  personal directories enter tracked files.
+
+#### Fixed
+- Nothing in code. #22 was a documentation gap, and the sections above close it.
+  #61 and #62 remain open — they are runtime classifier changes, not documents.
+
+#### Kept
+- Everything else byte-for-byte v0.1.7: every download behaviour, guard, verdict
+  rule, redaction rule and read-only list; the four independent verification
+  checks and the never-toggleable pointer scan and local assertions; the Error
+  dictionary and the `type=` log label; decisions never savable; lock timing;
+  the single apply-and-write point (`finalize_routing`, one `write_config` call
+  site). All 168 functions, each defined exactly once.
+
+#### Deferred
+- #21/#24/#26/#39/#45/#61/#62 retargeted from 0.1.8 to 0.1.9 — this release
+  shipped the legacy history instead, and nothing was dropped. #22 is the one
+  item from that list that landed.
+- #48 independent summary routing (planned); #51 per-root config (parked).
+
+#### Docs
+Four LEGACY sections (pre-history, label decoder, alpha, beta) replacing the two
+terse paragraphs; toc entries and anchors; issue #22 closed; three feature rows;
+planned-table retargets; gate-harness v0.1.8 note; Development docs-only note;
+three lessons — one archive can carry two date semantics and both are true; a
+cancelled project's README can be the only surviving history; provenance must
+name its own scrubbing.
+
+#### Gate
+A documentation gate plus an unchanged-script proof. `sha256sum passiveclone.sh`
+must equal v0.1.7's; `wc -c` = 170464 and `wc -l` = 4811; `bash -n` silent; the
+occurrence counts unchanged (one shebang anywhere, one `main "$@"`, zero `fi#!`,
+zero `set -x`, zero `opt_verify`, zero `ask_run_options`, zero `prompt_routing`,
+zero "routing menu", zero `apply_log_routing`, zero `prompt_log_location`, zero
+`EXPECTED LOCATIONS`, `write_config` exactly twice, `kind=\$url_kind` = 0,
+`type=\$url_kind` = 2); 168 functions each once. The v0.1.6 54 targeted cells
+still pass — no behaviour changed. README structure: one `^# passiveclone`, one
+`CHANGELOG:BEGIN`, one `CHANGELOG:END`, one `<a id="v018"></a>`, an even count of
+`^````, table rows intact on single lines, zero `<strong>`, and a line count
+that grew rather than shrank. Every legacy claim must cite a tag, a commit, a
+dated filename or a named document; every gap must be labelled. Tag only after
+the gate passes; `git push --atomic origin main v0.1.8`.
+
+#### Status
+Gated and published.
 
 <a id="v017"></a>
 ### v0.1.7 — 2026-12-20 · error dictionary, and the type= log label
@@ -2219,6 +2404,8 @@ is needed.
 - #61 / #62 classifiers → 0.1.8.
 - #21/#22/#24/#26/#39/#45 retargeted from 0.1.7 to 0.1.8 — this release shipped the
   dictionary and the label rename instead, and nothing was dropped.
+  (Retargeted again to 0.1.9 in v0.1.8, which shipped the legacy history
+  expansion and closed #22; #61/#62 are still open.)
 - #48 independent summary routing (planned); #51 per-root config (parked).
 
 #### Docs
@@ -2369,7 +2556,8 @@ byte-for-byte v0.1.5. No config key changed, so no migration is needed.
 #### Docs
 Issue rows #53–#60. #21/#22/#24/#26/#39/#45 retargeted from 0.1.6 to 0.1.7 — this
 release shipped a UI-only change set instead, and nothing was dropped. (Retargeted
-again to 0.1.8 in v0.1.7, which shipped the Error dictionary and the `type=` label.)
+again to 0.1.8 in v0.1.7, which shipped the Error dictionary and the `type=` label;
+then to 0.1.9 in v0.1.8, which shipped the legacy history and closed #22.)
 New sections: Download directory and per-host paths, Log directory, Diagnostics, One
 apply point. Prompt preview and Prompts 1/2/3/5 rewritten; Configuration,
 Guards, Refused, Lock, Summary and Known limits updated for the new numbers and
@@ -2513,7 +2701,8 @@ verification checks, guards and redaction are untouched.
   wipe erasing preferences, and machine-local paths on an external drive.
 - #52 (known limit): the root lock is held while idling at the hub.
 - #21/#22/#24/#26/#39 retargeted to 0.1.6; #45 stays 0.1.6. (Retargeted again to
-  0.1.7 in v0.1.6, which shipped a UI-only change set; then 0.1.8 in v0.1.7.)
+  0.1.7 in v0.1.6, which shipped a UI-only change set; then 0.1.8 in v0.1.7; then
+  0.1.9 in v0.1.8, which shipped the legacy history and closed #22.)
 - Stated limit: the local metadata assertions still report BAD if the disk
   vanishes mid-verification (they discard stderr); the #42 gate prevents
   reaching them on a dead root.
@@ -2695,14 +2884,13 @@ without pending routing changes; Ctrl+C mid-download must not prompt; one clone
 plus an up-to-date rerun with `lfs_fsck` off then on; the three leak greps. Tag
 only after the gate passes; `git push --atomic origin main v0.1.4`.
 
-#### Deferred to 0.1.5 (retargeted to 0.1.6 in v0.1.5, then 0.1.7 in v0.1.6, then 0.1.8 in v0.1.7)
+#### Deferred to 0.1.5 (retargeted to 0.1.6 in v0.1.5, then 0.1.7 in v0.1.6, then 0.1.8 in v0.1.7, then 0.1.9 in v0.1.8 — except #22, which v0.1.8 shipped)
 Mountedness proof + `/run/media` label requirement (#26), permanent derivation
 and v0.1.4 cells in `passiveclone-gate.sh` (#24), readable 5xx failure lines
 (#39), the clone progress bar (#21) and the legacy changelog expansion (#22).
 
 #### Status
 Gated and published.
-
 <a id="v013"></a>
 ### v0.1.3 — 2026-12-17 · republish the v0.1.2 script as a single copy
 
@@ -2899,7 +3087,8 @@ malformed artifact shipped (#40). v0.1.3 makes assembly verification mandatory.
 #### Deferred
 Mountedness proof + `/run/media` label requirement (#26), permanent derivation
 cells in `passiveclone-gate.sh` (#24), the clone progress bar (#21) and the legacy
-changelog expansion (#22) — all ultimately retargeted to 0.1.5.
+changelog expansion (#22) — all ultimately retargeted to 0.1.5; #22 shipped in
+v0.1.8.
 
 #### Status
 Code gated; published artifact malformed — use v0.1.3 or later.
@@ -3094,9 +3283,10 @@ changelog entries for v0.0.1–v0.0.4 and v0.1.0. In-depth gate-harness section;
 planned-features table. v0.0.4 status flipped to "Gated and published" under the
 assume-published convention.
 
-#### Parked to 0.1.1 (later retargeted to 0.1.5, then 0.1.7, then 0.1.8)
+#### Parked to 0.1.1 (later retargeted to 0.1.5, then 0.1.7, then 0.1.8, then 0.1.9)
 Clone progress bar — git's native percentage progress already streams; a rendered
-bar must not touch the redaction/tee pipeline. Legacy changelog expansion.
+bar must not touch the redaction/tee pipeline. Legacy changelog expansion (shipped
+in v0.1.8).
 
 #### Known limits added
 The concurrency lock needs `flock`; deleting `.log/` mid-run loses that run's log;
@@ -3247,55 +3437,521 @@ interrupt, and argument / non-TTY refusals.
 Gated and published.
 <!-- CHANGELOG:END -->
 
+<a id="legacy-prehistory"></a>
+## LEGACY — pre-history: the three ancestor tools
+
+Before the monolith there were three separate scripts. This README never mentioned
+them; #22 asked for the full history, so they are recorded here. Every date below
+comes from the tool's **own log filename**, which carries `YYYYMMDD-HHMMSS` — stronger
+evidence than a directory mtime, which a copy can change.
+
+| Ancestor | Script | Size | First provable run | What it was |
+| --- | --- | --- | --- | --- |
+| `git-clone-bulk-hf` | `git-clone-bulk-v4.sh` | 1,910 B | 2026-10-07 (`…batch1_20261007-061010.log`) | batch-list git cloner; six batch lists plus a redo list, each with its own clone log and a matching `rsync -avcP` log |
+| `hf-dl` | `models.sh` | 277 B | 2026-10-09 (`rsync-avcP-hf-dl_20261009-183949.log`) | a 277-byte wrapper driving a Hugging Face download plus rsync; four rsync logs, Oct 9–11, each 600–850 KB |
+| `git-clone-bulk-hf-gh-npmjs-pypi` | `clone-v1.sh` … `clone-v22.sh` | 2,886 → 11,187 B | 2026-10-14 → 2026-10-21 (file mtimes) | the multi-host attempt: 22 numbered versions in eight days, adding GitHub, npm and PyPI to the git/HF base |
+
+`hf-src/models/` holds a byte-identical copy of `models.sh` (277 B) and `models.txt`
+(3,134 B), staged on 2026-10-25 ahead of the merge. That staging is the bridge into
+Era I: the same day, `1. git-src/01` appears.
+
+Two honest limits. The `clone-v1…v22` dates are mtimes, not filename dates, so they
+are weaker than the two log-derived dates. And no changelog survives for any of the
+three: what each version changed is **not recorded**, only that it existed and how
+large it was. Nothing is inferred here beyond size, name and date.
+
+<a id="legacy-decoder"></a>
+## LEGACY — label decoder
+
+Four naming systems describe one lineage. `VERSION-MAP.txt` in the private archive
+is **authoritative** — the public release changelog says so in its own words.
+
+| System | Shape | Where it lives |
+| --- | --- | --- |
+| canonical archive tag | `v0.0.1` … `v0.0.35` | `srcdl-private [commits backup]/srcdl-0.0.x.git` refs/tags, and `VERSION-MAP.txt` |
+| mined tag (alias) | `v0.0.1`–`v0.0.20`, `v0.1.1`–`v0.1.10`, `v0.2.0`, `v0.2.1` (+ `-before`) | `ORIGINAL-TAGS.txt`, and the mined repo's `packed-refs` |
+| snapshot folder | `1. git-src/01…20`, `2. srcdl/1…14` | `_before-srcdl/deprecated/`, three copies |
+| ancient in-script string | `3.0-merged`, `3.1-integrity`, `3.1.1-integrity` | old logs only |
+
+Ancient strings map to exactly three points:
+
+| Ancient string | Mined tag | Canonical tag |
+| --- | --- | --- |
+| 3.0-merged | v0.1.6 | v0.0.26 |
+| 3.1-integrity | v0.1.8 | v0.0.28 |
+| 3.1.1-integrity | v0.1.10 | v0.0.30 |
+
+`3.0-merged` was first *stamped* at v0.0.26, but the merge itself is **v0.0.21**.
+The string is not the event.
+
+### The decode rule — without it every folder label reads as an off-by-one
+
+> A folder named "before X" / "fixing X" describes the change that lands in the
+> **NEXT** snapshot; "after X" folders confirm it.
+
+So tag `v0.0.N` = folder `N`'s **content**, while the folder's *name* announces
+`N+1`. Worked examples, all verified against the folder list:
+
+- `03. before-xet` → Xet support lands in `04` → v0.0.4 is "Xet support added".
+- `04. before fix submodules not found` → the submodule fix lands in `05`.
+- `16. before fixing hf git xet` → the `git xet checkout` removal lands in `17`.
+- `20. before combine git and hf src` → **the merge** lands in `2. srcdl/1` = v0.0.21.
+- `11. before revamp` → the revamp lands in `12` = v0.0.32; folder 11 itself is
+  tagged `v0.2.0-before` and is byte-identical to v0.0.30.
+- `13. before fix concorruncy` *(sic — the folder name is misspelled in the archive)*
+  → the concurrency fix lands in `14` = v0.0.34.
+
+`_` subtrees inside the snapshots are AI draft candidates. They are **provenance
+only, never timeline entries** — the alpha changelog states this explicitly, and
+the mining hash-deduped them.
+
+### Counts that reconcile
+
+20 (git-src) + 10 (srcdl 1–10) + 4 (`v0.2.0`, `v0.2.0-before`, `v0.2.1`,
+`v0.2.1-before`) = **34 mined tags**, exactly the number `ORIGINAL-TAGS.txt` lists
+and exactly the "34 pre-v0.3.0 snapshots" the alpha README claims. Adding
+`v0.0.35` (the live v0.3.0 commit, no history folder) gives **35 canonical tags**.
+
+Spot-checks: every hash prefix in `VERSION-MAP.txt` matches the full hash in
+`ORIGINAL-TAGS.txt`, and a loose object of that name exists in the mined repo —
+e.g. `51b2b38353…` (v0.0.1), `d7c4f8c8fb…` (v0.0.21 = mined v0.1.1),
+`686ccb3044…` (v0.0.32 = mined v0.2.0), `109846c5d2…` (v0.0.34 = mined v0.2.1),
+`aaf0ecc1bb…` (v0.0.35, in the *before 0.1.0* repo).
+
 <a id="legacy-alpha"></a>
 ## LEGACY — alpha: the srcdl monolith (`0.1.0-alpha`)
 
-Historical documentation. The ~7000-line Bash monolith archived GitHub, HF,
-GitLab, Codeberg, Bitbucket, self-hosted hosts, npm and PyPI with flags, a
-timer/supervisor, per-destination locks, and internal VCS commands. Its three
-golden rules — fail closed, never lie in the summary, never leak a token — are
-passiveclone's design rules. Superseded; mechanics reference only. A verbose,
-precise per-update expansion of this history is planned for 0.1.8.
+The ~7000-line Bash monolith archived GitHub, HF, GitLab, Codeberg, Bitbucket,
+self-hosted hosts, npm and PyPI with flags, a timer/supervisor, per-destination
+locks and internal VCS commands. Its three golden rules — **fail closed, never lie
+in the summary, never leak a token** — are passiveclone's design rules, inherited
+verbatim. Superseded; mechanics reference only. Expanded in v0.1.8 (#22).
 
-Era I (v0.0.1–v0.0.20, private): the git cloner. List-driven clone/update,
-real exit codes, submodules protected from the main repo, Xet support,
-creator/org expansion, fetch+reset replacing pull, full raw output on failure,
-blob-filter clone dropped.
-Era II (v0.0.21–v0.0.30, private): the merged archiver. git+hf merged; the
-HF pipeline rewrite inverted clone/materialize order (smudge-off clone →
-LFS/Xet → pointer proof → pinned fallback); token chain + whoami + access probe
-redaction; the integrity library (fsck, lfs fsck, worktree tiers, crucial
-files); the shard-accounting fix (tensor bytes, not file sizes). The condemned
-workaround: `git lfs track` + a local commit — rewrote `.gitattributes` and
-invented an upstream-nonexistent commit; a permanent anti-regression warning.
-Era III (v0.0.31–v0.0.35, private): one code folder, two disks.
-Per-destination state/locks/summaries, adopt-never-move migration, internal git
-VCS. Four fail-open holes found and closed: unbound delete guard, silent disk
-check, package routes bypassing guards, pasted token surviving scrub.
-Public release `v0.1.0` (2026-11-25), now `0.1.0-alpha`: category groups as
-folder map, folder-follows-map relocation, privacy scrub, changelog as single
-source of truth.
-The full alpha changelog and label decoder live in the legacy archive; labels
-there are documentation only, never retagged.
+"Perfect" meant: all commits/branches/tags (never shallow, never a fake local root
+commit), all real file bytes (never 130-byte LFS/Xet pointer stubs), zero local
+commits, zero modified tracked files. That definition is passiveclone's contract
+today, unchanged.
+
+### Era I — the git cloner (v0.0.1–v0.0.20, private)
+
+Source: `VERSION-MAP.txt` (tag, commit, date, folder) + the alpha `CHANGELOG.md`
+(what changed). Dates are the map's, which match the snapshot `clone.sh` mtimes.
+
+| Tag | Date | Mined alias | Milestone |
+| --- | --- | --- | --- |
+| v0.0.1 | 2026-10-25 | v0.0.1 | first saved snapshot: list-driven cloner/updater, LFS pull, per-run log, end-of-run summary arrays (updated / up-to-date / skipped / errors) |
+| v0.0.2 | 2026-10-25 | v0.0.2 | layout settled: `log/` and `git/` beside the script (was `../log`); −87 dead lines |
+| v0.0.3 | 2026-10-27 | v0.0.3 | `--recurse-submodules`; PIPESTATUS captures git's real exit code; run clock; **timer.sh first appears** |
+| v0.0.4 | 2026-10-27 | v0.0.4 | Xet support: `git xet install` + `git xet checkout` in both paths |
+| v0.0.5 | 2026-10-28 | v0.0.5 | submodule fix: drop `--recurse-submodules`, update separately to protect the main repo; old lines kept commented for learning |
+| v0.0.6 | 2026-10-29 | v0.0.6 | Codeberg SSH→HTTPS `insteadOf` rewrite; token/config groundwork for creator listings |
+| v0.0.7 | 2026-10-29 | v0.0.7 | creator/org expansion: `process_creator()` with an embedded Python heredoc, paginated platform APIs; SELF_HOSTED_DOMAIN/TYPE/TOKEN |
+| v0.0.8 | 2026-10-30 | v0.0.8 | self-hosted routing fix: npm/pypi URLs excluded from the git route |
+| v0.0.9 | 2026-10-30 | v0.0.9 | rebase fix: detect divergent/reconcile/CONFLICT/fatal, then wipe and re-clone for an exact copy |
+| v0.0.10 | 2026-11-01 | v0.0.10 | split errors: `[ERRORS FIXED AUTOMATICALLY VIA RE-CLONE]` vs `[UNFIXED / PERSISTENT ERRORS]`; `format_timestamp()` introduced |
+| v0.0.11 | 2026-11-01 | v0.0.11 | date-format fix: start timestamp pre-formatted for the banner |
+| v0.0.12 | 2026-11-01 | v0.0.12 | prompt-header fix: SCRIPT_DIR / LOG_DIR / GIT_WORKSPACE / LOG_FILE / CHANGELOG_FILE moved above the banner so startup lands in the log |
+| v0.0.13 | 2026-11-01 | v0.0.13 | divergent fix: `fetch --all --prune --tags` + `reset --hard origin/<branch>` replaces `pull` |
+| v0.0.14 | 2026-11-05 ⚠ | v0.0.14 | updated-reporting fix: classify via a custom `STATUS: UP_TO_DATE` tag — `git reset` never prints "Already up to date.", so the old grep misreported every update |
+| v0.0.15 | 2026-11-07 ⚠ | v0.0.15 | scan local folder: `remote_missing_list` from captured fetch output detects vanished/private remotes for repos that already exist locally |
+| v0.0.16 | 2026-11-07 | v0.0.16 | local-scan fix: `remote_missing` split into cloned (local backup exists) vs uncloned; empty husk folder removed |
+| v0.0.17 | 2026-11-09 | v0.0.17 | **`git xet checkout` commented out in both paths** — git-xet has no such subcommand; it works as an LFS transfer agent automatically |
+| v0.0.18 | 2026-11-14 | v0.0.18 | raw-error fix: full output on failure instead of `grep\|head\|xargs` truncation; introduced the HF `blob:none` clone branch |
+| v0.0.19 | 2026-11-14 | v0.0.19 | hfclone fix: **dropped `--filter=blob:none`** for HF; standard clone restored |
+| v0.0.20 | 2026-11-14 | v0.0.20 | the fork point: staged as `git-src/` + `hf-src/` (byte-identical copies) ahead of the merge; HF attach path gains `git fetch --all --tags` |
+
+⚠ **Two dates carry two semantics.** `VERSION-MAP.txt` dates a tag by its
+snapshot's file mtime (v0.0.14 = 11-05, v0.0.15 = 11-07). The alpha `CHANGELOG.md`
+and the public Era I table date it by when the change was made (11-01 and 11-05).
+Both are shown; neither is wrong — they measure different events. The map is
+authoritative for the tag.
+
+One prose gap is preserved rather than filled: the v0.0.6 entry references folder
+05's label ("before sort ascending") and states outright that *the ordering change
+itself is not visible in the filtered signal*. No sorting change is invented here.
+
+### Era II — the merged archiver (v0.0.21–v0.0.30, private)
+
+| Tag | Date | Mined alias | Milestone |
+| --- | --- | --- | --- |
+| v0.0.21 | 2026-11-14 | v0.1.1 | **THE MERGE** — git-src + hf-src into one script with dual positional lists (`GIT_LIST_FILE` / `HF_LIST_FILE`) |
+| v0.0.22 | 2026-11-14 | v0.1.2 | txt selection (`none` sentinel, per-list guards) + git identity (`user.name`/`email`) for the HF attach path; LFS fetch/pull ordering |
+| v0.0.23 | 2026-11-15 | v0.1.3 | **the condemned workaround**: local `git lfs track` + commit to dodge LFS timeouts |
+| v0.0.24 | 2026-11-15 | v0.1.4 | HF clone attempt (glm5.3): `materialize_hf_files()`, `hf_repo_type_from_path()`, smudge-off reset for HF |
+| v0.0.25 | 2026-11-15 | v0.1.5 | **HF pipeline rewrite** (qwen4-max-preview): smudge-off clone → materialize LFS/Xet → prove no pointers → pinned snapshot fallback; ten `HF_*` switches, PR refs, local branch mirroring, `detect_default_branch`, `ensure_full_history` |
+| v0.0.26 | 2026-11-16 | v0.1.6 | HF login + bug bundle; first stamped `3.0-merged` |
+| v0.0.27 | 2026-11-16 | v0.1.7 | staging snapshot — byte-identical to v0.0.26, saved before the fsck work |
+| v0.0.28 | 2026-11-19 | v0.1.8 | **integrity release** (`3.1-integrity`) |
+| v0.0.29 | 2026-11-19 | v0.1.9 | staging snapshot — byte-identical to v0.0.28, saved before the error-bit fix |
+| v0.0.30 | 2026-11-20 | v0.1.10 | **shard-accounting fix** (`3.1.1-integrity`) |
+
+**v0.0.23 — why it is condemned.** It replaced `git lfs fetch --all` with a local
+`git lfs track` + commit. That rewrote `.gitattributes` and invented a commit that
+does not exist upstream. Both are permanent anti-regression warnings, and both are
+in passiveclone's **Never** list today.
+
+**v0.0.26 — the login bundle.** Token resolution chain (env →
+`huggingface_hub.get_token` → token files → `stored_tokens`), whoami auth check,
+per-repo access probe, secret redaction in every stream, token scrubbed from
+`.git/config`. Plus the pure-bash pointer detector with a fail-closed count, the
+Python-block selftest, a central temp dir with an EXIT trap, the `tee` flush fix,
+list resolution beside the script, `safe_rm_rf`, and the Bash 4 guard.
+
+**v0.0.28 — the integrity release.** Proves bytes are *correct*, not merely
+present: `git fsck`, `git lfs fsck`, commit-graph and multi-pack-index verify,
+optional deep `verify-pack`, submodule fsck, a working-tree verifier
+(`quick|size|hash`), the HF crucial-file check (weights, config, tokenizer, every
+shard in `*.index.json`), and npm/PyPI structure + registry-digest proofs before
+extraction. It established the convention every verifier still obeys:
+**`0` proven OK · `1` proven bad · `3` UNKNOWN — never silently `0`.**
+
+**v0.0.30 — the shard-accounting fix.** Three perfectly intact Gemma repos were
+flagged "truncated" because the aggregate check compared on-disk **file** sizes
+against `metadata.total_size`, which counts **tensor bytes only**. The false deltas
+were pure header overhead: **+137,504 / +160,496 / +3,337,544 bytes** — positive,
+and a fraction of a percent. Real truncation makes the sum *smaller*, by megabytes.
+`hf_safetensors_tensor_bytes()` sums declared tensor lengths so like is compared
+with like; mixed (`.bin`/`.pt`) indexes skip the aggregate; `CRIT_SEEN`
+de-duplicates shard validation; `rc=3` (UNKNOWN) is finally counted instead of
+ignored. Nothing else changed.
+
+### Era III — revamp, then two disks (v0.0.31–v0.0.35, private)
+
+| Tag | Date | Mined alias | Milestone |
+| --- | --- | --- | --- |
+| v0.0.31 | 2026-11-20 ⚠ | v0.2.0-before | staging snapshot = v0.0.30 content |
+| v0.0.32 | 2026-11-22 | v0.2.0 | **the revamp — 15 features + extras, delivered in 7 parts** |
+| v0.0.33 | 2026-11-22 | v0.2.1-before | staging snapshot = v0.0.32 content |
+| v0.0.34 | 2026-11-22 | v0.2.1 | per-workspace state & lock (bug fix) |
+| v0.0.35 | 2026-11-22 ⚠ | — (v0.3.0) | one code folder, per-list destinations, internal git VCS |
+
+⚠ The public Era III table dates v0.0.31 as 11-21 and v0.0.35 as 11-23;
+`VERSION-MAP.txt` says 11-20 and 11-22. The map wins; the delta is recorded.
+
+**v0.0.32 — the revamp, F01–F15.** Configurable list syntax (`./clone.sh hf` =
+hf.txt; one alias map; multiple lists per run; literal file paths; `none`
+deprecated) · no args = usage error + quick help + interactive prompt, **exit 64
+under cron** · `log/changelog.txt` → `report_summary.txt` beside the script,
+migrated once · `--skip-fsck/-sf` skips .git checks only, `--skip-verify/-sv` skips
+all, `--fast`/`--deep` presets, **skipped reported SKIPPED never verified** ·
+richer errors (phase, exit code, cause, redacted raw tail, fix hint) and `-v` ·
+quick help at every run start plus `--help/--lists/--version/--changelog` ·
+workspace `git/` → `repo/` (instant rename, nothing re-downloaded) · decoration
+lines around every target (index, elapsed time, honest verdict) · summary split
+NEWLY DOWNLOADED / UPDATED / ALREADY UP TO DATE · **network failures skip the repo
+with 0 retries, their own category and exit 3, plus a circuit breaker** and optional
+`--retry-network` · retries 2–3 print a `[PREVIOUS FAILURE]` block · timer.sh
+embedded (`-t X`, wall-clock aligned, per-cycle logs) · the prompt also asks timer
+interval and skip-fsck · these notes, printable via `--changelog` · version rebase
+onto the history-folder numbering.
+Extras: `--timer-start/stop/status/pause/resume` (**no `pkill`, ever**),
+`--dry-run`, `--force`, `--timer-cycles`, graceful Ctrl+C (second press aborts).
+
+**v0.0.34 — per-workspace state & lock.** v0.0.32 kept ONE state dir per **user**,
+so two archive folders shared lock/pid/stop/pause: the second folder refused to
+start, and worse, `--timer-stop` in one folder could stop the **other's** timer.
+State became `${XDG_RUNTIME_DIR:-/tmp}/srcdl-<uid>/<folder>-<8-char path hash>/`.
+Added `workspace_id_for()`, `state_paths_rebind()`, `state_reload()`,
+`--timer-status=all` / `--instances`, `--workspace=PATH`; the lock records its
+workspace and the busy check runs before the prompt. Two runs in the *same* folder
+stay serialized on purpose.
+
+**v0.0.35 — one code folder, per-list destinations, internal git (D01–D10).**
+One code folder holds clone.sh, lists, `log/`, docs and `.git`, and **never** the
+archive; the archive root is chosen per list at runtime · per-list destinations
+(git on the internal disk, hf on the external) · `-d DIR` overrides every list this
+run, `--dest-<key>=DIR` overrides one, `--set-dest` saves, `--show-dest` prints;
+precedence `-d` > `--dest-<key>` > `srcdl.conf` > built-in · `srcdl.conf` is plain
+key=value, whitelist-parsed, **never sourced**, gitignored · `.srcdl-archive`
+marker; a non-empty folder without one is refused; a missing path under
+`/run/media|/media|/mnt` is **refused, never created** (that is what an unmounted
+drive looks like) · **adopt, never move**: a legacy `repo/` is renamed only within
+one filesystem · state/lock/summary/log are per **DESTINATION**, not per code
+folder · startup prints destinations above the changelog, then asks to change one ·
+internal version control: `.git` beside clone.sh, allowlist `.gitignore`, explicit
+pathspecs only, read + commit only, `--vcs-*` commands · the full `CHANGELOG.md`
+printed at startup (`--no-startup-history` to suppress).
+
+**The four fail-open holes, found while wiring v0.0.35 and all closed:**
+1. `safe_rm_rf` refused **nothing** when the workspace was unbound —
+   `"$GIT_WORKSPACE"/*` degenerated to `/*`.
+2. The disk check **silently skipped**.
+3. **npm/PyPI paths bypassed the pipeline guards.**
+4. A **pasted token survived `scrub_remote_token`** in the git path.
+
+Hole 1 is the literal ancestor of passiveclone's rule "an empty variable in a guard
+means unknown, refuse". Three of the four came from one refactor — the alpha
+changelog's own summary: *"Making the workspace a placeholder turned a delete guard
+into 'match everything', a disk check into a no-op, and a repo path into a write at
+the filesystem root."*
+
+### The public release — `v0.1.0`, 2026-11-25 (now `0.1.0-alpha`)
+
+Source: the staging repo's `CHANGELOG.md` and `README.md`, and its `.git` tag
+`v0.1.0`. This release is **outside** the 35-tag mined lineage: the public repo's
+history begins here with a single commit and a generic author.
+
+**Added.** Category groups — the list file is the map: a `# Name` header routes
+every following URL into `<destination>/<Name>/<domain>/<owner>/<repo>`, npm and
+PyPI included. Folders follow the map: move a link to another group and the folder
+moves on the next run, an instant same-filesystem rename, zero bytes transferred.
+Fail-closed relocation: a repo found in two places is never merged or guessed —
+warn and leave every copy intact; empty old group directories cleaned with `rmdir`
+only. `--no-categories` / `SRCDL_CATEGORY_DIRS=false` maps everything back to the
+root the same way. Group paths appear in banners, live status and summaries; dedupe
+and network-retry memory carry the group; creator expansions inherit their line's
+group.
+
+Naming rules were deliberately permissive: `#` and surrounding whitespace
+stripped; characters outside `A-Za-z0-9 . _ - + & ( ) ,` and space → `_`; capped at
+64; a bare `#` returns to the root; `# ----` decoration ignored; a blank line keeps
+the current group; a URL listed twice ends up in its **last** group.
+passiveclone tightened this to `A–Z a–z 0–9 _ -` only — a deliberate contract
+change, not an oversight.
+
+**Changed.** Default destinations `git → ~/Downloads/git-src`,
+`hf → ~/Downloads/hf-src` (other keys `~/Downloads/<key>-src`); the override chain
+and every destination guard unchanged. `--changelog` prints `CHANGELOG.md` — one
+source of truth, no embedded copy that could drift. `--version` prints a single
+string.
+
+**Fixed.** `--vcs-log -p` (bare form) parses instead of falling through to "unknown
+option". `--vcs-init` seed probe uses `git -C <seed> rev-parse` and rebuilds the
+index from the allowlist only; seeding is opt-in, so a fresh clone can never import
+someone else's history by accident.
+
+**Removed.** All in-script version prose, feature-number tags, "before fixing…"
+snippets and commented-out dead implementations. The legacy internal version tag.
+
+**Privacy.** Author name and personal paths removed from the banner, help,
+examples and docs; generic paths only.
+
+**Kept, deliberately.** Learning notes, example commands, coverage matrices, the
+three golden rules and every anti-regression warning. The changelog's own line for
+it: *"Pruning removed cruft, never knowledge."*
+
+**Sharing.** `git archive HEAD` exports only the four tracked files — no `.git`, no
+authors, no target lists, no machine-local config, no logs. The recipient runs
+`--vcs-init` to start their own history.
+
+### Two measurements worth keeping
+
+**Verification cost, measured on the alpha.** 7 repos, **zero bytes downloaded**,
+still **1h 27m 23s**. 1,815 GiB on disk, ~900 GiB of LFS payloads re-hashed →
+**~180 MB/s = sequential USB read speed**. The run is one long disk read: faster
+hashing and parallel repos will not help, because *one spindle is one read head*.
+This is a **different measurement** from passiveclone's later 951 GB / 49-minute
+`lfs fsck` figure (#36). Both are real; neither replaces the other.
+
+**The lock lesson, applied three times** — the alpha README's own words, and
+sharper than a one-line rule: v0.2.0 named the lock after the **USER** (two folders
+collided); v0.2.1 after the **CODE FOLDER** (right while the archive lived beside
+the code); v0.3.0 after the **DESTINATION** (right now that they are separate).
+Every layout change demands the same question: *what exactly can concurrency
+corrupt?*
+
+### The paste hazard, and why the detector is pure bash
+
+`[SELFTEST] ❌ embedded Python block does not compile` meant the file lost its
+indentation in a copy/paste. Bash ignores indentation; **Python does not**, and
+`process_creator()` held the one multi-line heredoc. The closing `PYEOF` must be at
+column 0, and **`bash -n` cannot catch this** — to bash the heredoc is just a
+string. Restore the file as a file (tar/USB/scp), never paste it; verify with
+`./clone.sh -n hf | grep SELFTEST`.
+
+Why it mattered: the old Python pointer detector died with `IndentationError`,
+printed nothing, the caller coerced `""` → `0`, and the script announced
+"✅ All large files materialized" while every safetensors was a 130-byte stub.
+Hence the pure-bash detector, the fail-closed `-1`, and the startup selftest — all
+three carried into passiveclone unchanged.
+
+The alpha's Troubleshooting section is also the direct ancestor of the
+[Error dictionary](#errors): gated HF repos (exit 2 = human action needed, nothing
+broken), `🌐 NETWORK SKIPPED` (nothing deleted, nothing broken, retried next run),
+`summed tensor bytes != metadata.total_size` (if FSCK, LFS-FSCK and WORKTREE all
+passed, the bytes are provably upstream's — an upstream index inconsistency,
+re-downloading cannot fix it), and corruption (`git fsck` detects, it does not
+repair; partial salvage `git unpack-objects -r < .git/objects/pack/pack-*.pack`).
+
+### Provenance, and what is recorded rather than resolved
+
+**Sources.** Seven documents from the offline archive: the pre-release
+`CHANGELOG.md` (11,511 B) and `README.md` (9,218 B); the private backup's
+`VERSION-MAP.txt` (4,068 B) and `ORIGINAL-TAGS.txt` (1,658 B); the public release's
+`CHANGELOG.md` (11,754 B) and `README.md` (13,314 B); and the cancelled rewrite's
+`README.md` (37,797 B). Plus a full `ls -laR` of the archive.
+
+**How the lineage was reconstructed.** From the snapshot folders via
+`mine_history.sh`: one commit per mainline snapshot in natural order, dated from
+file mtime, tagged in the mined repo. Prose comes from filtered per-step diffs plus
+the script's own "before fixing…" comments. `_` draft trees were hash-deduped for
+provenance only. From v0.3.0 onward the live history lives in `.git` beside
+clone.sh, seeded from those tags. 33 per-step diffs survive in `mining/diffs/`.
+
+**Four facts established from the listing alone:**
+- **The assembly is arithmetically provable.** The eight `staging/code/` fragments
+  sum to exactly **705,208 B**; the assembled `clone.sh` is **705,215 B** =
+  705,208 + 7 joining newlines. Eight parts, seven separators, no trailing newline
+  — the same convention passiveclone still uses.
+- **The fourteen `srcdl` folders are ~7 distinct states.** The before/after pairs
+  are identical in size: 6=7=188,165; 8=9=302,166; 10=11=300,196; 12=13=521,748.
+  They are one artifact photographed twice around one change event.
+- **`timer.sh` disappears at the 2026-11-22 revamp.** Present (1,722 B) through
+  folder 11, absent from folder 12.
+- **Three copies of the snapshot history exist** (`deprecated/git-src` +
+  `deprecated/srcdl`, `deprecated/history/`, `staging/hist/history/`). The
+  `deprecated/` copies carry the target lists; the `staging/hist/history` copies
+  are scripts only. This section cites the folder names and the map, not any one
+  copy's directory mtimes, which a copy changes.
+
+**Recorded, not resolved:**
+- The two date semantics for v0.0.14 / v0.0.15, and the v0.0.31 / v0.0.35 deltas
+  (above). The map is authoritative; both readings are shown.
+- The v0.0.6 ordering change is not visible in the filtered diff. The alpha
+  changelog says so; no change is invented.
+- **The release shrink is measured, not attributed.** 705,215 → 507,919 B
+  (**−197,296**). Privacy scrubbing *and* feature changes both happened; no
+  surviving diff splits the two, so no percentage is claimed for either.
+- Two private-DB generations exist: `private_db_1.sh` (7,178 B, 11-24) and
+  `private_db_2.sh` (11,391 B, 11-25). The public release's `private_db.sh` is
+  11,391 B — generation 2. Their contents are private target lists and are
+  deliberately not reproduced.
+- Every personal path and drive label in the quoted material is rendered `<user>`
+  / `<label>`, per the standing rule that no personal identifiers or personal
+  directories enter tracked files.
+
+The full alpha changelog and label decoder live in the legacy archive; labels there
+are documentation only, never retagged.
 
 <a id="legacy-beta"></a>
 ## LEGACY — beta: the cancelled clean rewrite (`0.1.0-beta`)
 
-Historical documentation. A prompt-only, comment-free Bash rewrite: base +
-`repo/ log/ report_summary/` layout, `[category]` lists, a URL parser with
-separate git-URL/folder builders, ModelScope support, pre-flight probe,
-smudge-off clone on every host, truth detector, pinned HF fallback, quick/full
-verification split. Public-only by design. Cancelled before shipping or
-gating; superseded by passiveclone, which keeps its proven mechanics and changes
-the contract:
-auth/private repos moved from "future work" into v0 (saved-login chain,
-redaction, per-host tokens, scrub);
-startup dashboard (hosts / tools / directories) added;
-mandatory tool gate with install hints, refuse-before-download;
-every feature asked per run (verification, submodules, HF pr, GitHub pull,
-GitLab MR refs);
-hidden `.log/` + `.summary/` under the download directory (collision-proof);
-creator expansion confirms counts before downloading;
-legacy markers and migration dropped — fresh archives only.
-Its git history, where it exists, is the beta changelog; preserved as history,
-never shipped, never retagged. A precise per-update expansion is planned for 0.1.8.
+A prompt-only, comment-free Bash rewrite of the monolith. **Cancelled before
+shipping or gating.** Superseded by passiveclone, which keeps its proven mechanics
+and changes the contract. Expanded in v0.1.8 (#22).
+
+**What survives, and what does not.** The folder holds exactly three files:
+`clone.sh` (65,242 B, 2026-12-13 15:52), `.gitignore` (38 B, 12-12) and `README.md`
+(37,797 B, 12-13 01:56). There is **no `.git` at all** — confirmed by the listing.
+Its own changelog block is a placeholder: *"(regenerate on demand from `git log
+--date=short --pretty='- %ad %s'`; subjects and dates only — the 'why' lives in
+Lessons above; no post-commit hooks)"*. So **no per-commit beta history exists**.
+The README is the primary source, and the design discussion that led to the
+cancellation is not in the archive. That gap is stated, not filled.
+
+The dates give one clean, provable handoff: the beta's last file is **2026-12-13**;
+passiveclone v0.0.1 is **2026-12-14**.
+
+### Its contract
+
+`./clone.sh` — no flags, no arguments, no config file. Prompts in order:
+**Location** (default base `~/Downloads/srcdl`, Enter or `c` to choose; three fixed
+subdirs `repo/`, `log/`, `report_summary/` created under any base; one base per run)
+· **Input** (`[1]` single URL · `[2]` paste, empty line ends · `[3]` path to a `.txt`
+list · `[4]` quit) · **Category** (Enter = none) · **Pre-flight report + gate** if
+problems were found · **destination confirm** showing full paths before anything
+downloads.
+
+Requires an interactive terminal (cron/pipes exit 3), `git` and `git-lfs`.
+**`git-xet` optional**; `curl` or `python3` for creator expansion. **Public
+repositories only**; URLs with embedded credentials rejected.
+
+Layout `<base>/repo/[<category>/]<host>/<owner>/<repo>/`,
+`<base>/log/srcdl-<runid>.log`, `<base>/report_summary/summary-<runid>.txt`, with
+`runid` = `YYYYmmdd-HHMMSS-$$` shared so they correlate. Both written on every exit
+— success, failure, quit, refusal, Ctrl+C — and kept forever.
+
+Guards: absolute paths only; no `..`; never `/`, `$HOME` or system paths;
+too-shallow refused; **overlap with the code folder asks for explicit
+confirmation**; missing paths under `/media`, `/mnt`, `/run/media` refused, never
+created. The repo root carries `.srcdl-archive`; a non-empty root without one is
+refused. Each archive carries a tiny provenance file inside its `.git/` (`url=` and
+`written=` only, **never a tracked file**).
+
+Verdicts `0` OK / `1` BAD / `2` NETWORK-SKIP / `3` UNKNOWN; unknown is never
+success; a skipped check is SKIPPED, never verified. Retries are verdict-aware: a
+proven failure (404, auth) stops immediately with zero retries; network/unknown
+retry (3 attempts, 5 s sleep; generic-host LFS 2). Dead links never reach the clone
+stage. Exit `0` all verified · `1` anything failed/incomplete · `2` anything
+unknown or network-skipped · `3` environment/usage refusal · `130` interrupted.
+
+### Its design rules — the direct seed of passiveclone's
+
+No comments in clone.sh except the shebang; `"# xet version"` is a string literal
+and `${var#...}` is syntax, so **never strip comments with sed** · no personal
+identifiers in tracked files · no version constant; versions live in git tags and
+the README · fail closed: an unreadable inventory is `-1`, never `0` · never lie:
+pointer stubs mean INCOMPLETE, no local commits ever · never leak a token:
+credential URLs rejected, credential helpers disabled, `GIT_TERMINAL_PROMPT=0` ·
+list files read-only; no per-folder config or state files · 100% commit history: no
+`--depth`, no blob filters, no `--single-branch`, no `--mirror`; shallow repos
+repaired with `fetch --unshallow --tags` · binaries: current checkout only,
+historical revisions parked · clone order smudge-off → materialize → pointer proof
+→ pinned snapshot fallback (exact HEAD sha) → prove again; smudge-off on every host
+for the first clone, updates keep real filters · HF updates `reset --mixed` (never
+`--hard`: it re-pointers every binary), generic updates `reset --hard` deliberately
+· the truth detector is pure bash over `git ls-files -s -z` into a temp file,
+gitlinks and symlinks skipped, missing files pending, at most 64 bytes read per file
+· submodules run separately; network failure is a SKIP, other failure means
+incomplete; recursive fsck verifies gitlinks · **no `| tee` around orchestrator
+logic that appends arrays** — logging uses `exec > >(tee ...)` so the main shell
+keeps its arrays · no Python heredocs; single-line `python3 -c` with argv only ·
+plain bash `read` only · gate every change: `bash -n clone.sh`, then a real prompt
+run.
+
+### Parked, and skipped by decision
+
+Parked: auth (including the ModelScope oauth2 shape) as future work; historical LFS
+revisions opt-in; worktree check tiers, commit-graph/multi-pack verify, timer,
+internal VCS, npm/PyPI, report rotation — all "until the core is proven".
+
+**Skipped by decision** (a category passiveclone inherits): dead-link
+auto-commenting, because lists stay untouched; and move detection/auto-rewrite,
+because a repo you move to another category folder is re-downloaded on the next run
+unless you edit the list yourself.
+
+### Its nine lessons
+
+The beta README's hand-written Lessons block is where passiveclone's Lessons
+section begins. Verbatim in substance: a Python verifier lost indentation, printed
+nothing, `""` became `0`, and the script claimed success over a tree of stubs →
+pure bash with a fail-closed `-1` · process substitution swallows exit status, so
+`done < <(git ls-files ...)` fails open → inventory to a temp file, exit checked ·
+`git lfs ls-files | grep -c .` fails open the same way → capture the listing and its
+exit status separately · inverting clone/materialize order invents fake local root
+commits · `xargs` trims quotes, so an apostrophe in a URL killed it → parameter
+expansion only · `git status` is not a verifier (clean filter + stat cache) and
+`git fsck --connectivity-only` is not a verifier (skips blob contents) ·
+verdict-returning functions must be called `fn || v=$?`, never `v=$(fn)` · after
+redirecting output through `tee`, a TTY check must test the saved original fd, not
+fd 1 · in bash arithmetic an empty string compares equal to 0, so validate numeric
+strings before `-eq`.
+
+### What passiveclone changed, and why
+
+The beta was public-only by design. passiveclone keeps its mechanics and changes
+the contract: auth/private repos moved from "future work" into v0 (saved-login
+chain, redaction, per-host tokens, scrub) · startup dashboard (hosts / tools /
+directories) added · mandatory tool gate with install hints, refuse-before-download
+· every feature asked per run (verification, submodules, HF PR, GitHub PR, GitLab MR)
+· hidden `.log/` + `.summary/` under the download directory (collision-proof) ·
+creator expansion confirms counts before downloading · legacy markers and migration
+dropped — fresh archives only.
+
+### Provenance — the chain, and its own disclosure
+
+The beta README **carries the entire alpha history inside it**, as embedded LEGACY
+README and LEGACY CHANGELOG sections. That is how the alpha record reached
+passiveclone. It states exactly what it changed on the way through:
+
+> "Preserved as-is except: alpha relabeling, fingerprint scrubbing (distro/WM →
+> generic Linux, timezone offsets → date-only), and markdown structure repair."
+
+That single sentence is what makes the copy trustworthy — a reader can tell
+distortion from damage. It is also why the alpha's `+08:00` mtime note survives in
+the pre-release changelog but appears as date-only in the beta's copy. Any history
+that passes through a rewrite owes the same disclosure, and this section gives it.
+
+Its git history, where it exists, is the beta changelog; preserved as history, never
+shipped, never retagged. Here it does not exist, and that is recorded rather than
+papered over.
