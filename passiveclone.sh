@@ -50,6 +50,7 @@ opt_submodules=true
 opt_hf_pr_refs=true
 opt_github_pull_refs=true
 opt_gitlab_mr_refs=true
+opt_exit_after_batch=true
 declare -A saved_default=()
 defaults_present=false
 runid=$(date +%Y%m%d-%H%M%S)-$$
@@ -77,6 +78,7 @@ current_target=""
 current_index=-1
 validated_root=""
 prompt_category_result=""
+input_source_label=""
 preflight_text=""
 default_branch=""
 update_moved=false
@@ -173,7 +175,7 @@ fi
 log_line "quit requested at a prompt; saving log and summary"
 finish 0 ;;
 esac
-log_line "answered: ${ask_ans:-<Enter>}"
+log_line "answered: $(redact_one "${ask_ans:-<Enter>}")"
 printf -v "$ask_var" '%s' "$ask_ans"
 return 0
 done
@@ -254,6 +256,9 @@ line=${line//${BASH_REMATCH[0]}/://***REDACTED***@}
 fi
 printf '%s\n' "$line"
 done
+}
+redact_one(){
+printf '%s\n' "$1" | redact_secrets
 }
 run_logged_capture(){
 local out=$1
@@ -660,7 +665,7 @@ return 0
 }
 lock_owner_pid=""
 config_lock_fd=""
-declare -a default_order=(fsck lfs_fsck submodule_fsck remote_head submodules hf_pr_refs github_pull_refs gitlab_mr_refs)
+declare -a default_order=(fsck lfs_fsck submodule_fsck remote_head submodules hf_pr_refs github_pull_refs gitlab_mr_refs exit_after_batch)
 declare -A default_var=() default_builtin=() default_label=()
 default_var[fsck]=opt_fsck
 default_var[lfs_fsck]=opt_lfs_fsck
@@ -670,6 +675,7 @@ default_var[submodules]=opt_submodules
 default_var[hf_pr_refs]=opt_hf_pr_refs
 default_var[github_pull_refs]=opt_github_pull_refs
 default_var[gitlab_mr_refs]=opt_gitlab_mr_refs
+default_var[exit_after_batch]=opt_exit_after_batch
 default_builtin[fsck]=true
 default_builtin[lfs_fsck]=true
 default_builtin[submodule_fsck]=true
@@ -678,6 +684,7 @@ default_builtin[submodules]=true
 default_builtin[hf_pr_refs]=true
 default_builtin[github_pull_refs]=true
 default_builtin[gitlab_mr_refs]=true
+default_builtin[exit_after_batch]=true
 default_label[fsck]="git fsck: history and objects"
 default_label[lfs_fsck]="git lfs fsck: re-hash every stored binary"
 default_label[submodule_fsck]="submodule fsck: recursive gitlink objects"
@@ -686,6 +693,7 @@ default_label[submodules]="fetch submodules recursively"
 default_label[hf_pr_refs]="Hugging Face refs/pr/*"
 default_label[github_pull_refs]="GitHub refs/pull/*/head"
 default_label[gitlab_mr_refs]="GitLab refs/merge-requests/*/head"
+default_label[exit_after_batch]="exit after a batch (off = return to the main menu)"
 lock_root(){
 local root=$1 fd
 lock_owner_pid=""
@@ -883,6 +891,20 @@ case $a in
 esac
 done
 }
+normalize_host_list(){
+local s=$1 out="" h
+local -a hs=()
+s=${s,,}
+s=${s// /}
+IFS=',' read -r -a hs <<< "$s"
+for h in ${hs[@]+"${hs[@]}"}; do
+h=$(trim_whitespace "$h")
+if [[ -z $h ]]; then continue; fi
+if [[ ,${out}, == *",$h,"* ]]; then continue; fi
+out=${out:+$out,}$h
+done
+printf '%s' "$out"
+}
 root_for_host(){
 local host=$1 i n
 n=${#slot_dir[@]}
@@ -1025,12 +1047,12 @@ download_dir) saved_download_dir=$v ;;
 log_mode) case $v in default|single|perslot) log_mode=$v ;; *) log_line "config: ignoring bad log_mode '$v'" ;; esac ;;
 log_dir) log_single_dir=$v ;;
 slot*_dir) idx=${k#slot}; idx=${idx%_dir}; if is_number "$idx" && [[ $idx -ge 1 && $idx -le 10 ]]; then sd[$idx]=$v; fi ;;
-slot*_hosts) idx=${k#slot}; idx=${idx%_hosts}; if is_number "$idx" && [[ $idx -ge 1 && $idx -le 10 ]]; then sh[$idx]=$v; fi ;;
+slot*_hosts) idx=${k#slot}; idx=${idx%_hosts}; if is_number "$idx" && [[ $idx -ge 1 && $idx -le 10 ]]; then sh[$idx]=$(normalize_host_list "$v"); fi ;;
 slot*_logdir) idx=${k#slot}; idx=${idx%_logdir}; if is_number "$idx" && [[ $idx -ge 1 && $idx -le 10 ]]; then sl[$idx]=$v; fi ;;
 default_*)
 k2=${k#default_}
 case $k2 in
-fsck|lfs_fsck|submodule_fsck|remote_head|submodules|hf_pr_refs|github_pull_refs|gitlab_mr_refs)
+fsck|lfs_fsck|submodule_fsck|remote_head|submodules|hf_pr_refs|github_pull_refs|gitlab_mr_refs|exit_after_batch)
 case $v in
 true|false) saved_default[$k2]=$v ;;
 *) log_line "config: ignoring bad default_$k2 '$v' (expected true|false); the built-in default is used" ;;
@@ -1067,7 +1089,7 @@ else
 log_line "config: no saved run-option defaults; every option starts at its built-in value"
 fi
 if [[ $dropped_k -gt 0 ]]; then
-log_line "note: $dropped_k unknown key(s) are ignored, and a save will NOT preserve them"
+log_line "note: $dropped_k unknown key(s) are ignored; a routing save regenerates the file without them (a defaults-only save copies them verbatim)"
 fi
 if [[ $dropped_c -gt 0 ]]; then
 log_line "note: $dropped_c comment line(s) are ignored, and a save will NOT preserve them (the file is regenerated)"
@@ -1109,7 +1131,7 @@ hrow "npmjs.com" "PLANNED" "PLANNED" "parked: package routes come later"
 hrow "pypi.org" "PLANNED" "PLANNED" "parked: package routes come later"
 tbl_rule "20,7,11,40"
 log_plain "self-hosted: export SELF_HOSTED_DOMAIN / SELF_HOSTED_TYPE (gitea|forgejo|gitlab) / SELF_HOSTED_TOKEN"
-log_plain "private repos: log in outside passiveclone first (uvx hf auth login) or export host tokens"
+log_plain "private repos: log in outside passiveclone first (gh auth login, uvx hf auth login) or export host tokens"
 }
 check_tools(){
 local -a missing=()
@@ -1345,7 +1367,7 @@ log_plain "  keys: download_dir = root for unassigned hosts"
 log_plain "        slotN_dir / slotN_hosts / slotN_logdir = routing slot N (1-10)"
 log_plain "        log_mode = default | single | perslot   |   log_dir = custom log dir (single mode)"
 log_plain "        default_<option> = true|false saved run-option default (see [9] for the list)"
-log_plain "  a save regenerates the whole file: comments and unknown keys are not preserved."
+log_plain "  a routing save regenerates the whole file: comments and unknown keys are not preserved."
 log_plain "  a defaults save copies the routing lines verbatim; it never writes an unvalidated path."
 fi
 blank
@@ -1467,7 +1489,8 @@ pending_notice
 done
 }
 prompt_custom_slots(){
-local a p h idx i n
+local a p h idx i n conflict hh i2
+local -a host_parts=()
 while :; do
 blank
 sep
@@ -1477,6 +1500,7 @@ if [[ $n -eq 0 ]]; then log_plain "  no slots yet"; else
 for (( i=0; i<n; i++ )); do log_plain "  slot $((i+1)): [${slot_hosts[i]}] -> $(display_path "${slot_dir[i]}")"; done
 fi
 log_plain "  a host may sit in only one slot: the first matching slot always wins"
+log_plain "  hosts are lowercased and trimmed; a host already routed elsewhere is refused, naming that slot"
 log_plain "  SAVE TIMING: a slot changed here is checked, built and SAVED only when you press [Enter]."
 ask a "[Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
 ---
@@ -1495,9 +1519,20 @@ ask p "Directory for this slot (absolute path, ~ expanded):"
 p=${p/#\~/$HOME}
 if [[ -z $p ]]; then log_line "empty path; slot not added"; continue; fi
 ask h "Hosts for this slot (comma-separated, e.g. huggingface.co,modelscope.cn):"
-h=$(trim_whitespace "$h")
-h=${h// /}
+h=$(normalize_host_list "$h")
 if [[ -z $h ]]; then log_line "no hosts given; slot not added"; continue; fi
+conflict=""
+IFS=',' read -r -a host_parts <<< "$h"
+for hh in ${host_parts[@]+"${host_parts[@]}"}; do
+for (( i2=0; i2<n; i2++ )); do
+if [[ ,${slot_hosts[i2]}, == *",$hh,"* ]]; then conflict+="slot $((i2+1)):$hh "; fi
+done
+done
+if [[ -n $conflict ]]; then
+log_line "refuse: host already routed elsewhere (first matching slot wins): $conflict"
+log_line "remove it from that slot first, then add it here"
+continue
+fi
 slot_dir+=("$p"); slot_hosts+=("$h"); slot_logdir+=("")
 routing_dirty=true; routing_session_only=false
 log_line "slot added: [$h] -> $p" ;;
@@ -1583,8 +1618,8 @@ continue
 fi
 if [[ $found -ge 0 ]]; then cur=$(display_path "${slot_dir[found]}"); else cur="$(display_path "$route_default_dir")   (default)"; fi
 ask a "🗂️ $h
-  current : $cur
-  default : $(display_path "$route_default_dir")
+current : $cur
+default : $(display_path "$route_default_dir")
 ---
 [Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
 ---
@@ -1940,6 +1975,12 @@ log_line "submodules this run: $opt_submodules"
 return 0
 done
 }
+prune_warning(){
+log_line "⚠️ turning this OFF means the next update fetches heads only with --prune,"
+log_line "   which DELETES the PR/MR refs an earlier run archived here. For a closed PR"
+log_line "   whose fork is gone, that ref may be the only surviving copy of the code."
+log_line "   passiveclone never re-downloads a deleted ref automatically."
+}
 ask_hf_pr_refs(){
 local a back=${1:-git references}
 while :; do
@@ -1964,9 +2005,9 @@ case $a in
 "") return 0 ;;
 0) return 0 ;;
 1) opt_hf_pr_refs=true ;;
-2) opt_hf_pr_refs=false ;;
+2) opt_hf_pr_refs=false; prune_warning ;;
 3) save_default hf_pr_refs true ;;
-4) save_default hf_pr_refs false ;;
+4) save_default hf_pr_refs false; prune_warning ;;
 *) log_line "please press Enter, or type 0-4 or q"; continue ;;
 esac
 log_line "HF pr refs this run: $opt_hf_pr_refs"
@@ -1997,9 +2038,9 @@ case $a in
 "") return 0 ;;
 0) return 0 ;;
 1) opt_github_pull_refs=true ;;
-2) opt_github_pull_refs=false ;;
+2) opt_github_pull_refs=false; prune_warning ;;
 3) save_default github_pull_refs true ;;
-4) save_default github_pull_refs false ;;
+4) save_default github_pull_refs false; prune_warning ;;
 *) log_line "please press Enter, or type 0-4 or q"; continue ;;
 esac
 log_line "GitHub pull refs this run: $opt_github_pull_refs"
@@ -2028,9 +2069,9 @@ case $a in
 "") return 0 ;;
 0) return 0 ;;
 1) opt_gitlab_mr_refs=true ;;
-2) opt_gitlab_mr_refs=false ;;
+2) opt_gitlab_mr_refs=false; prune_warning ;;
 3) save_default gitlab_mr_refs true ;;
-4) save_default gitlab_mr_refs false ;;
+4) save_default gitlab_mr_refs false; prune_warning ;;
 *) log_line "please press Enter, or type 0-4 or q"; continue ;;
 esac
 log_line "GitLab MR refs this run: $opt_gitlab_mr_refs"
@@ -2064,6 +2105,112 @@ case $a in
 *) log_line "please press Enter, or type 0, 1, 2, 3 or q" ;;
 esac
 done
+}
+after_batch_label(){
+if [[ $opt_exit_after_batch == true ]]; then printf 'exit'; else printf 'continue (return to the main menu)'; fi
+}
+prompt_settings(){
+local a back=${1:-main menu}
+while :; do
+blank
+sep_double
+log_plain "⚙️ SETTINGS — what happens after a batch finishes"
+sep
+context_line
+log_plain "  [1] continue : return to the main menu after a batch (change a setting, run again)"
+log_plain "  [2] exit     : leave passiveclone when the batch finishes (the default)"
+log_plain "  current: $(after_batch_label)   $(default_marker exit_after_batch)"
+log_plain "  exiting after a batch releases the download-root lock sooner;"
+log_plain "  continuing keeps the lock and lets you flip a check and rerun one repo cheaply."
+log_plain "  SAVE TIMING: a run-option default is written the moment you choose 'and SAVE as default'."
+ask a "[Enter] keep current: $(after_batch_label)
+---
+[1] continue after a batch (this run only)
+[2] exit after a batch (this run only)
+[3] continue, and SAVE as default
+[4] exit, and SAVE as default
+---
+[0] back to $back
+[q] quit"
+case $a in
+""|0) return 0 ;;
+1) opt_exit_after_batch=false ;;
+2) opt_exit_after_batch=true ;;
+3) save_default exit_after_batch false ;;
+4) save_default exit_after_batch true ;;
+*) log_line "please press Enter, or type 0-4 or q"; continue ;;
+esac
+log_line "after a batch this run: $(after_batch_label)"
+done
+}
+prompt_help(){
+local a back=${1:-main menu}
+while :; do
+blank
+sep_double
+log_plain "📚 HELP — how to do things passiveclone deliberately does not do for you"
+sep
+context_line
+log_plain "  passiveclone never asks for a password or a token. You log in ONCE, outside"
+log_plain "  passiveclone, and it discovers the saved login on the next run."
+ask a "[Enter] open the token tutorial (same as [1])
+---
+[1] token — how to log in / get a token for each host
+---
+[0] back to $back
+[q] quit"
+case $a in
+""|1) show_token_help ;;
+0) return 0 ;;
+*) log_line "please press Enter, or type 0, 1 or q" ;;
+esac
+done
+}
+show_token_help(){
+local a
+blank
+sep_double
+log_plain "🔑 TOKEN TUTORIAL — log in outside passiveclone, then rerun it"
+sep
+log_plain "Run these in your normal terminal, NOT inside passiveclone. Then start passiveclone"
+log_plain "again: the AUTHENTICATION section at startup tells you which login it found."
+blank
+log_plain "GITHUB"
+log_plain "  gh auth login          # GitHub CLI; saves a login passiveclone discovers"
+log_plain "  gh auth token          # prints the token it saved (proof the login exists)"
+log_plain "  without the gh CLI: create a personal access token (Settings -> Developer settings)"
+log_plain "  and export it:  export GH_TOKEN=<token>   (repo scope for private repos)"
+blank
+log_plain "HUGGING FACE"
+log_plain "  uvx hf auth login      # saves a login passiveclone discovers automatically"
+log_plain "  or:  export HF_TOKEN=<token>"
+log_plain "  gated models ALSO need the licence accepted on the model page in your browser."
+blank
+log_plain "GITLAB"
+log_plain "  export GITLAB_TOKEN=<token with read_repository>"
+blank
+log_plain "CODEBERG / GITEA / FORGEJO"
+log_plain "  export CODEBERG_TOKEN=<access token>   (Settings -> Applications)"
+blank
+log_plain "BITBUCKET"
+log_plain "  export BITBUCKET_TOKEN=<repository access token or app password>"
+blank
+log_plain "SELF-HOSTED"
+log_plain "  export SELF_HOSTED_DOMAIN=<host>  SELF_HOSTED_TYPE=gitea|forgejo|gitlab  SELF_HOSTED_TOKEN=<token>"
+blank
+log_plain "HOW TO CHECK IT WORKED"
+log_plain "  startup AUTHENTICATION names the source, a 3-char prefix and the length — never the value."
+log_plain "  GitHub: paste your own profile URL; the log prints 'GitHub authenticated as: <login>'."
+log_plain "  Hugging Face: startup prints 'HF token verified: authenticated as <name>'."
+log_plain "  Definitive test: a PRIVATE repo clones. Anonymously it is refused (404/401)."
+blank
+log_plain "passiveclone rejects URLs with user:token@ in them, keeps tokens out of .git/config,"
+log_plain "and redacts them from every captured stream."
+sep_double
+ask a "[Enter] back to help (same as [0])
+[0] back to help
+[q] quit"
+return 0
 }
 declare -a git_rewrite_args=() smudge_off_args=()
 declare -a it_line=() it_url=() it_cat=() it_kind=() it_status=() it_action=() it_reason=() it_verdict=()
@@ -2216,13 +2363,13 @@ url_scheme=${url_scheme,,}
 case $url_scheme in
 http|https) : ;;
 *)
-log_line "reject: only http(s) is supported (ssh/git/other schemes refused): $raw"
+log_line "reject: only http(s) is supported (ssh/git/other schemes refused): $(redact_one "$raw")"
 return 1 ;;
 esac
 schemeless=${u#*://}
 else
 schemeless=$u
-log_line "note: URL has no scheme; assuming https: $raw"
+log_line "note: URL has no scheme; assuming https: $(redact_one "$raw")"
 fi
 authority=${schemeless%%/*}
 if [[ $authority == *@* ]]; then
@@ -2230,11 +2377,11 @@ log_line "reject: URL carries embedded credentials; passiveclone reads tokens fr
 return 1
 fi
 if [[ -z $authority ]]; then
-log_line "reject: URL has no host: $raw"
+log_line "reject: URL has no host: $(redact_one "$raw")"
 return 1
 fi
 if [[ $schemeless == "$authority" ]]; then
-log_line "reject: URL has no path: $raw"
+log_line "reject: URL has no path: $(redact_one "$raw")"
 return 1
 fi
 url_authority=${authority,,}
@@ -2257,14 +2404,14 @@ path=${schemeless#*/}
 while [[ $path == */ ]]; do path=${path%/}; done
 if [[ $path == *.git ]]; then path=${path%.git}; fi
 if [[ -z $path ]]; then
-log_line "reject: URL has no repository path: $raw"
+log_line "reject: URL has no repository path: $(redact_one "$raw")"
 return 1
 fi
 IFS='/' read -r -a parts <<< "$path"
 for seg in ${parts[@]+"${parts[@]}"}; do
 if [[ -z $seg ]]; then continue; fi
 if [[ $seg == ".." || $seg == "." ]]; then
-log_line "reject: path traversal component in URL (refused before any path is built): $raw"
+log_line "reject: path traversal component in URL (refused before any path is built): $(redact_one "$raw")"
 return 1
 fi
 segs+=("$seg")
@@ -2294,7 +2441,7 @@ fi
 kept+=("$seg")
 done
 if [[ ${#kept[@]} -eq 0 ]]; then
-log_line "reject: URL has no repository path after normalization: $raw"
+log_line "reject: URL has no repository path after normalization: $(redact_one "$raw")"
 return 1
 fi
 last=$(( ${#kept[@]} - 1 ))
@@ -2303,7 +2450,7 @@ if [[ $url_host == "huggingface.co" ]]; then
 case ${kept[0]} in
 collections|docs|blog|tasks|settings|organizations|login|join|new|pricing|chat|papers|posts)
 url_kind="page"
-log_line "url: non-repository Hugging Face page (will be recorded as SKIPPED): $raw"
+log_line "url: non-repository Hugging Face page (will be recorded as SKIPPED): $(redact_one "$raw")"
 return 0 ;;
 esac
 fi
@@ -2341,7 +2488,7 @@ elif [[ ${kept[0]} == "datasets" ]]; then
 url_kind="dataset"
 fi
 if [[ ${#gitparts[@]} -lt 2 ]]; then
-log_line "reject: ModelScope URL needs owner/name after models|datasets: $raw"
+log_line "reject: ModelScope URL needs owner/name after models|datasets: $(redact_one "$raw")"
 return 1
 fi
 elif [[ $url_host == "huggingface.co" ]]; then
@@ -2353,12 +2500,12 @@ else
 url_kind="model"; url_hf_type="model"
 fi
 if [[ $url_hf_type != "model" && ${#kept[@]} -lt 3 ]]; then
-log_line "reject: Hugging Face datasets/spaces URL needs owner/name: $raw"
+log_line "reject: Hugging Face datasets/spaces URL needs owner/name: $(redact_one "$raw")"
 return 1
 fi
 fi
 if [[ ${#gitparts[@]} -lt 2 ]]; then
-log_line "reject: need at least owner/repo: $raw"
+log_line "reject: need at least owner/repo: $(redact_one "$raw")"
 return 1
 fi
 url_git_path=$(IFS=/; printf '%s' "${gitparts[*]}")
@@ -2387,18 +2534,30 @@ s=${s// /_}
 printf '%s' "$s"
 }
 category_valid(){
-local s=$1
+local s=$1 seg depth=0
+local -a segs=()
 if [[ ${#s} -lt 1 || ${#s} -gt 64 ]]; then return 1; fi
-if [[ ! $s =~ ^[A-Za-z0-9_-]+$ ]]; then return 1; fi
+if [[ $s == /* || $s == */ ]]; then return 1; fi
+IFS='/' read -r -a segs <<< "$s"
+for seg in ${segs[@]+"${segs[@]}"}; do
+if [[ -z $seg ]]; then return 1; fi
+if [[ $seg == "." || $seg == ".." ]]; then return 1; fi
+if [[ ! $seg =~ ^[A-Za-z0-9_-]+$ ]]; then return 1; fi
+depth=$((depth+1))
+done
+if [[ $depth -lt 1 || $depth -gt 4 ]]; then return 1; fi
 return 0
 }
 prompt_category(){
 local answer fixed
 prompt_category_result=""
 while :; do
-ask answer "🏷️ CATEGORY (a folder level above the host folder)
+log_plain "  ⚠️ renaming a category does NOT move an existing archive: the old copy is"
+log_plain "     orphaned and the repo is downloaded again at the new path (no relocation)."
+ask answer "🏷️ CATEGORY (folder levels above the host folder)
 [Enter] no category
-[type a name] 1-64 chars, A-Z a-z 0-9 _ - only; spaces become _
+[type a name] 1-64 chars total, A-Z a-z 0-9 _ - only; spaces become _
+[type a/b] / makes subfolders: up to 4 levels, each level non-empty
 [q] quit"
 if [[ -z $answer ]]; then
 prompt_category_result=""
@@ -2412,7 +2571,8 @@ if category_valid "$fixed"; then
 prompt_category_result=$fixed
 return 0
 fi
-log_line "category rule: 1-64 chars, A-Z a-z 0-9 _ - only; no dots, slashes or hidden names"
+log_line "category rule: 1-64 chars total, A-Z a-z 0-9 _ - per level; / separates up to 4 levels"
+log_line "refused: empty levels (a//b, /a, a/), '.' or '..' levels, dots and other characters"
 done
 }
 ask_category_again(){
@@ -2528,7 +2688,8 @@ log_line "REFUSE WHOLE INPUT: invalid category headers; nothing will be download
 for b in "${badcats[@]}"; do
 log_line "  $b"
 done
-log_line "category rule: 1-64 chars, A-Z a-z 0-9 _ - only"
+log_line "category rule: 1-64 chars total, A-Z a-z 0-9 _ - per level; / separates up to 4 levels"
+log_line "refused: empty levels (a//b, /a, a/), '.' or '..' levels, dots and other characters"
 reset_items
 return 1
 fi
@@ -2635,7 +2796,7 @@ table+="LINE  VERDICT  REASON  URL"$'\n'
 for i in ${it_url[@]+"${!it_url[@]}"}; do
 vn=$(verdict_name "${it_verdict[i]}")
 if [[ ${it_kind[i]} == "creator" || ${it_kind[i]} == "page" ]]; then vn=${it_status[i]}; fi
-table+="${it_line[i]}  $vn  ${it_reason[i]}  ${it_url[i]}"$'\n'
+table+="${it_line[i]}  $vn  ${it_reason[i]}  $(redact_one "${it_url[i]}")"$'\n'
 if [[ ${it_kind[i]} == "repo" && ${it_verdict[i]} -ne $verdict_ok && ${it_action[i]} != "skipped" ]]; then
 problems=$((problems+1))
 fi
@@ -2861,6 +3022,37 @@ done < "$listing"
 log_line "local branches created/refreshed for offline browsing: $made"
 return "$verdict_ok"
 }
+hf_refresh_stale(){
+local repo=$1 listing rel ptr want got n=0
+listing=$(new_temp)
+if ! git -C "$repo" lfs ls-files -n > "$listing" 2>/dev/null; then
+log_line "stale-size check: LFS listing unreadable; the pointer scan and enabled checks still run"
+return 0
+fi
+while IFS= read -r rel; do
+if [[ -z $rel ]]; then continue; fi
+if [[ ! -f $repo/$rel ]]; then continue; fi
+ptr=$(git -C "$repo" cat-file blob ":$rel" 2>/dev/null) || continue
+case $ptr in
+"version https://git-lfs.github.com/spec/v1"*) : ;;
+*) continue ;;
+esac
+want=$(printf '%s\n' "$ptr" | sed -n 's/^size \([0-9][0-9]*\)$/\1/p' | head -n 1)
+if ! is_number "$want"; then continue; fi
+got=$(stat -c %s -- "$repo/$rel" 2>/dev/null) || continue
+if [[ $got != "$want" ]]; then
+n=$((n+1))
+log_line "stale-size: '$rel' is $got bytes but this checkout declares $want - refreshing it"
+rm -f -- "$repo/$rel"
+fi
+done < "$listing"
+if [[ $n -gt 0 ]]; then
+log_line "stale-size check: $n file(s) held an older version's bytes; removed so materialization fetches the current ones"
+else
+log_line "stale-size check: every LFS file matches the size this checkout declares"
+fi
+return 0
+}
 update_existing(){
 local repo=$1 auth=$2 clean=$3 host=$4 rc=0 v=0 rev_before rev_after current repaired=false
 update_moved=false
@@ -2911,6 +3103,9 @@ rc=0
 git -C "$repo" clean -fd -e .cache >/dev/null 2>&1 || rc=$?
 if [[ $rc -ne 0 ]]; then
 log_line "WARNING: git clean reported an issue (exit $rc); extra untracked files may remain"
+fi
+if [[ $host == "huggingface.co" ]]; then
+hf_refresh_stale "$repo"
 fi
 if [[ $repaired == true ]]; then
 git -C "$repo" reflog expire --expire=now --all >/dev/null 2>&1 || true
@@ -3170,6 +3365,19 @@ fi
 done <<< "$report"
 return "$verdict_bad"
 }
+target_within_root(){
+local target=$1 root=$2 rest comp
+local -a comps=()
+if [[ -z $root || -z $target ]]; then return 1; fi
+if [[ $target != "$root/repo/"* ]]; then return 1; fi
+rest=${target#"$root/repo/"}
+if [[ -z $rest ]]; then return 1; fi
+IFS='/' read -r -a comps <<< "$rest"
+for comp in ${comps[@]+"${comps[@]}"}; do
+if [[ -z $comp || $comp == "." || $comp == ".." ]]; then return 1; fi
+done
+return 0
+}
 process_item(){
 local idx=$1 clean auth target host state v=0 attempt sub_bad=false root aside
 if ! parse_source_url "${it_url[idx]}"; then
@@ -3186,8 +3394,8 @@ current_index=$idx
 log_line "host=$host type=$url_kind category=${it_cat[idx]:-<none>} root=$root"
 log_line "git URL (clean): $clean"
 log_line "destination: $target"
-log_line "run options: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
-if [[ $target != "$root/repo/"* ]]; then
+log_line "run options: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs exit_after_batch=$opt_exit_after_batch"
+if ! target_within_root "$target" "$root"; then
 log_line "refuse: resolved target escapes the repo root"
 it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="target escapes repo root"
 current_target=""; current_index=-1
@@ -3251,17 +3459,29 @@ v=0
 clone_fresh "$auth" "$target" "$clean" || v=$?
 if [[ $v == "$verdict_ok" ]]; then break; fi
 if [[ $v == "$verdict_bad" || $v == "$verdict_env" ]]; then break; fi
+if is_git_repo "$target"; then
+log_line "clone left a readable git repo behind; switching to the UPDATE path instead of cloning into a non-empty directory"
+state="update"
+break
+fi
+if [[ -d $target ]] && dir_nonempty "$target"; then
+log_line "clone left a partial folder with no readable history; a retry would fail 'destination path already exists'"
+log_line "stopping retries: NETWORK-SKIP (nothing broken). Rerun to get the husk menu (rename / delete / re-attach)"
+v=$verdict_network
+break
+fi
 if [[ $attempt -ge 3 ]]; then break; fi
 log_line "clone retry $attempt/3 in 5s (network/unknown only; access failures never retry)"
 sleep 5
 attempt=$((attempt+1))
 done
-if [[ $v -ne $verdict_ok ]]; then
+if [[ $v -ne $verdict_ok && $state != "update" ]]; then
 it_status[idx]=$(verdict_name "$v"); it_action[idx]="failed"; it_reason[idx]="clone failed"
 scrub_remote_token "$target" "$clean"
 current_target=""; current_index=-1
 return 1
 fi
+if [[ $state == "clone" ]]; then
 v=0
 history_sync "$target" "$host" || v=$?
 if [[ $v -ne $verdict_ok ]]; then
@@ -3271,7 +3491,9 @@ current_target=""; current_index=-1
 return 1
 fi
 it_action[idx]="new"
-else
+fi
+fi
+if [[ $state == "update" ]]; then
 attempt=1
 while :; do
 v=0
@@ -3654,6 +3876,55 @@ fi
 done
 return 1
 }
+gh_token_from_cli(){
+if ! command -v gh >/dev/null 2>&1; then return 1; fi
+local t
+t=$(gh auth token 2>/dev/null) || return 1
+t=$(hf_clean_token "$t")
+if [[ -z $t ]]; then return 1; fi
+token_candidate=$t
+token_source="gh auth token (the GitHub CLI's saved login)"
+return 0
+}
+gh_token_from_hosts_file(){
+local f t
+for f in "${GH_CONFIG_DIR:-$HOME/.config/gh}/hosts.yml" "$HOME/.config/gh/hosts.yml"; do
+if [[ ! -f $f ]]; then continue; fi
+t=$(sed -n 's/^[[:space:]]*oauth_token:[[:space:]]*//p' "$f" 2>/dev/null | head -n 1)
+t=$(hf_clean_token "$t")
+if [[ -n $t ]]; then
+token_candidate=$t
+token_source="gh hosts file: $f"
+return 0
+fi
+done
+return 1
+}
+resolve_github_token(){
+token_candidate=""
+token_source=""
+if [[ -n ${GH_TOKEN:-} ]]; then
+GH_TOKEN=$(hf_clean_token "$GH_TOKEN")
+token_source="GH_TOKEN environment variable"
+elif [[ -n ${GITHUB_TOKEN:-} ]]; then
+GH_TOKEN=$(hf_clean_token "$GITHUB_TOKEN")
+token_source="GITHUB_TOKEN environment variable"
+else
+GH_TOKEN=""
+if gh_token_from_cli; then GH_TOKEN=$token_candidate
+elif gh_token_from_hosts_file; then GH_TOKEN=$token_candidate
+fi
+fi
+if [[ -n ${GH_TOKEN:-} ]]; then
+export GH_TOKEN
+log_line "GitHub token found via: $token_source"
+log_line "GitHub token prefix: ${GH_TOKEN:0:3}**** | length: ${#GH_TOKEN} chars (the value is never printed)"
+else
+log_line "no GitHub token: github.com runs ANONYMOUSLY (public repos only, ~60 API requests/hour)"
+log_line "fix: gh auth login   (run it OUTSIDE passiveclone, then rerun)  or  export GH_TOKEN=<token>"
+fi
+return 0
+}
 resolve_hf_token(){
 token_candidate=""
 token_source=""
@@ -3736,7 +4007,7 @@ return 0
 access_hint(){
 case ${1:-} in
 huggingface.co) printf 'uvx hf auth login (gated repos also need the license accepted on the repo page)' ;;
-github.com) printf 'export GH_TOKEN=<token; repo scope for private repos>' ;;
+github.com) printf 'gh auth login (or export GH_TOKEN=<token; repo scope for private repos>)' ;;
 gitlab.com) printf 'export GITLAB_TOKEN=<token with read_repository>' ;;
 codeberg.org) printf 'export CODEBERG_TOKEN=<access token>' ;;
 bitbucket.org) printf 'export BITBUCKET_TOKEN=<repository access token or app password>' ;;
@@ -4159,8 +4430,9 @@ return 0
 resolve_auth(){
 log_section "🔑 AUTHENTICATION (login happens OUTSIDE passiveclone)"
 resolve_hf_token
+resolve_github_token
 local t val
-for t in GH_TOKEN GITLAB_TOKEN CODEBERG_TOKEN BITBUCKET_TOKEN SELF_HOSTED_TOKEN; do
+for t in GITLAB_TOKEN CODEBERG_TOKEN BITBUCKET_TOKEN SELF_HOSTED_TOKEN; do
 val=${!t:-}
 if [[ -n $val ]]; then
 log_line "$t: present (${#val} chars, value never printed)"
@@ -4195,7 +4467,7 @@ local n=$1 total=$2 url=$3
 blank
 sep_double
 log_plain "🎯 TARGET $n/$total   started $(date '+%H:%M:%S')"
-log_line "URL: $url"
+log_line "URL: $(redact_one "$url")"
 sep_double
 }
 target_footer(){
@@ -4227,9 +4499,10 @@ srow "2" "verification" "$(verify_label)"
 srow "3" "submodules" "$opt_submodules"
 srow "4" "git references" "$(clip "HF pr=$opt_hf_pr_refs GitHub PR=$opt_github_pull_refs GitLab MR=$opt_gitlab_mr_refs" 50)"
 srow "5" "category (header-less lines)" "$(clip "${prompt_category_result:-<as parsed>}" 50)"
-srow "6" "input source" "single / paste / file"
+srow "6" "input source" "$(clip "${input_source_label:-<not chosen>}" 50)"
 srow "7" "run-option defaults" "$dstat"
 srow "-" "log directory" "$(clip "$log_mode (change it at [1] then [2])" 50)"
+srow "-" "after batch" "$(clip "$(after_batch_label) (change it at main menu [6])" 50)"
 tbl_rule "4,26,50"
 if [[ $opt_fsck != true || $opt_lfs_fsck != true || $opt_submodule_fsck != true || $opt_remote_head != true ]]; then
 log_line "verification this run: fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head"
@@ -4345,6 +4618,7 @@ printf 'started: %s\n' "$start_stamp"
 printf 'ended: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
 printf 'settings: verify=%s fsck=%s lfs_fsck=%s submodule_fsck=%s remote_head=%s submodules=%s hf_pr=%s github_pull=%s gitlab_mr=%s\n' \
 "$(verify_label)" "$opt_fsck" "$opt_lfs_fsck" "$opt_submodule_fsck" "$opt_remote_head" "$opt_submodules" "$opt_hf_pr_refs" "$opt_github_pull_refs" "$opt_gitlab_mr_refs"
+printf 'after_batch: exit_after_batch=%s\n' "$opt_exit_after_batch"
 if [[ $defaults_present == true ]]; then
 printf 'run-option defaults: loaded from the config file; a choice was this-run only unless it was saved\n'
 else
@@ -4361,7 +4635,7 @@ for i in ${it_url[@]+"${!it_url[@]}"}; do
 src=""
 if [[ -n ${it_src[i]} ]]; then src=" (via creator line ${it_src[i]})"; fi
 printf '%s %s  %s  [%s]  %s%s  commits=%s  size=%s\n' \
-"$(verdict_emoji "${it_status[i]}")" "${it_status[i]}" "${it_action[i]}" "${it_cat[i]:--}" "${it_url[i]}" "$src" "${it_commits[i]}" "${it_size[i]}"
+"$(verdict_emoji "${it_status[i]}")" "${it_status[i]}" "${it_action[i]}" "${it_cat[i]:--}" "$(redact_one "${it_url[i]}")" "$src" "${it_commits[i]}" "${it_size[i]}"
 printf '    path  : %s\n' "${it_target[i]:--}"
 printf '    reason: %s\n' "${it_reason[i]}"
 if [[ -n ${it_skipped[i]} ]]; then
@@ -4399,7 +4673,7 @@ printf 'EXIT CODE: %s\n' "$code"
 printf '\nDEAD or refused links (comment them out yourself; passiveclone never edits your lists):\n'
 for i in ${it_url[@]+"${!it_url[@]}"}; do
 if [[ ${it_reason[i]} == DEAD* ]]; then
-printf '  line %s: %s\n' "${it_line[i]}" "${it_url[i]}"
+printf '  line %s: %s\n' "${it_line[i]}" "$(redact_one "${it_url[i]}")"
 fi
 done
 printf '\nlog: %s\n' "$log_file"
@@ -4423,6 +4697,7 @@ cat -- "$summary_file"
 }
 finish(){
 local code=$1
+if [[ $code -eq 0 ]]; then code=$run_exit; fi
 if [[ $routing_dirty == true ]]; then
 log_line "UNSAVED routing changes were DISCARDED: nothing was written to $config_file"
 log_line "  to keep a routing change, press [Enter] at directory config and let every check pass"
@@ -4488,13 +4763,17 @@ write_report "$code" "batch $batch_seq complete" || true
 if [[ $code -eq 1 || $run_exit -eq 1 ]]; then run_exit=1
 elif [[ $code -eq 2 || $run_exit -eq 2 ]]; then run_exit=2
 fi
+if [[ $opt_exit_after_batch == true ]]; then
+log_line "batch $batch_seq finished with code $code; log and summary saved; settings say exit after a batch"
+finish "$code"
+fi
 log_line "batch $batch_seq finished with code $code; log and summary saved; returning to the main menu"
 return 0
 }
 log_run_plan(){
 blank
 sep
-log_line "RUN PLAN: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs"
+log_line "RUN PLAN: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs exit_after_batch=$opt_exit_after_batch"
 if [[ $defaults_present == true ]]; then
 log_line "run-option defaults were loaded from $config_file; a choice is this-run only unless you saved it"
 else
@@ -4542,6 +4821,7 @@ end_batch "$code"
 }
 run_single(){
 local url idx answer t0 t1
+input_source_label="single URL"
 ask url "🔗 Repository or profile URL:"
 if [[ -z $url ]]; then
 log_line "no URL entered; nothing to do"
@@ -4550,7 +4830,7 @@ fi
 reset_items
 if ! parse_source_url "$url"; then
 add_item "$url" "" 1 ""
-preflight_text="PRE-FLIGHT REPORT: line 1 BAD INVALID URL $url"
+preflight_text="PRE-FLIGHT REPORT: line 1 BAD INVALID URL $(redact_one "$url")"
 log_plain "$preflight_text"
 end_batch 1
 return 0
@@ -4570,7 +4850,7 @@ add_item "$url" "$prompt_category_result" 1 ""
 idx=$(( ${#it_url[@]} - 1 ))
 probe_item "$idx"
 build_targets
-preflight_text="PRE-FLIGHT REPORT: line 1 $(verdict_name "${it_verdict[idx]}") ${it_reason[idx]} $url"
+preflight_text="PRE-FLIGHT REPORT: line 1 $(verdict_name "${it_verdict[idx]}") ${it_reason[idx]} $(redact_one "$url")"
 log_plain "$preflight_text"
 if [[ ${it_verdict[idx]} == "$verdict_bad" ]]; then
 ask answer "⚠️ This link was refused by the host (dead, private or gated).
@@ -4602,6 +4882,7 @@ end_batch "$(compute_exit)"
 }
 run_paste(){
 local tmp line had_header=false i
+input_source_label="paste"
 tmp=$(new_temp)
 blank
 sep
@@ -4646,6 +4927,7 @@ run_batch
 }
 run_file(){
 local path
+input_source_label="list file"
 while :; do
 ask path "📄 Path to your URL list file (~ is expanded). The file is READ-ONLY:"
 path=${path/#\~/$HOME}
@@ -4660,8 +4942,8 @@ fi
 log_line "file refused (invalid category headers); enter a different path"
 done
 if [[ ${#it_url[@]} -eq 0 ]]; then
-log_line "list file contains no URLs; nothing to do"
-finish 0
+log_line "list file contains no URLs; returning to the input menu"
+return 1
 fi
 log_line "loaded ${#it_url[@]} target lines from $path (passiveclone never writes your lists)"
 run_batch
@@ -4685,7 +4967,7 @@ ask choice "[Enter] no action here; choose [1], [2] or [3]
 case $choice in
 1) run_single; return 0 ;;
 2) if run_paste; then return 0; fi ;;
-3) run_file; return 0 ;;
+3) if run_file; then return 0; fi ;;
 0) return 0 ;;
 "") log_line "press 1, 2 or 3 to choose a source, 0 to go back, or q to quit" ;;
 *) log_line "please answer 0, 1, 2, 3 or q" ;;
@@ -4772,6 +5054,8 @@ ask choice "[Enter] start a batch
 [4] git references
 ---
 [5] diagnostics
+[6] settings (after a batch: exit or continue)
+[7] help (how to log in / get a token)
 [q] quit"
 case $choice in
 "")
@@ -4784,7 +5068,9 @@ fi ;;
 3) ask_submodules "main menu" ;;
 4) prompt_git_refs "main menu" ;;
 5) prompt_diagnostics "main menu" ;;
-*) log_line "please press Enter, or type 1-5 or q" ;;
+6) prompt_settings "main menu" ;;
+7) prompt_help "main menu" ;;
+*) log_line "please press Enter, or type 1-7 or q" ;;
 esac
 done
 }
