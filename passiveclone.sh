@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [ -z "${BASH_VERSINFO:-}" ] || [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
-printf 'FATAL: passiveclone requires Bash 4 or newer\n' >&2
+printf 'FATAL: passiveclone requires Bash 4 or newer
+' >&2
 exit 3
 fi
 if [[ -z ${HOME:-} ]]; then
-printf 'FATAL: HOME is not set; refusing to guess a download directory\n' >&2
+printf 'FATAL: HOME is not set; refusing to guess a download directory
+' >&2
 exit 3
 fi
 canonical_path(){
@@ -51,6 +53,7 @@ opt_hf_pr_refs=true
 opt_github_pull_refs=true
 opt_gitlab_mr_refs=true
 opt_exit_after_batch=true
+opt_clone_mode=archive
 declare -A saved_default=()
 defaults_present=false
 runid=$(date +%Y%m%d-%H%M%S)-$$
@@ -100,12 +103,18 @@ declare -a active_roots=()
 declare -A root_lock_fd=()
 declare -A root_device=()
 declare -A root_repo=()
-log_line(){ printf '%s %s\n' "$(date '+%H:%M:%S')" "$*"; }
-log_plain(){ printf '%s\n' "$*"; }
-blank(){ printf '\n'; }
-sep(){ printf '%s\n' "--------------------------------------------------------------------------------"; }
-sep_double(){ printf '%s\n' "================================================================================"; }
-log_section(){ blank; sep_double; printf '%s\n' "$*"; sep_double; }
+log_line(){ printf '%s %s
+' "$(date '+%H:%M:%S')" "$*"; }
+log_plain(){ printf '%s
+' "$*"; }
+blank(){ printf '
+'; }
+sep(){ printf '%s
+' "--------------------------------------------------------------------------------"; }
+sep_double(){ printf '%s
+' "================================================================================"; }
+log_section(){ blank; sep_double; printf '%s
+' "$*"; sep_double; }
 clip(){
 local s=$1 n=$2
 if [[ ${#s} -gt $n ]]; then
@@ -143,12 +152,17 @@ for w in "${ws[@]}"; do
 out+=$(printf '%*s' "$((w+2))" '' | tr ' ' '-')
 out+="+"
 done
-printf '%s\n' "$out"
+printf '%s
+' "$out"
 }
-hrow(){ printf '| %-20s | %-7s | %-11s | %-40s |\n' "$1" "$2" "$3" "$4"; }
-trow(){ printf '| %-14s | %-9s | %-52s |\n' "$1" "$2" "$3"; }
-drow(){ printf '| %-24s | %-58s |\n' "$1" "$2"; }
-srow(){ printf '| %-4s | %-26s | %-50s |\n' "$1" "$2" "$3"; }
+hrow(){ printf '| %-20s | %-7s | %-11s | %-40s |
+' "$1" "$2" "$3" "$4"; }
+trow(){ printf '| %-14s | %-9s | %-52s |
+' "$1" "$2" "$3"; }
+drow(){ printf '| %-24s | %-58s |
+' "$1" "$2"; }
+srow(){ printf '| %-4s | %-26s | %-50s |
+' "$1" "$2" "$3"; }
 trim_whitespace(){
 local s=$1
 s=${s//$'\r'/}
@@ -160,7 +174,8 @@ ask(){
 local ask_var=$1 ask_text=$2 ask_ans
 while :; do
 blank
-printf '%s\n' "$ask_text"
+printf '%s
+' "$ask_text"
 printf '> '
 if ! IFS= read -r ask_ans; then
 log_line "input stream closed (EOF) at a prompt; refusing to hang"
@@ -254,11 +269,13 @@ fi
 if [[ $line =~ ://[A-Za-z0-9_.-]{20,}@ ]]; then
 line=${line//${BASH_REMATCH[0]}/://***REDACTED***@}
 fi
-printf '%s\n' "$line"
+printf '%s
+' "$line"
 done
 }
 redact_one(){
-printf '%s\n' "$1" | redact_secrets
+printf '%s
+' "$1" | redact_secrets
 }
 run_logged_capture(){
 local out=$1
@@ -278,7 +295,8 @@ fi
 }
 init_logging(){
 if ! tmp_root=$(mktemp -d "$(join_path "$tmp_base" "passiveclone.XXXXXXXX")"); then
-printf 'FATAL: cannot create a temp directory\n' >&2
+printf 'FATAL: cannot create a temp directory
+' >&2
 exit 3
 fi
 log_file=$tmp_root/passiveclone-$runid.log
@@ -527,7 +545,9 @@ return 0
 stamp_marker(){
 local m=$1
 if [[ -f $m ]]; then return 0; fi
-if ! printf 'passiveclone-archive\ncreated=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" > "$m"; then
+if ! printf 'passiveclone-archive
+created=%s
+' "$(date '+%Y-%m-%d %H:%M:%S')" > "$m"; then
 log_line "refuse: cannot write the archive marker: $m"
 return 1
 fi
@@ -665,7 +685,7 @@ return 0
 }
 lock_owner_pid=""
 config_lock_fd=""
-declare -a default_order=(fsck lfs_fsck submodule_fsck remote_head submodules hf_pr_refs github_pull_refs gitlab_mr_refs exit_after_batch)
+declare -a default_order=(fsck lfs_fsck submodule_fsck remote_head submodules hf_pr_refs github_pull_refs gitlab_mr_refs exit_after_batch clone_mode)
 declare -A default_var=() default_builtin=() default_label=()
 default_var[fsck]=opt_fsck
 default_var[lfs_fsck]=opt_lfs_fsck
@@ -676,6 +696,7 @@ default_var[hf_pr_refs]=opt_hf_pr_refs
 default_var[github_pull_refs]=opt_github_pull_refs
 default_var[gitlab_mr_refs]=opt_gitlab_mr_refs
 default_var[exit_after_batch]=opt_exit_after_batch
+default_var[clone_mode]=opt_clone_mode
 default_builtin[fsck]=true
 default_builtin[lfs_fsck]=true
 default_builtin[submodule_fsck]=true
@@ -685,6 +706,7 @@ default_builtin[hf_pr_refs]=true
 default_builtin[github_pull_refs]=true
 default_builtin[gitlab_mr_refs]=true
 default_builtin[exit_after_batch]=true
+default_builtin[clone_mode]=archive
 default_label[fsck]="git fsck: history and objects"
 default_label[lfs_fsck]="git lfs fsck: re-hash every stored binary"
 default_label[submodule_fsck]="submodule fsck: recursive gitlink objects"
@@ -694,6 +716,7 @@ default_label[hf_pr_refs]="Hugging Face refs/pr/*"
 default_label[github_pull_refs]="GitHub refs/pull/*/head"
 default_label[gitlab_mr_refs]="GitLab refs/merge-requests/*/head"
 default_label[exit_after_batch]="exit after a batch (off = return to the main menu)"
+default_label[clone_mode]="clone mode: archive | standard | shallow"
 lock_root(){
 local root=$1 fd
 lock_owner_pid=""
@@ -702,7 +725,10 @@ log_line "refuse: cannot open the lock file under: $root"
 return 2
 fi
 if flock -n "$fd"; then
-printf 'pid=%s\nstarted=%s\nrunid=%s\n' "$$" "$start_stamp" "$runid" >&"$fd"
+printf 'pid=%s
+started=%s
+runid=%s
+' "$$" "$start_stamp" "$runid" >&"$fd"
 root_lock_fd[$root]=$fd
 return 0
 fi
@@ -813,19 +839,34 @@ return 1
 fi
 tmp=$config_file.tmp.$$
 {
-printf '# passiveclone configuration (machine-local state, not part of the script)\n'
-printf '# written by passiveclone build %s at %s\n' "$build_id" "$(date '+%Y-%m-%d %H:%M:%S')"
-printf '# you never need to edit this file by hand: every key is set from the menus\n'
-printf '# a save regenerates the whole file; comments and unknown keys are not preserved\n'
-printf '# routing keys are written ONLY by the directory config menu, after every directory check passes\n'
-printf '# default_* keys are run-option preferences, written the moment you save them\n'
-printf '# download_dir : root for every host not assigned to a slot\n'
-printf '# slotN_dir    : root for slot N (1-10)\n'
-printf '# slotN_hosts  : comma-separated hosts assigned to slot N\n'
-printf '# slotN_logdir : optional log directory for slot N (perslot mode)\n'
-printf '# log_mode     : default | single | perslot\n'
-printf '# log_dir      : custom log directory when log_mode=single\n'
-printf '# default_<option> : true|false saved default for a run option\n'
+printf '# passiveclone configuration (machine-local state, not part of the script)
+'
+printf '# written by passiveclone build %s at %s
+' "$build_id" "$(date '+%Y-%m-%d %H:%M:%S')"
+printf '# you never need to edit this file by hand: every key is set from the menus
+'
+printf '# a save regenerates the whole file; comments and unknown keys are not preserved
+'
+printf '# routing keys are written ONLY by the directory config menu, after every directory check passes
+'
+printf '# default_* keys are run-option preferences, written the moment you save them
+'
+printf '# download_dir : root for every host not assigned to a slot
+'
+printf '# slotN_dir    : root for slot N (1-10)
+'
+printf '# slotN_hosts  : comma-separated hosts assigned to slot N
+'
+printf '# slotN_logdir : optional log directory for slot N (perslot mode)
+'
+printf '# log_mode     : default | single | perslot
+'
+printf '# log_dir      : custom log directory when log_mode=single
+'
+printf '# default_<option> : true|false saved default for a run option
+'
+printf '# default_clone_mode : archive | standard | shallow saved clone mode
+'
 if [[ -f $config_file ]]; then
 while IFS= read -r line || [[ -n $line ]]; do
 line=$(trim_whitespace "$line")
@@ -835,12 +876,14 @@ k=$(trim_whitespace "${line%%=*}")
 case $k in
 default_*) continue ;;
 esac
-printf '%s\n' "$line"
+printf '%s
+' "$line"
 kept=$((kept+1))
 done < "$config_file"
 fi
 for n in "${default_order[@]}"; do
-if [[ -n ${saved_default[$n]:-} ]]; then printf 'default_%s=%s\n' "$n" "${saved_default[$n]}"; fi
+if [[ -n ${saved_default[$n]:-} ]]; then printf 'default_%s=%s
+' "$n" "${saved_default[$n]}"; fi
 done
 } > "$tmp" || { config_lock_release; log_line "cannot write the config file: $tmp"; return 1; }
 if ! mv -f -- "$tmp" "$config_file"; then
@@ -861,7 +904,8 @@ log_plain "⚙️ SAVED RUN-OPTION DEFAULTS — what [Enter] keeps on future run
 log_plain "  file: $config_file"
 blank
 for n in "${default_order[@]}"; do
-printf '  %-18s %-6s %-19s %s\n' "$n" "$(default_value "$n")" "$(default_marker "$n")" "${default_label[$n]}"
+printf '  %-18s %-9s %-19s %s
+' "$n" "$(default_value "$n")" "$(default_marker "$n")" "${default_label[$n]}"
 done
 blank
 log_plain "  [saved default]    this exact value is in the config file"
@@ -977,30 +1021,52 @@ return 1
 fi
 tmp=$config_file.tmp.$$
 {
-printf '# passiveclone configuration (machine-local state, not part of the script)\n'
-printf '# written by passiveclone build %s at %s\n' "$build_id" "$(date '+%Y-%m-%d %H:%M:%S')"
-printf '# you never need to edit this file by hand: every key is set from the menus\n'
-printf '# a save regenerates the whole file; comments and unknown keys are not preserved\n'
-printf '# routing keys are written ONLY by the directory config menu, after every directory check passes\n'
-printf '# default_* keys are run-option preferences, written the moment you save them\n'
-printf '# download_dir : root for every host not assigned to a slot\n'
-printf '# slotN_dir    : root for slot N (1-10)\n'
-printf '# slotN_hosts  : comma-separated hosts assigned to slot N\n'
-printf '# slotN_logdir : optional log directory for slot N (perslot mode)\n'
-printf '# log_mode     : default | single | perslot\n'
-printf '# log_dir      : custom log directory when log_mode=single\n'
-printf '# default_<option> : true|false saved default for a run option\n'
-printf 'download_dir=%s\n' "$route_default_dir"
+printf '# passiveclone configuration (machine-local state, not part of the script)
+'
+printf '# written by passiveclone build %s at %s
+' "$build_id" "$(date '+%Y-%m-%d %H:%M:%S')"
+printf '# you never need to edit this file by hand: every key is set from the menus
+'
+printf '# a save regenerates the whole file; comments and unknown keys are not preserved
+'
+printf '# routing keys are written ONLY by the directory config menu, after every directory check passes
+'
+printf '# default_* keys are run-option preferences, written the moment you save them
+'
+printf '# download_dir : root for every host not assigned to a slot
+'
+printf '# slotN_dir    : root for slot N (1-10)
+'
+printf '# slotN_hosts  : comma-separated hosts assigned to slot N
+'
+printf '# slotN_logdir : optional log directory for slot N (perslot mode)
+'
+printf '# log_mode     : default | single | perslot
+'
+printf '# log_dir      : custom log directory when log_mode=single
+'
+printf '# default_<option> : true|false saved default for a run option
+'
+printf '# default_clone_mode : archive | standard | shallow saved clone mode
+'
+printf 'download_dir=%s
+' "$route_default_dir"
 n=${#slot_dir[@]}
 for (( i=0; i<n; i++ )); do
-printf 'slot%d_dir=%s\n' "$((i+1))" "${slot_dir[i]}"
-printf 'slot%d_hosts=%s\n' "$((i+1))" "${slot_hosts[i]}"
-if [[ -n ${slot_logdir[i]:-} ]]; then printf 'slot%d_logdir=%s\n' "$((i+1))" "${slot_logdir[i]}"; fi
+printf 'slot%d_dir=%s
+' "$((i+1))" "${slot_dir[i]}"
+printf 'slot%d_hosts=%s
+' "$((i+1))" "${slot_hosts[i]}"
+if [[ -n ${slot_logdir[i]:-} ]]; then printf 'slot%d_logdir=%s
+' "$((i+1))" "${slot_logdir[i]}"; fi
 done
-printf 'log_mode=%s\n' "$log_mode"
-if [[ -n $log_single_dir ]]; then printf 'log_dir=%s\n' "$log_single_dir"; fi
+printf 'log_mode=%s
+' "$log_mode"
+if [[ -n $log_single_dir ]]; then printf 'log_dir=%s
+' "$log_single_dir"; fi
 for i in "${default_order[@]}"; do
-if [[ -n ${saved_default[$i]:-} ]]; then printf 'default_%s=%s\n' "$i" "${saved_default[$i]}"; fi
+if [[ -n ${saved_default[$i]:-} ]]; then printf 'default_%s=%s
+' "$i" "${saved_default[$i]}"; fi
 done
 } > "$tmp" || { config_lock_release; log_line "cannot write the config file: $tmp"; return 1; }
 if ! mv -f -- "$tmp" "$config_file"; then
@@ -1052,6 +1118,11 @@ slot*_logdir) idx=${k#slot}; idx=${idx%_logdir}; if is_number "$idx" && [[ $idx 
 default_*)
 k2=${k#default_}
 case $k2 in
+clone_mode)
+case $v in
+archive|standard|shallow) saved_default[$k2]=$v ;;
+*) log_line "config: ignoring bad default_clone_mode '$v' (expected archive|standard|shallow); the built-in default is used" ;;
+esac ;;
 fsck|lfs_fsck|submodule_fsck|remote_head|submodules|hf_pr_refs|github_pull_refs|gitlab_mr_refs|exit_after_batch)
 case $v in
 true|false) saved_default[$k2]=$v ;;
@@ -1099,7 +1170,7 @@ return 0
 print_banner(){
 log_section "🚀 passiveclone — prompt-only full-history git cloner"
 log_line "build: $build_id | runid: $runid | started: $start_stamp"
-log_plain "Guarantees: full commit history, real bytes for the current checkout, zero local commits."
+log_plain "Guarantees are per clone mode: archive = full history + all refs + real bytes; standard = stock git clone; shallow = latest commit only."
 log_plain "Fail closed: unknown is never success; a skipped check is SKIPPED, never verified."
 log_plain "Verdicts: OK / BAD / NETWORK-SKIP / UNKNOWN. Your list files are read-only."
 log_plain "Every prompt accepts [q] to quit gracefully; the log and summary are always saved."
@@ -1360,13 +1431,15 @@ log_plain "  until then passiveclone uses the built-in default: $builtin_downloa
 else
 while IFS= read -r line || [[ -n $line ]]; do
 n=$((n+1))
-printf '%4d  %s\n' "$n" "$line"
+printf '%4d  %s
+' "$n" "$line"
 done < "$config_file"
 blank
 log_plain "  keys: download_dir = root for unassigned hosts"
 log_plain "        slotN_dir / slotN_hosts / slotN_logdir = routing slot N (1-10)"
 log_plain "        log_mode = default | single | perslot   |   log_dir = custom log dir (single mode)"
 log_plain "        default_<option> = true|false saved run-option default (see [9] for the list)"
+log_plain "        default_clone_mode = archive | standard | shallow saved clone mode (see [8] at the main menu)"
 log_plain "  a routing save regenerates the whole file: comments and unknown keys are not preserved."
 log_plain "  a defaults save copies the routing lines verbatim; it never writes an unvalidated path."
 fi
@@ -1582,11 +1655,14 @@ done
 if [[ $found -ge 0 ]]; then
 mark="[NOT SAVED]"
 if [[ $config_present == true ]] && slot_saved "${slot_dir[found]}" "${slot_hosts[found]}" "${slot_logdir[found]:-}"; then mark="[saved]"; fi
-printf '  [%d] [x] %-16s -> %s   %s\n' "$idx" "$h" "$(display_path "${slot_dir[found]}")" "$mark"
+printf '  [%d] [x] %-16s -> %s   %s
+' "$idx" "$h" "$(display_path "${slot_dir[found]}")" "$mark"
 elif [[ $grouped -ge 0 ]]; then
-printf '  [%d] [x] %-16s -> %s   (grouped in slot %d)\n' "$idx" "$h" "$(display_path "${slot_dir[grouped]}")" "$((grouped+1))"
+printf '  [%d] [x] %-16s -> %s   (grouped in slot %d)
+' "$idx" "$h" "$(display_path "${slot_dir[grouped]}")" "$((grouped+1))"
 else
-printf '  [%d] [ ] %-16s -> %s   (default)\n' "$idx" "$h" "$(display_path "$route_default_dir")"
+printf '  [%d] [ ] %-16s -> %s   (default)
+' "$idx" "$h" "$(display_path "$route_default_dir")"
 fi
 done
 ask a "[Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
@@ -1669,7 +1745,8 @@ for (( i=0; i<n; i++ )); do
 r=${slot_dir[i]}
 if [[ -z ${seen[$r]:-} ]]; then out+=("$r"); seen[$r]=1; fi
 done
-printf '%s\n' "${out[@]}"
+printf '%s
+' "${out[@]}"
 }
 acquire_all_locks(){
 local root rc choice waited
@@ -1797,7 +1874,7 @@ mark="[this run only]"
 else
 mark=$(routing_marker "$route_default_dir" "$saved_download_dir")
 fi
-log_plain "  roots: default $(display_path "$route_default_dir") | slots ${#slot_dir[@]} | log $log_mode   $mark"
+log_plain "  roots: default $(display_path "$route_default_dir") | slots ${#slot_dir[@]} | log $log_mode | clone $opt_clone_mode   $mark"
 }
 prompt_download_dirs(){
 local a p
@@ -1899,14 +1976,18 @@ blank
 sep_double
 log_plain "🧪 VERIFICATION CHECKS — four independent checks; all ON by default"
 sep
-printf '  [1] %-32s %-3s %-19s %s\n' "git fsck (history + objects)" "$(onoff "$opt_fsck")" "$(default_marker fsck)" "cost: seconds"
-printf '  [2] %-32s %-3s %-19s %s\n' "git lfs fsck (payload hashes)" "$(onoff "$opt_lfs_fsck")" "$(default_marker lfs_fsck)" "cost: re-reads EVERY stored binary"
-printf '  [3] %-32s %-3s %-19s %s\n' "submodule fsck (recursive)" "$(onoff "$opt_submodule_fsck")" "$(default_marker submodule_fsck)" "cost: scales with submodule count"
-printf '  [4] %-32s %-3s %-19s %s\n' "live remote HEAD comparison" "$(onoff "$opt_remote_head")" "$(default_marker remote_head)" "cost: one ls-remote; needs network"
+printf '  [1] %-32s %-3s %-19s %s
+' "git fsck (history + objects)" "$(onoff "$opt_fsck")" "$(default_marker fsck)" "cost: seconds"
+printf '  [2] %-32s %-3s %-19s %s
+' "git lfs fsck (payload hashes)" "$(onoff "$opt_lfs_fsck")" "$(default_marker lfs_fsck)" "cost: re-reads EVERY stored binary"
+printf '  [3] %-32s %-3s %-19s %s
+' "submodule fsck (recursive)" "$(onoff "$opt_submodule_fsck")" "$(default_marker submodule_fsck)" "cost: scales with submodule count"
+printf '  [4] %-32s %-3s %-19s %s
+' "live remote HEAD comparison" "$(onoff "$opt_remote_head")" "$(default_marker remote_head)" "cost: one ls-remote; needs network"
 blank
 log_plain "  always ON, never toggleable: the pointer truth scan and the local assertions"
 log_plain "  (shallow state, HEAD resolvable, commit count). They are free, and they are"
-log_plain "  where a SHALLOW archive is caught."
+log_plain "  where a SHALLOW archive is caught in archive/standard mode; shallow mode expects depth 1."
 log_plain "  [2] is the expensive one: on a 951 GB archive it took 49 minutes while [1] took"
 log_plain "  1 second. Turn OFF only what you do not want to pay for."
 if [[ $opt_submodules != true ]]; then
@@ -2141,6 +2222,70 @@ case $a in
 *) log_line "please press Enter, or type 0-4 or q"; continue ;;
 esac
 log_line "after a batch this run: $(after_batch_label)"
+done
+}
+clone_mode_label(){
+case ${1:-} in
+archive) printf 'archive (full history + all refs + real bytes, verified)' ;;
+standard) printf 'standard (stock git clone: full history, branches + tags; no PR/MR refs)' ;;
+shallow) printf 'shallow (latest commit of the default branch only; NOT an archive)' ;;
+*) printf 'unknown' ;;
+esac
+}
+clone_mode_active(){
+if [[ $opt_clone_mode == "$1" ]]; then printf ' (active)'; fi
+}
+clone_mode_warning(){
+case ${1:-} in
+standard)
+log_line "standard mode: new clones fetch stock git refs only (no PR/MR refs, no local branch mirrors)."
+log_line "existing archives are NEVER downgraded: full history and archived PR/MR refs are preserved on update." ;;
+shallow)
+log_line "⚠️ shallow mode is NOT an archive: new clones fetch only the latest commit of the default branch."
+log_line "   history, other branches and PR/MR refs are absent; completing them later requires upstream to still exist."
+log_line "   existing full archives are NEVER truncated: they update with full history (never downgrade)."
+log_line "   on HF repos the weights dominate: shallow saves git history, not model bytes." ;;
+esac
+return 0
+}
+prompt_clone_mode(){
+local a back=${1:-main menu}
+while :; do
+blank
+sep_double
+log_plain "🧬 CLONE MODE — how much of each repository is fetched"
+sep
+context_line
+log_plain "  [1] archive  : full history, all branches + tags + PR/MR refs, local branch mirrors, real bytes, verified$(clone_mode_active archive)"
+log_plain "  [2] standard : stock git clone — full history, all branches + tags, one checkout; no PR/MR refs, no branch mirrors$(clone_mode_active standard)"
+log_plain "  [3] shallow  : latest commit of the default branch only (--depth 1); NOT an archive$(clone_mode_active shallow)"
+log_plain "  current: $opt_clone_mode   $(default_marker clone_mode)"
+log_plain "  materialization and verification run in EVERY mode: real bytes and proof are never optional by mode."
+log_plain "  modes apply to NEW clones only: an existing repo is never downgraded (history and archived refs are preserved;"
+log_plain "  archive mode heals a shallow repo, shallow mode never truncates a full one)."
+log_plain "  SAVE TIMING: a run-option default is written the moment you choose 'and SAVE as default'."
+ask a "[Enter] keep current: $opt_clone_mode
+---
+[1] archive (this run only)
+[2] standard (this run only)
+[3] shallow (this run only)
+[4] archive, and SAVE as default
+[5] standard, and SAVE as default
+[6] shallow, and SAVE as default
+---
+[0] back to $back
+[q] quit"
+case $a in
+""|0) return 0 ;;
+1) opt_clone_mode=archive ;;
+2) opt_clone_mode=standard; clone_mode_warning standard ;;
+3) opt_clone_mode=shallow; clone_mode_warning shallow ;;
+4) save_default clone_mode archive ;;
+5) save_default clone_mode standard; clone_mode_warning standard ;;
+6) save_default clone_mode shallow; clone_mode_warning shallow ;;
+*) log_line "please press Enter, or type 0-6 or q"; continue ;;
+esac
+log_line "clone mode this run: $opt_clone_mode ($(clone_mode_label "$opt_clone_mode"))"
 done
 }
 prompt_help(){
@@ -2791,12 +2936,15 @@ fi
 done
 build_targets
 local table=""
-table+="PRE-FLIGHT REPORT:"$'\n'
-table+="LINE  VERDICT  REASON  URL"$'\n'
+table+="PRE-FLIGHT REPORT:"$'
+'
+table+="LINE  VERDICT  REASON  URL"$'
+'
 for i in ${it_url[@]+"${!it_url[@]}"}; do
 vn=$(verdict_name "${it_verdict[i]}")
 if [[ ${it_kind[i]} == "creator" || ${it_kind[i]} == "page" ]]; then vn=${it_status[i]}; fi
-table+="${it_line[i]}  $vn  ${it_reason[i]}  $(redact_one "${it_url[i]}")"$'\n'
+table+="${it_line[i]}  $vn  ${it_reason[i]}  $(redact_one "${it_url[i]}")"$'
+'
 if [[ ${it_kind[i]} == "repo" && ${it_verdict[i]} -ne $verdict_ok && ${it_action[i]} != "skipped" ]]; then
 problems=$((problems+1))
 fi
@@ -2819,7 +2967,8 @@ local repo=$1 inv entry mode rel file sig count=0
 local -a pending=()
 inv=$(new_temp)
 if ! git -C "$repo" ls-files -s -z > "$inv" 2>/dev/null; then
-printf -- '-1\n'
+printf -- '-1
+'
 return "$verdict_unknown"
 fi
 while IFS= read -r -d '' entry; do
@@ -2843,15 +2992,18 @@ count=$((count+1))
 pending+=("$rel") ;;
 esac
 done < "$inv"
-printf '%s\n' "$count"
+printf '%s
+' "$count"
 for rel in ${pending[@]+"${pending[@]}"}; do
-printf 'POINTER\t%s\n' "$rel"
+printf 'POINTER\t%s
+' "$rel"
 done
 if [[ $count -eq 0 ]]; then return "$verdict_ok"; fi
 return "$verdict_bad"
 }
 scan_count(){
-local first=${1%%$'\n'*}
+local first=${1%%$'
+'*}
 if [[ $first == "-1" ]]; then
 printf -- '-1'
 elif is_number "$first"; then
@@ -2873,19 +3025,24 @@ return 0
 }
 clone_fresh(){
 local auth=$1 target=$2 clean=$3 out rc=0 v=0
+local -a mode_args=()
 out=$(new_temp)
 if [[ $auth == "$clean" ]]; then
 auth_used=false
 else
 auth_used=true
 fi
-log_line "clone: smudge OFF on EVERY host, full history, all branches and tags"
+case $opt_clone_mode in
+archive) mode_args=(--no-single-branch); log_line "clone: archive mode - smudge OFF, full history, all branches and tags" ;;
+standard) log_line "clone: standard mode - smudge OFF, stock git clone ref scope (full history, branches and tags; no PR/MR refs)" ;;
+shallow) mode_args=(--depth 1); log_line "clone: shallow mode - smudge OFF, latest commit of the default branch only (--depth 1, single branch); NOT an archive" ;;
+esac
 log_line "clone URL (clean form): $clean"
 log_line "authenticated fetch: $auth_used"
 log_line "clone target: $target"
 log_line "git's own percentage progress (Receiving objects / Resolving deltas) streams below as it runs"
 run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=1 git "${git_rewrite_args[@]}" "${smudge_off_args[@]}" \
-clone --no-single-branch --verbose --progress -- "$auth" "$target" || rc=$?
+clone ${mode_args[@]+"${mode_args[@]}"} --verbose --progress -- "$auth" "$target" || rc=$?
 if [[ $rc -ne 0 ]]; then
 classify_failure "$rc" "$out" || v=$?
 log_line "clone failed (exit $rc): $(verdict_name "$v")"
@@ -2896,7 +3053,11 @@ if ! git -C "$target" rev-parse --verify HEAD >/dev/null 2>&1; then
 log_line "clone exited 0 but HEAD does not resolve: BAD (an empty husk is not success)"
 return "$verdict_bad"
 fi
+if [[ $opt_clone_mode == shallow ]]; then
+log_line "clone complete: depth-1 history present (current commit only), binaries are still pointers at this stage"
+else
 log_line "clone complete: full history present, binaries are still pointers at this stage"
+fi
 return "$verdict_ok"
 }
 discover_default_branch(){
@@ -2942,11 +3103,69 @@ if [[ $opt_gitlab_mr_refs == true ]]; then printf '%s' '+refs/merge-requests/*/h
 esac
 return 0
 }
+extra_refs_present(){
+local repo=$1 host=$2 ns="" found
+case $host in
+huggingface.co) ns=pr ;;
+github.com) ns=pull ;;
+gitlab.com) ns=mr ;;
+*) return 0 ;;
+esac
+found=$(git -C "$repo" for-each-ref --count=1 --format='%(refname)' "refs/remotes/origin/$ns" 2>/dev/null) || found="UNKNOWN"
+if [[ -n $found ]]; then
+case $host in
+huggingface.co) printf '%s' '+refs/pr/*:refs/remotes/origin/pr/*' ;;
+github.com) printf '%s' '+refs/pull/*/head:refs/remotes/origin/pull/*' ;;
+gitlab.com) printf '%s' '+refs/merge-requests/*/head:refs/remotes/origin/mr/*' ;;
+esac
+fi
+return 0
+}
 history_sync(){
-local repo=$1 host=$2 out rc=0 v=0 shallow listing b current spec made=0
+local repo=$1 host=$2 out rc=0 v=0 shallow listing b current spec made=0 preserve=""
 local -a specs=()
 out=$(new_temp)
 spec=$(extra_refspec_for_host "$host")
+if [[ $opt_clone_mode != archive ]]; then
+spec=""
+fi
+shallow=$(git -C "$repo" rev-parse --is-shallow-repository 2>/dev/null) || shallow=""
+if [[ $shallow != "true" && $shallow != "false" ]]; then
+log_line "shallow state unreadable: UNKNOWN (never assumed false)"
+return "$verdict_unknown"
+fi
+if [[ $opt_clone_mode == shallow && $shallow == "true" ]]; then
+discover_default_branch "$repo"
+if ! git -C "$repo" rev-parse --verify --quiet "refs/remotes/origin/$default_branch" >/dev/null 2>&1; then
+log_line "discovered default branch has no remote ref: BAD"
+return "$verdict_bad"
+fi
+log_line "history sync (shallow): fetch --depth 1 --prune origin +refs/heads/$default_branch:refs/remotes/origin/$default_branch"
+log_line "shallow mode: current commit only; the previous tip becomes unreachable (this is NOT a full-history archive)"
+rc=0
+run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" "${git_rewrite_args[@]}" fetch --depth 1 --prune origin "+refs/heads/$default_branch:refs/remotes/origin/$default_branch" || rc=$?
+if [[ $rc -ne 0 ]]; then
+classify_failure "$rc" "$out" || v=$?
+log_line "shallow history fetch failed (exit $rc): $(verdict_name "$v")"
+return "$v"
+fi
+shallow=$(git -C "$repo" rev-parse --is-shallow-repository 2>/dev/null) || shallow=""
+if [[ $shallow != "true" ]]; then
+log_line "shallow state after fetch is not shallow: UNKNOWN (fail closed)"
+return "$verdict_unknown"
+fi
+return "$verdict_ok"
+fi
+if [[ $opt_clone_mode == shallow && $shallow == "false" ]]; then
+log_line "shallow mode applies to NEW clones only: this repo already has full history; updating without truncation (never downgrade)"
+fi
+if [[ $opt_clone_mode != archive && -z $spec ]]; then
+preserve=$(extra_refs_present "$repo" "$host")
+if [[ -n $preserve ]]; then
+spec=$preserve
+log_line "preservation: this repo already carries PR/MR refs for $host; keeping them in the fetch (standard/shallow mode never deletes archived refs)"
+fi
+fi
 specs=('+refs/heads/*:refs/remotes/origin/*')
 if [[ -n $spec ]]; then
 specs+=("$spec")
@@ -2957,7 +3176,9 @@ log_line "history sync: fetch --prune --tags origin +refs/heads/*:refs/remotes/o
 log_line "extra refs: none enabled for this host this run"
 case $host in
 huggingface.co|github.com|gitlab.com)
-log_line "note: --prune also removes pr/pull/mr refs an earlier run archived with extras enabled" ;;
+if [[ $opt_clone_mode == archive ]]; then
+log_line "note: --prune also removes pr/pull/mr refs an earlier run archived with extras enabled"
+fi ;;
 esac
 fi
 run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" "${git_rewrite_args[@]}" \
@@ -3002,6 +3223,7 @@ if ! git -C "$repo" rev-parse --verify --quiet "refs/remotes/origin/$default_bra
 log_line "discovered default branch has no remote ref: BAD"
 return "$verdict_bad"
 fi
+if [[ $opt_clone_mode == archive ]]; then
 current=$(git -C "$repo" symbolic-ref --short -q HEAD 2>/dev/null) || current=""
 listing=$(new_temp)
 if ! git -C "$repo" for-each-ref --format='%(refname:strip=3)' refs/remotes/origin > "$listing" 2>/dev/null; then
@@ -3020,6 +3242,9 @@ log_line "WARNING: could not create local branch $b"
 fi
 done < "$listing"
 log_line "local branches created/refreshed for offline browsing: $made"
+else
+log_line "local branch mirroring: archive mode only; skipped in $opt_clone_mode mode (existing local branches are never deleted)"
+fi
 return "$verdict_ok"
 }
 hf_refresh_stale(){
@@ -3037,7 +3262,8 @@ case $ptr in
 "version https://git-lfs.github.com/spec/v1"*) : ;;
 *) continue ;;
 esac
-want=$(printf '%s\n' "$ptr" | sed -n 's/^size \([0-9][0-9]*\)$/\1/p' | head -n 1)
+want=$(printf '%s
+' "$ptr" | sed -n 's/^size \([0-9][0-9]*\)$/\1/p' | head -n 1)
 if ! is_number "$want"; then continue; fi
 got=$(stat -c %s -- "$repo/$rel" 2>/dev/null) || continue
 if [[ $got != "$want" ]]; then
@@ -3067,7 +3293,11 @@ history_sync "$repo" "$host" || v=$?
 if [[ $v -ne $verdict_ok ]]; then return "$v"; fi
 if [[ -z $rev_before ]] || ! git -C "$repo" merge-base "$rev_before" "refs/remotes/origin/$default_branch" >/dev/null 2>&1; then
 repaired=true
+if [[ $opt_clone_mode == shallow ]]; then
+log_line "shallow rollover: the previous tip is not in the new shallow history; resetting to the current upstream tip"
+else
 log_line "fake-root detected: local history shares no merge-base with upstream; resetting to real upstream"
+fi
 fi
 rev_before=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || rev_before=""
 rc=0
@@ -3110,7 +3340,11 @@ fi
 if [[ $repaired == true ]]; then
 git -C "$repo" reflog expire --expire=now --all >/dev/null 2>&1 || true
 git -C "$repo" gc --prune=now --quiet >/dev/null 2>&1 || true
+if [[ $opt_clone_mode == shallow ]]; then
+log_line "shallow rollover: unreachable objects expired and pruned (the old tip is gone by design in shallow mode)"
+else
 log_line "REPAIRED: fake local objects expired and pruned (reported as repaired, never as a re-download)"
+fi
 fi
 rev_after=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || rev_after=""
 if [[ -n $rev_before && -n $rev_after && $rev_before != "$rev_after" ]]; then
@@ -3210,7 +3444,8 @@ mkdir -p -- "$gitdir/info" 2>/dev/null || true
 exclude=$gitdir/info/exclude
 touch -- "$exclude" 2>/dev/null || true
 if ! grep -qxF '.cache/' -- "$exclude" 2>/dev/null; then
-printf '.cache/\n' >> "$exclude" 2>/dev/null || log_line "WARNING: could not write the local exclude file"
+printf '.cache/
+' >> "$exclude" 2>/dev/null || log_line "WARNING: could not write the local exclude file"
 fi
 log_line "download cache hidden via the repo's LOCAL exclude file (never a tracked ignore file)"
 return 0
@@ -3394,7 +3629,7 @@ current_index=$idx
 log_line "host=$host type=$url_kind category=${it_cat[idx]:-<none>} root=$root"
 log_line "git URL (clean): $clean"
 log_line "destination: $target"
-log_line "run options: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs exit_after_batch=$opt_exit_after_batch"
+log_line "run options: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs exit_after_batch=$opt_exit_after_batch clone_mode=$opt_clone_mode"
 if ! target_within_root "$target" "$root"; then
 log_line "refuse: resolved target escapes the repo root"
 it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="target escapes repo root"
@@ -3559,6 +3794,9 @@ if [[ -n ${it_skipped[idx]} ]]; then
 it_reason[idx]="passed enabled checks; SKIPPED: ${it_skipped[idx]}"
 else
 it_reason[idx]="verified complete"
+fi
+if [[ $opt_clone_mode != archive ]]; then
+it_reason[idx]="${it_reason[idx]} ($opt_clone_mode mode scope; not a full-history archive)"
 fi
 elif [[ -z ${it_reason[idx]} || ${it_reason[idx]} == "parsed" || ${it_reason[idx]} == "probe OK" ]]; then
 it_reason[idx]="verification did not prove completeness"
@@ -3727,14 +3965,18 @@ v_commits=${commits:-unknown}
 blank
 sep
 log_plain "📊 ARCHIVE METADATA (local, re-hashes nothing)"
-log_line "default branch: $db | HEAD: ${head_sha:0:12} | commits (all refs): ${commits:-unknown}"
+log_line "clone mode: $opt_clone_mode | default branch: $db | HEAD: ${head_sha:0:12} | commits (all refs): ${commits:-unknown}"
 log_line "remote branches: $n_branch | extra PR/MR refs: $n_pr | tags: $n_tag | shallow: ${shallow:-unknown} | size: $v_size"
-if [[ $shallow == "true" ]]; then
-log_line "metadata: repository is SHALLOW: BAD (full history is a contract requirement)"
-worst=$(combine_verdict "$worst" "$verdict_bad")
-elif [[ $shallow != "false" ]]; then
+if [[ $shallow != "true" && $shallow != "false" ]]; then
 log_line "metadata: shallow state unreadable: UNKNOWN"
 worst=$(combine_verdict "$worst" "$verdict_unknown")
+elif [[ $shallow == "true" ]]; then
+if [[ $opt_clone_mode == shallow ]]; then
+log_line "metadata: repository is SHALLOW as chosen (shallow mode: current commit only; NOT a full-history archive)"
+else
+log_line "metadata: repository is SHALLOW: BAD (full history is a contract requirement in $opt_clone_mode mode)"
+worst=$(combine_verdict "$worst" "$verdict_bad")
+fi
 fi
 if [[ ! $head_sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
 log_line "metadata: HEAD unresolvable: BAD"
@@ -3777,7 +4019,7 @@ return "$worst"
 }
 verify_item(){
 local repo=$1 host=$2 worst=$verdict_ok v=0 report count
-log_section "🧪 VERIFICATION ($(verify_label))"
+log_section "🧪 VERIFICATION ($(verify_label), clone mode: $opt_clone_mode)"
 report=$(pointer_scan "$repo") || true
 count=$(scan_count "$report")
 case $count in
@@ -4061,12 +4303,18 @@ if [[ $host == "github.com" ]]; then accept="application/vnd.github.v3+json"; fi
 if [[ $have_curl == true ]]; then
 cfg=$(new_temp)
 {
-printf 'silent\n'
-printf 'show-error\n'
-printf 'max-time = 60\n'
-printf 'user-agent = "passiveclone"\n'
-if [[ -n $accept ]]; then printf 'header = "Accept: %s"\n' "$accept"; fi
-if [[ -n $authline ]]; then printf 'header = "%s"\n' "${authline//\"/\\\"}"; fi
+printf 'silent
+'
+printf 'show-error
+'
+printf 'max-time = 60
+'
+printf 'user-agent = "passiveclone"
+'
+if [[ -n $accept ]]; then printf 'header = "Accept: %s"
+' "$accept"; fi
+if [[ -n $authline ]]; then printf 'header = "%s"
+' "${authline//\"/\\\"}"; fi
 } > "$cfg"
 code=$(curl --config "$cfg" --dump-header "$hdr" --output "$body" --write-out '%{http_code}' --url "$url" 2>"$err") || rc=$?
 if [[ $rc -ne 0 ]]; then
@@ -4105,7 +4353,8 @@ esac
 json_field_lines(){
 local body=$1 key=$2 l v
 if [[ $have_python3 == true ]]; then
-python3 -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));k=sys.argv[2];print("\n".join(str(x[k]) for x in d if isinstance(x,dict) and x.get(k)))' "$body" "$key"
+python3 -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));k=sys.argv[2];print("
+".join(str(x[k]) for x in d if isinstance(x,dict) and x.get(k)))' "$body" "$key"
 return $?
 fi
 grep -oE "\"$key\"[[:space:]]*:[[:space:]]*\"[^\"]+\"" -- "$body" | while IFS= read -r l; do
@@ -4113,7 +4362,8 @@ v=${l##*:}
 v=$(trim_whitespace "$v")
 v=${v#\"}
 v=${v%\"}
-printf '%s\n' "$v"
+printf '%s
+' "$v"
 done
 return 0
 }
@@ -4176,7 +4426,8 @@ fi
 n=0
 while IFS= read -r line; do
 if [[ -n $line ]]; then
-printf '%s\n' "$line" >> "$out"
+printf '%s
+' "$line" >> "$out"
 n=$((n+1))
 fi
 done < "$tmp"
@@ -4222,7 +4473,8 @@ return "$verdict_unknown"
 fi
 while IFS= read -r rid; do
 if [[ -n $rid ]]; then
-printf 'https://%s/%s%s.git\n' "$host" "$prefix" "$rid" >> "$out"
+printf 'https://%s/%s%s.git
+' "$host" "$prefix" "$rid" >> "$out"
 fi
 done < "$tmp"
 next=$(next_from_link "$hdr")
@@ -4266,7 +4518,8 @@ while IFS= read -r line; do
 if [[ $line == NEXT$'\t'* ]]; then
 next=${line#NEXT$'\t'}
 elif [[ -n $line ]]; then
-printf '%s\n' "$line" >> "$out"
+printf '%s
+' "$line" >> "$out"
 fi
 done < "$tmp"
 url=$next
@@ -4501,6 +4754,7 @@ srow "4" "git references" "$(clip "HF pr=$opt_hf_pr_refs GitHub PR=$opt_github_p
 srow "5" "category (header-less lines)" "$(clip "${prompt_category_result:-<as parsed>}" 50)"
 srow "6" "input source" "$(clip "${input_source_label:-<not chosen>}" 50)"
 srow "7" "run-option defaults" "$dstat"
+srow "9" "clone mode" "$opt_clone_mode"
 srow "-" "log directory" "$(clip "$log_mode (change it at [1] then [2])" 50)"
 srow "-" "after batch" "$(clip "$(after_batch_label) (change it at main menu [6])" 50)"
 tbl_rule "4,26,50"
@@ -4547,6 +4801,7 @@ ask a "[Enter] start downloading with these settings
 [7] view/reset run-option defaults
 ---
 [8] diagnostics
+[9] clone mode
 [0] return to main menu (discards this prepared batch; nothing is downloaded)
 [q] quit without downloading"
 case $a in
@@ -4559,11 +4814,12 @@ case $a in
 6) log_line "re-selecting input source"; input_menu "review" ;;
 7) prompt_defaults "review" ;;
 8) prompt_diagnostics "review" ;;
+9) prompt_clone_mode "review" ;;
 0)
 log_line "returning to the main menu: this prepared batch is DISCARDED and nothing was downloaded"
 log_line "the parsed list is not kept; [Enter] at the main menu asks for the input source again"
 return 1 ;;
-*) log_line "please press Enter, a number 0-8, or q" ;;
+*) log_line "please press Enter, a number 0-9, or q" ;;
 esac
 done
 }
@@ -4604,42 +4860,67 @@ summary_file=$summary_dir/summary-$runid$suffix.txt
 stage=$(new_temp)
 local i st src ok=0 bad=0 net=0 unk=0 skip=0 part=0 env=0 na=0 cok cbad cnet cunk j
 {
-printf '======== passiveclone SUMMARY %s ========\n' "$runid"
-printf 'note: %s\n' "${note:-run complete}"
-printf 'build: %s\n' "$build_id"
-printf 'script location: %s\n' "$script_dir"
-printf 'default download root: %s\n' "${download_dir:-<not chosen>}"
-printf 'active roots: %s\n' "${active_roots[*]:-<none>}"
-printf 'log mode: %s\n' "$log_mode"
+printf '======== passiveclone SUMMARY %s ========
+' "$runid"
+printf 'note: %s
+' "${note:-run complete}"
+printf 'build: %s
+' "$build_id"
+printf 'script location: %s
+' "$script_dir"
+printf 'default download root: %s
+' "${download_dir:-<not chosen>}"
+printf 'active roots: %s
+' "${active_roots[*]:-<none>}"
+printf 'log mode: %s
+' "$log_mode"
 if [[ $routing_dirty == true ]]; then
-printf 'routing: UNSAVED CHANGES DISCARDED (nothing was written to the config file)\n'
+printf 'routing: UNSAVED CHANGES DISCARDED (nothing was written to the config file)
+'
 fi
-printf 'started: %s\n' "$start_stamp"
-printf 'ended: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
-printf 'settings: verify=%s fsck=%s lfs_fsck=%s submodule_fsck=%s remote_head=%s submodules=%s hf_pr=%s github_pull=%s gitlab_mr=%s\n' \
+printf 'started: %s
+' "$start_stamp"
+printf 'ended: %s
+' "$(date '+%Y-%m-%d %H:%M:%S')"
+printf 'settings: verify=%s fsck=%s lfs_fsck=%s submodule_fsck=%s remote_head=%s submodules=%s hf_pr=%s github_pull=%s gitlab_mr=%s
+' \
 "$(verify_label)" "$opt_fsck" "$opt_lfs_fsck" "$opt_submodule_fsck" "$opt_remote_head" "$opt_submodules" "$opt_hf_pr_refs" "$opt_github_pull_refs" "$opt_gitlab_mr_refs"
-printf 'after_batch: exit_after_batch=%s\n' "$opt_exit_after_batch"
+printf 'after_batch: exit_after_batch=%s
+' "$opt_exit_after_batch"
+printf 'clone_mode: %s
+' "$opt_clone_mode"
 if [[ $defaults_present == true ]]; then
-printf 'run-option defaults: loaded from the config file; a choice was this-run only unless it was saved\n'
+printf 'run-option defaults: loaded from the config file; a choice was this-run only unless it was saved
+'
 else
-printf 'run-option defaults: none saved; built-in values unless changed this run\n'
+printf 'run-option defaults: none saved; built-in values unless changed this run
+'
 fi
 if [[ $opt_fsck != true && $opt_lfs_fsck != true && $opt_submodule_fsck != true && $opt_remote_head != true ]]; then
-printf 'verification: POINTER PROOF ONLY - history, payloads, gitlinks and the live remote were NOT examined\n'
+printf 'verification: POINTER PROOF ONLY - history, payloads, gitlinks and the live remote were NOT examined
+'
 fi
 if [[ -n $preflight_text ]]; then
-printf '\n%s\n' "$preflight_text"
+printf '
+%s
+' "$preflight_text"
 fi
-printf '\nITEMS (STATUS / ACTION / CATEGORY / URL / COMMITS / SIZE / PATH):\n'
+printf '
+ITEMS (STATUS / ACTION / CATEGORY / URL / COMMITS / SIZE / PATH):
+'
 for i in ${it_url[@]+"${!it_url[@]}"}; do
 src=""
 if [[ -n ${it_src[i]} ]]; then src=" (via creator line ${it_src[i]})"; fi
-printf '%s %s  %s  [%s]  %s%s  commits=%s  size=%s\n' \
+printf '%s %s  %s  [%s]  %s%s  commits=%s  size=%s
+' \
 "$(verdict_emoji "${it_status[i]}")" "${it_status[i]}" "${it_action[i]}" "${it_cat[i]:--}" "$(redact_one "${it_url[i]}")" "$src" "${it_commits[i]}" "${it_size[i]}"
-printf '    path  : %s\n' "${it_target[i]:--}"
-printf '    reason: %s\n' "${it_reason[i]}"
+printf '    path  : %s
+' "${it_target[i]:--}"
+printf '    reason: %s
+' "${it_reason[i]}"
 if [[ -n ${it_skipped[i]} ]]; then
-printf '    SKIPPED, NOT VERIFIED: %s\n' "${it_skipped[i]}"
+printf '    SKIPPED, NOT VERIFIED: %s
+' "${it_skipped[i]}"
 fi
 if [[ ${it_kind[i]} == "creator" && ${it_action[i]} == "expanded" ]]; then
 cok=0; cbad=0; cnet=0; cunk=0
@@ -4653,7 +4934,8 @@ UNKNOWN) cunk=$((cunk+1)) ;;
 esac
 fi
 done
-printf '    creator aggregate: children OK=%s BAD=%s NETWORK-SKIP=%s UNKNOWN=%s\n' "$cok" "$cbad" "$cnet" "$cunk"
+printf '    creator aggregate: children OK=%s BAD=%s NETWORK-SKIP=%s UNKNOWN=%s
+' "$cok" "$cbad" "$cnet" "$cunk"
 continue
 fi
 st=${it_status[i]}
@@ -4668,16 +4950,25 @@ ENV-FAIL) env=$((env+1)) ;;
 NOT-ATTEMPTED) na=$((na+1)) ;;
 esac
 done
-printf '\nTOTALS: OK=%s BAD=%s NETWORK-SKIP=%s UNKNOWN=%s SKIPPED=%s PARTIAL=%s ENV-FAIL=%s NOT-ATTEMPTED=%s\n' "$ok" "$bad" "$net" "$unk" "$skip" "$part" "$env" "$na"
-printf 'EXIT CODE: %s\n' "$code"
-printf '\nDEAD or refused links (comment them out yourself; passiveclone never edits your lists):\n'
+printf '
+TOTALS: OK=%s BAD=%s NETWORK-SKIP=%s UNKNOWN=%s SKIPPED=%s PARTIAL=%s ENV-FAIL=%s NOT-ATTEMPTED=%s
+' "$ok" "$bad" "$net" "$unk" "$skip" "$part" "$env" "$na"
+printf 'EXIT CODE: %s
+' "$code"
+printf '
+DEAD or refused links (comment them out yourself; passiveclone never edits your lists):
+'
 for i in ${it_url[@]+"${!it_url[@]}"}; do
 if [[ ${it_reason[i]} == DEAD* ]]; then
-printf '  line %s: %s\n' "${it_line[i]}" "$(redact_one "${it_url[i]}")"
+printf '  line %s: %s
+' "${it_line[i]}" "$(redact_one "${it_url[i]}")"
 fi
 done
-printf '\nlog: %s\n' "$log_file"
-printf 'summary: %s\n' "$summary_file"
+printf '
+log: %s
+' "$log_file"
+printf 'summary: %s
+' "$summary_file"
 } > "$stage"
 if ! cp -- "$stage" "$summary_file"; then
 log_line "cannot write the summary file: $summary_file"
@@ -4773,7 +5064,7 @@ return 0
 log_run_plan(){
 blank
 sep
-log_line "RUN PLAN: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs exit_after_batch=$opt_exit_after_batch"
+log_line "RUN PLAN: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs exit_after_batch=$opt_exit_after_batch clone_mode=$opt_clone_mode"
 if [[ $defaults_present == true ]]; then
 log_line "run-option defaults were loaded from $config_file; a choice is this-run only unless you saved it"
 else
@@ -4900,7 +5191,8 @@ if [[ ${line,,} == "q" ]]; then
 log_line "quit requested during paste"
 finish 0
 fi
-printf '%s\n' "$line" >> "$tmp"
+printf '%s
+' "$line" >> "$tmp"
 done
 reset_items
 if ! parse_input_stream "$tmp"; then
@@ -5056,6 +5348,7 @@ ask choice "[Enter] start a batch
 [5] diagnostics
 [6] settings (after a batch: exit or continue)
 [7] help (how to log in / get a token)
+[8] clone mode (archive / standard / shallow)
 [q] quit"
 case $choice in
 "")
@@ -5070,7 +5363,8 @@ fi ;;
 5) prompt_diagnostics "main menu" ;;
 6) prompt_settings "main menu" ;;
 7) prompt_help "main menu" ;;
-*) log_line "please press Enter, or type 1-7 or q" ;;
+8) prompt_clone_mode "main menu" ;;
+*) log_line "please press Enter, or type 1-8 or q" ;;
 esac
 done
 }
