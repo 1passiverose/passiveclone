@@ -54,12 +54,17 @@ opt_github_pull_refs=true
 opt_gitlab_mr_refs=true
 opt_exit_after_batch=true
 opt_clone_mode=archive
+opt_verify_cache=true
+opt_cache_expiry=indefinite
+opt_cache_runs=0
 declare -A saved_default=()
 defaults_present=false
 runid=$(date +%Y%m%d-%H%M%S)-$$
 start_stamp=$(date '+%Y-%m-%d %H:%M:%S')
 archive_marker=.passiveclone-archive
 lock_file_name=.passiveclone.lock
+cache_record_name=.passiveclone-verification
+cache_format=1
 verdict_ok=0
 verdict_bad=1
 verdict_network=2
@@ -94,6 +99,7 @@ have_hf_route=false
 hf_route_name=""
 have_curl=false
 have_python3=false
+have_cksum=false
 route_default_dir=""
 log_mode=default
 log_single_dir=""
@@ -103,6 +109,16 @@ declare -a active_roots=()
 declare -A root_lock_fd=()
 declare -A root_device=()
 declare -A root_repo=()
+declare -A cache_rec=()
+cache_work=false
+cache_refs_fp=""
+cache_lfs_fp=""
+cache_link_fp=""
+cache_head=""
+cache_device=""
+cache_reused=0
+cache_fresh=0
+cache_refused=0
 log_line(){ printf '%s %s
 ' "$(date '+%H:%M:%S')" "$*"; }
 log_plain(){ printf '%s
@@ -685,7 +701,7 @@ return 0
 }
 lock_owner_pid=""
 config_lock_fd=""
-declare -a default_order=(fsck lfs_fsck submodule_fsck remote_head submodules hf_pr_refs github_pull_refs gitlab_mr_refs exit_after_batch clone_mode)
+declare -a default_order=(fsck lfs_fsck submodule_fsck remote_head submodules hf_pr_refs github_pull_refs gitlab_mr_refs exit_after_batch clone_mode verify_cache cache_expiry cache_runs)
 declare -A default_var=() default_builtin=() default_label=()
 default_var[fsck]=opt_fsck
 default_var[lfs_fsck]=opt_lfs_fsck
@@ -697,6 +713,9 @@ default_var[github_pull_refs]=opt_github_pull_refs
 default_var[gitlab_mr_refs]=opt_gitlab_mr_refs
 default_var[exit_after_batch]=opt_exit_after_batch
 default_var[clone_mode]=opt_clone_mode
+default_var[verify_cache]=opt_verify_cache
+default_var[cache_expiry]=opt_cache_expiry
+default_var[cache_runs]=opt_cache_runs
 default_builtin[fsck]=true
 default_builtin[lfs_fsck]=true
 default_builtin[submodule_fsck]=true
@@ -707,6 +726,9 @@ default_builtin[github_pull_refs]=true
 default_builtin[gitlab_mr_refs]=true
 default_builtin[exit_after_batch]=true
 default_builtin[clone_mode]=archive
+default_builtin[verify_cache]=true
+default_builtin[cache_expiry]=indefinite
+default_builtin[cache_runs]=0
 default_label[fsck]="git fsck: history and objects"
 default_label[lfs_fsck]="git lfs fsck: re-hash every stored binary"
 default_label[submodule_fsck]="submodule fsck: recursive gitlink objects"
@@ -717,6 +739,9 @@ default_label[github_pull_refs]="GitHub refs/pull/*/head"
 default_label[gitlab_mr_refs]="GitLab refs/merge-requests/*/head"
 default_label[exit_after_batch]="exit after a batch (off = return to the main menu)"
 default_label[clone_mode]="clone mode: archive | standard | shallow"
+default_label[verify_cache]="verification cache: reuse unchanged records"
+default_label[cache_expiry]="verification record expiry: indefinite | <n>d|h|m|s"
+default_label[cache_runs]="verification record reuse limit (0 = no limit)"
 lock_root(){
 local root=$1 fd
 lock_owner_pid=""
@@ -867,6 +892,12 @@ printf '# default_<option> : true|false saved default for a run option
 '
 printf '# default_clone_mode : archive | standard | shallow saved clone mode
 '
+printf '# default_verify_cache : true|false verification cache (reuse unchanged records)
+'
+printf '# default_cache_expiry : indefinite | <n>d|h|m|s record age limit
+'
+printf '# default_cache_runs : integer reuse-count limit (0 = no limit)
+'
 if [[ -f $config_file ]]; then
 while IFS= read -r line || [[ -n $line ]]; do
 line=$(trim_whitespace "$line")
@@ -904,7 +935,7 @@ log_plain "⚙️ SAVED RUN-OPTION DEFAULTS — what [Enter] keeps on future run
 log_plain "  file: $config_file"
 blank
 for n in "${default_order[@]}"; do
-printf '  %-18s %-9s %-19s %s
+printf '  %-18s %-12s %-19s %s
 ' "$n" "$(default_value "$n")" "$(default_marker "$n")" "${default_label[$n]}"
 done
 blank
@@ -1049,6 +1080,12 @@ printf '# default_<option> : true|false saved default for a run option
 '
 printf '# default_clone_mode : archive | standard | shallow saved clone mode
 '
+printf '# default_verify_cache : true|false verification cache (reuse unchanged records)
+'
+printf '# default_cache_expiry : indefinite | <n>d|h|m|s record age limit
+'
+printf '# default_cache_runs : integer reuse-count limit (0 = no limit)
+'
 printf 'download_dir=%s
 ' "$route_default_dir"
 n=${#slot_dir[@]}
@@ -1123,6 +1160,23 @@ case $v in
 archive|standard|shallow) saved_default[$k2]=$v ;;
 *) log_line "config: ignoring bad default_clone_mode '$v' (expected archive|standard|shallow); the built-in default is used" ;;
 esac ;;
+verify_cache)
+case $v in
+true|false) saved_default[$k2]=$v ;;
+*) log_line "config: ignoring bad default_verify_cache '$v' (expected true|false); the built-in default is used" ;;
+esac ;;
+cache_expiry)
+if [[ $v == "indefinite" ]] || cache_duration_valid "$v"; then
+saved_default[$k2]=$v
+else
+log_line "config: ignoring bad default_cache_expiry '$v' (expected indefinite or <n>d|h|m|s); the built-in default is used"
+fi ;;
+cache_runs)
+if is_number "$v"; then
+saved_default[$k2]=$v
+else
+log_line "config: ignoring bad default_cache_runs '$v' (expected a non-negative integer, 0 = no limit); the built-in default is used"
+fi ;;
 fsck|lfs_fsck|submodule_fsck|remote_head|submodules|hf_pr_refs|github_pull_refs|gitlab_mr_refs|exit_after_batch)
 case $v in
 true|false) saved_default[$k2]=$v ;;
@@ -1172,6 +1226,7 @@ log_section "🚀 passiveclone — prompt-only full-history git cloner"
 log_line "build: $build_id | runid: $runid | started: $start_stamp"
 log_plain "Guarantees are per clone mode: archive = full history + all refs + real bytes; standard = stock git clone; shallow = latest commit only."
 log_plain "Fail closed: unknown is never success; a skipped check is SKIPPED, never verified."
+log_plain "Verification cache: a reused record is CACHED VERIFICATION, never a fresh proof."
 log_plain "Verdicts: OK / BAD / NETWORK-SKIP / UNKNOWN. Your list files are read-only."
 log_plain "Every prompt accepts [q] to quit gracefully; the log and summary are always saved."
 log_plain "Routing changes are saved only when you confirm them; quitting with unsaved changes asks first."
@@ -1272,6 +1327,12 @@ else
 trow "$t" "missing" "optional; some overview cells will say unknown"
 fi
 done
+if command -v cksum >/dev/null 2>&1; then
+have_cksum=true
+trow "cksum" "OK" "verification cache fingerprints (reuse of unchanged records)"
+else
+trow "cksum" "missing" "optional; no fingerprints possible, every check runs fresh"
+fi
 tbl_rule "14,9,52"
 if [[ ${#missing[@]} -gt 0 ]]; then
 blank
@@ -1336,6 +1397,7 @@ drow "  run-option defaults" "$(clip "$dstat" 58)"
 drow "  archives" "$(clip "$cand/repo/[<category>/]<host>/<owner>/<repo>/" 58)"
 drow "  log" "$(clip "$cand/.log/passiveclone-$runid.log" 58)"
 drow "  summary" "$(clip "$cand/.summary/summary-$runid.txt" 58)"
+drow "  verification record" "$(clip "<repo>/.git/$cache_record_name (inside each repo)" 58)"
 if [[ -d $cand ]]; then
 free=$(df -BG --output=avail -- "$cand" 2>/dev/null | tail -n 1 | tr -dc '0-9') || free=""
 if [[ -n $free ]]; then
@@ -1440,6 +1502,9 @@ log_plain "        slotN_dir / slotN_hosts / slotN_logdir = routing slot N (1-10
 log_plain "        log_mode = default | single | perslot   |   log_dir = custom log dir (single mode)"
 log_plain "        default_<option> = true|false saved run-option default (see [9] for the list)"
 log_plain "        default_clone_mode = archive | standard | shallow saved clone mode (see [8] at the main menu)"
+log_plain "        default_verify_cache = true|false verification cache: reuse an unchanged record (see verification checks [7])"
+log_plain "        default_cache_expiry = indefinite | <n>d|h|m|s how old a record may be and still be reused"
+log_plain "        default_cache_runs = integer how many times one record may be reused (0 = no limit)"
 log_plain "  a routing save regenerates the whole file: comments and unknown keys are not preserved."
 log_plain "  a defaults save copies the routing lines verbatim; it never writes an unvalidated path."
 fi
@@ -1874,7 +1939,7 @@ mark="[this run only]"
 else
 mark=$(routing_marker "$route_default_dir" "$saved_download_dir")
 fi
-log_plain "  roots: default $(display_path "$route_default_dir") | slots ${#slot_dir[@]} | log $log_mode | clone $opt_clone_mode   $mark"
+log_plain "  roots: default $(display_path "$route_default_dir") | slots ${#slot_dir[@]} | log $log_mode | clone $opt_clone_mode | cache $(onoff "$opt_verify_cache")   $mark"
 }
 prompt_download_dirs(){
 local a p
@@ -1998,11 +2063,13 @@ log_plain "  ⚠️ ALL FOUR OFF: only the pointer proof will run. History, payl
 log_plain "     and the live remote will NOT be examined. That is reported, never hidden."
 fi
 log_plain "  current selection: $(verify_label)"
+log_plain "  verification cache: $(onoff "$opt_verify_cache") $(default_marker verify_cache) | record expiry: $(cache_expiry_label "$opt_cache_expiry") | reuse limit: $opt_cache_runs (0 = no limit)   [7] opens it"
 ask a "[Enter] accept these checks for this run
 [1]-[4] flip that check (this run only)
 [5] all ON
 [6] all OFF
-[7] SAVE these four as the default for future runs
+[7] verification cache (reuse unchanged records; expiry and reuse limits)
+[8] SAVE these four as the default for future runs
 [0] back to $back
 [q] quit"
 case $a in
@@ -2014,13 +2081,135 @@ case $a in
 4) if [[ $opt_remote_head == true ]]; then opt_remote_head=false; else opt_remote_head=true; fi ;;
 5) opt_fsck=true; opt_lfs_fsck=true; opt_submodule_fsck=true; opt_remote_head=true ;;
 6) opt_fsck=false; opt_lfs_fsck=false; opt_submodule_fsck=false; opt_remote_head=false ;;
-7)
+7) prompt_verify_cache "verification checks" ;;
+8)
 save_default fsck "$opt_fsck"
 save_default lfs_fsck "$opt_lfs_fsck"
 save_default submodule_fsck "$opt_submodule_fsck"
 save_default remote_head "$opt_remote_head" ;;
-*) log_line "please press Enter, or type 1-7 or q" ;;
+*) log_line "please press Enter, or type 1-8 or q" ;;
 esac
+done
+}
+cache_duration_valid(){
+local v=${1:-} n
+[[ $v =~ ^([1-9][0-9]*)([dhms])$ ]] || return 1
+if [[ ${BASH_REMATCH[1]} -gt 999999999 ]]; then return 1; fi
+return 0
+}
+cache_duration_secs(){
+local v=${1:-} n u
+if [[ $v == "indefinite" ]]; then printf '0'; return 0; fi
+if ! cache_duration_valid "$v"; then printf ''; return 1; fi
+n=${v%[dhms]}
+u=${v: -1}
+case $u in
+d) printf '%s' "$((n*86400))" ;;
+h) printf '%s' "$((n*3600))" ;;
+m) printf '%s' "$((n*60))" ;;
+s) printf '%s' "$n" ;;
+esac
+return 0
+}
+cache_expiry_label(){
+local v=${1:-} secs
+if [[ $v == "indefinite" ]]; then printf 'indefinite (records never expire by age)'; return 0; fi
+secs=$(cache_duration_secs "$v") || secs=""
+if [[ -z $secs ]]; then printf 'unknown'; return 0; fi
+printf '%s (%s seconds)' "$v" "$secs"
+}
+cache_expiry_warning(){
+log_line "⚠️ expiry is INDEFINITE: a verification record never expires by age."
+log_line "   a reused record is CACHED VERIFICATION, not a fresh proof: it cannot detect"
+log_line "   decay that happened after its date. An expiry or a reuse-count limit is the"
+log_line "   only bound on that risk; with neither, a record may be reused forever."
+return 0
+}
+prompt_verify_cache(){
+local a v back=${1:-verification checks}
+while :; do
+blank
+sep_double
+log_plain "🧾 VERIFICATION CACHE — reuse an unchanged repo's last verification record"
+sep
+context_line
+log_plain "  a record lives at <repo>/.git/$cache_record_name: these exact bytes passed these checks on this date."
+log_plain "  an unchanged repo reuses its record and says CACHED VERIFICATION; a changed repo is checked fresh."
+log_plain "  the record dies with the repo's .git: delete the repo and the next clone is fully checked."
+log_plain "  always fresh, never cached: pointer truth scan, HF stale-size check, HEAD/commit-count/shallow"
+log_plain "  assertions, metadata and the live remote HEAD comparison."
+log_plain "  reusable per check: git fsck (refs + HEAD), git lfs fsck (LFS OID inventory), submodule fsck (gitlinks)."
+log_plain "  when in doubt the check runs: no record, unreadable record, changed fingerprints, anything fetched,"
+log_plain "  repair work this run, different device or clone mode, a prior non-OK or SKIPPED verdict, a tripped"
+log_plain "  limit, cache OFF, or force-full below. No cksum means no fingerprints, so every check runs fresh."
+log_plain "  cache: $(onoff "$opt_verify_cache")   $(default_marker verify_cache)"
+log_plain "  record expiry: $(cache_expiry_label "$opt_cache_expiry")   $(default_marker cache_expiry)"
+log_plain "  reuse-count limit: $opt_cache_runs (0 = no limit)   $(default_marker cache_runs)"
+log_plain "  force full verification this run: $(onoff "$cache_force")   (this run only, will not be saved)"
+if [[ $opt_cache_expiry == "indefinite" ]]; then
+log_plain "  ⚠️ INDEFINITE: records never expire by age; a reused record cannot detect decay since its date."
+fi
+if [[ $opt_cache_expiry != "indefinite" && $opt_cache_runs != "0" ]]; then
+log_plain "  both limits set: whichever trips first refuses the reuse."
+fi
+log_plain "  SAVE TIMING: a default is written the moment you choose an 'and SAVE as default' option."
+ask a "[Enter] back to $back (same as [0])
+---
+[1] cache ON (this run only)
+[2] cache OFF (this run only)
+[3] cache ON, and SAVE as default
+[4] cache OFF, and SAVE as default
+[5] force full verification this run (ignore every record; this run only, will not be saved)
+[6] set record expiry (type a number + d/h/m/s, or indefinite)
+[7] set reuse-count limit (type an integer; 0 = no limit)
+---
+[0] back to $back
+[q] quit"
+case $a in
+""|0) return 0 ;;
+1) opt_verify_cache=true ;;
+2) opt_verify_cache=false ;;
+3) save_default verify_cache true ;;
+4) save_default verify_cache false ;;
+5)
+if [[ $cache_force == true ]]; then
+log_line "force-full is already set for this run; every enabled check runs fresh"
+else
+cache_force=true
+log_line "force-full THIS RUN: every enabled check runs fresh; no record is reused (this run only, will not be saved)"
+fi ;;
+6)
+ask v "Record expiry: type a positive number plus a unit — d (days), h (hours), m (minutes), s (seconds) — or indefinite.
+There is no preset number. [Enter] keeps the current value: $opt_cache_expiry"
+if [[ -z $v ]]; then
+log_line "expiry unchanged: $opt_cache_expiry"
+elif [[ $v == "indefinite" ]]; then
+save_default cache_expiry indefinite
+cache_expiry_warning
+elif cache_duration_valid "$v"; then
+save_default cache_expiry "$v"
+log_line "record expiry: older than $v ($(cache_duration_secs "$v") seconds) refuses reuse; the check runs fresh"
+else
+log_line "refused: '$v' is not a valid expiry (a positive number + d/h/m/s, or indefinite); expiry unchanged: $opt_cache_expiry"
+fi ;;
+7)
+ask v "Reuse-count limit: how many times one record may be reused before the check runs fresh again.
+Type an integer (0 = no limit). [Enter] keeps the current value: $opt_cache_runs"
+if [[ -z $v ]]; then
+log_line "reuse-count limit unchanged: $opt_cache_runs"
+elif is_number "$v"; then
+save_default cache_runs "$v"
+if [[ $v == "0" ]]; then
+log_line "reuse-count limit: no limit (0)"
+else
+log_line "reuse-count limit: after $v reuse(s) the check runs fresh again"
+fi
+else
+log_line "refused: '$v' is not a non-negative integer; reuse-count limit unchanged: $opt_cache_runs"
+fi ;;
+*) log_line "please press Enter, or type 0-7 or q"; continue ;;
+esac
+log_line "verification cache this run: $(onoff "$opt_verify_cache") | expiry: $opt_cache_expiry | reuse limit: $opt_cache_runs | force-full: $cache_force"
 done
 }
 ask_submodules(){
@@ -2360,7 +2549,7 @@ return 0
 declare -a git_rewrite_args=() smudge_off_args=()
 declare -a it_line=() it_url=() it_cat=() it_kind=() it_status=() it_action=() it_reason=() it_verdict=()
 declare -a it_giturl=() it_folder=() it_key=() it_target=() it_commits=() it_size=() it_src=()
-declare -a it_host=() it_scheme=() it_cname=() it_cscope=() it_skipped=() it_root=()
+declare -a it_host=() it_scheme=() it_cname=() it_cscope=() it_skipped=() it_root=() it_cached=()
 declare -A seen_key=()
 url_scheme=""
 url_authority=""
@@ -2738,7 +2927,7 @@ return 0
 reset_items(){
 it_line=(); it_url=(); it_cat=(); it_kind=(); it_status=(); it_action=(); it_reason=(); it_verdict=()
 it_giturl=(); it_folder=(); it_key=(); it_target=(); it_commits=(); it_size=(); it_src=()
-it_host=(); it_scheme=(); it_cname=(); it_cscope=(); it_skipped=(); it_root=()
+it_host=(); it_scheme=(); it_cname=(); it_cscope=(); it_skipped=(); it_root=(); it_cached=()
 seen_key=()
 }
 add_item(){
@@ -2762,6 +2951,7 @@ it_scheme[idx]=""
 it_cname[idx]=""
 it_cscope[idx]=""
 it_skipped[idx]=""
+it_cached[idx]=""
 if parse_source_url "$url"; then
 it_host[idx]=$url_host
 it_scheme[idx]=$url_scheme
@@ -3279,8 +3469,38 @@ log_line "stale-size check: every LFS file matches the size this checkout declar
 fi
 return 0
 }
+cache_changed=true
+cache_before_refs=""
+cache_before_links=""
+cache_fp(){
+if [[ $have_cksum != true ]]; then printf ''; return 1; fi
+local out
+out=$(cksum 2>/dev/null) || { printf ''; return 1; }
+if [[ -z $out ]]; then printf ''; return 1; fi
+printf '%s' "$out"
+return 0
+}
+cache_capture_before(){
+local repo=$1 ctmp
+cache_work=false
+cache_changed=true
+cache_before_refs=""
+cache_before_links=""
+cache_before_device=""
+if ! is_git_repo "$repo"; then return 0; fi
+cache_before_device=$(path_device "$repo")
+ctmp=$(new_temp)
+if { git -C "$repo" for-each-ref --format='%(refname) %(objectname)' && git -C "$repo" rev-parse HEAD; } > "$ctmp" 2>/dev/null; then
+cache_before_refs=$(cache_fp < "$ctmp") || cache_before_refs=""
+fi
+if git -C "$repo" ls-files -s > "$ctmp" 2>/dev/null; then
+grep '^160000 ' "$ctmp" > "$ctmp.l" 2>/dev/null || true
+cache_before_links=$(cache_fp < "$ctmp.l") || cache_before_links=""
+fi
+return 0
+}
 update_existing(){
-local repo=$1 auth=$2 clean=$3 host=$4 rc=0 v=0 rev_before rev_after current repaired=false
+local repo=$1 auth=$2 clean=$3 host=$4 rc=0 v=0 rev_before rev_after current repaired=false after_refs after_links ctmp
 update_moved=false
 log_line "update: origin URL set for this fetch (scrubbed back to the clean URL afterwards)"
 if ! git -C "$repo" remote set-url origin "$auth"; then
@@ -3352,6 +3572,23 @@ update_moved=true
 log_line "commit comparison: $rev_before -> $rev_after (UPDATED)"
 else
 log_line "commit comparison: HEAD unchanged at ${rev_after:-unknown} (UP-TO-DATE; enabled checks still run)"
+fi
+after_refs=""
+after_links=""
+ctmp=$(new_temp)
+if { git -C "$repo" for-each-ref --format='%(refname) %(objectname)' && git -C "$repo" rev-parse HEAD; } > "$ctmp" 2>/dev/null; then
+after_refs=$(cache_fp < "$ctmp") || after_refs=""
+fi
+if git -C "$repo" ls-files -s > "$ctmp" 2>/dev/null; then
+grep '^160000 ' "$ctmp" > "$ctmp.l" 2>/dev/null || true
+after_links=$(cache_fp < "$ctmp.l") || after_links=""
+fi
+if [[ -n $cache_before_refs && -n $after_refs && $cache_before_refs == "$after_refs" && -n $cache_before_links && -n $after_links && $cache_before_links == "$after_links" ]]; then
+cache_changed=false
+log_line "verification cache: refs and gitlinks unchanged by the fetch (per-check reuse may be considered)"
+else
+cache_changed=true
+log_line "verification cache: refs or gitlinks changed (or unreadable) this run; the affected checks run fresh"
 fi
 return "$verdict_ok"
 }
@@ -3537,6 +3774,7 @@ else
 log_line "pass $attempt/$attempts: $count pointer/missing file(s) pending"
 fi
 pull_v=0
+cache_work=true
 strategy_lfs_pull "$repo" "$lastout" || pull_v=$?
 if [[ $pull_v == "$verdict_env" ]]; then
 log_line "materialization hit a local environment failure: ENV-FAIL; aborting, no retry, no fallback"
@@ -3554,6 +3792,7 @@ if [[ $count == "0" ]]; then
 log_line "materialization proof: 0 pending after git lfs pull"
 return "$verdict_ok"
 fi
+cache_work=true
 strategy_resmudge "$repo" "$report"
 report=$(pointer_scan "$repo") || true
 count=$(scan_count "$report")
@@ -3568,6 +3807,7 @@ sleep 5
 fi
 done
 if [[ $host == "huggingface.co" ]]; then
+cache_work=true
 snapshot_fallback "$repo" "$target" || true
 report=$(pointer_scan "$repo") || true
 count=$(scan_count "$report")
@@ -3626,10 +3866,11 @@ target=${it_target[idx]}
 root=${it_root[idx]}
 current_target=$target
 current_index=$idx
+cache_capture_before "$target"
 log_line "host=$host type=$url_kind category=${it_cat[idx]:-<none>} root=$root"
 log_line "git URL (clean): $clean"
 log_line "destination: $target"
-log_line "run options: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs exit_after_batch=$opt_exit_after_batch clone_mode=$opt_clone_mode"
+log_line "run options: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs exit_after_batch=$opt_exit_after_batch clone_mode=$opt_clone_mode verify_cache=$opt_verify_cache cache_expiry=$opt_cache_expiry cache_runs=$opt_cache_runs cache_force=$cache_force"
 if ! target_within_root "$target" "$root"; then
 log_line "refuse: resolved target escapes the repo root"
 it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="target escapes repo root"
@@ -3797,6 +4038,9 @@ it_reason[idx]="verified complete"
 fi
 if [[ $opt_clone_mode != archive ]]; then
 it_reason[idx]="${it_reason[idx]} ($opt_clone_mode mode scope; not a full-history archive)"
+fi
+if [[ -n ${it_cached[idx]} ]]; then
+it_reason[idx]="${it_reason[idx]}; CACHED VERIFICATION: ${it_cached[idx]}"
 fi
 elif [[ -z ${it_reason[idx]} || ${it_reason[idx]} == "parsed" || ${it_reason[idx]} == "probe OK" ]]; then
 it_reason[idx]="verification did not prove completeness"
@@ -4017,8 +4261,150 @@ fi
 sep
 return "$worst"
 }
+cache_before_device=""
+cache_now=$(date +%s)
+declare -A cache_verdict=() cache_reused_check=()
+cache_record_path(){
+local repo=$1 gitdir
+gitdir=$(git -C "$repo" rev-parse --absolute-git-dir 2>/dev/null) || gitdir=""
+if [[ -z $gitdir ]]; then printf ''; return 1; fi
+printf '%s/%s' "$gitdir" "$cache_record_name"
+return 0
+}
+cache_collect(){
+local repo=$1 ctmp
+cache_now=$(date +%s)
+cache_refs_fp=""
+cache_lfs_fp=""
+cache_link_fp=""
+cache_head=""
+cache_device=""
+if ! is_git_repo "$repo"; then return 0; fi
+cache_head=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || cache_head=""
+cache_device=$(path_device "$repo")
+ctmp=$(new_temp)
+if { git -C "$repo" for-each-ref --format='%(refname) %(objectname)' && git -C "$repo" rev-parse HEAD; } > "$ctmp" 2>/dev/null; then
+cache_refs_fp=$(cache_fp < "$ctmp") || cache_refs_fp=""
+fi
+if git -C "$repo" lfs ls-files -l > "$ctmp" 2>/dev/null; then
+cache_lfs_fp=$(cache_fp < "$ctmp") || cache_lfs_fp=""
+fi
+if git -C "$repo" ls-files -s > "$ctmp" 2>/dev/null; then
+grep '^160000 ' "$ctmp" > "$ctmp.l" 2>/dev/null || true
+cache_link_fp=$(cache_fp < "$ctmp.l") || cache_link_fp=""
+fi
+return 0
+}
+cache_record_read(){
+local repo=$1 path line k v
+cache_rec=()
+path=$(cache_record_path "$repo") || path=""
+if [[ -z $path || ! -f $path || ! -r $path ]]; then return 1; fi
+while IFS= read -r line || [[ -n $line ]]; do
+line=$(trim_whitespace "$line")
+if [[ -z $line || $line == \#* ]]; then continue; fi
+if [[ $line != *=* ]]; then return 1; fi
+k=$(trim_whitespace "${line%%=*}")
+v=$(trim_whitespace "${line#*=}")
+case $k in
+format|clone_mode|device|head|refs_fp|lfs_fp|link_fp|fsck_verdict|fsck_date|fsck_uses|lfs_fsck_verdict|lfs_fsck_date|lfs_fsck_uses|submodule_fsck_verdict|submodule_fsck_date|submodule_fsck_uses) cache_rec[$k]=$v ;;
+*) return 1 ;;
+esac
+done < "$path"
+if [[ ${cache_rec[format]:-} != "$cache_format" ]]; then return 1; fi
+return 0
+}
+cache_check_reusable(){
+local check=$1 fp=$2 verdict date uses limit secs age
+if [[ $opt_verify_cache != true ]]; then return 1; fi
+if [[ $cache_force == true ]]; then return 1; fi
+if [[ $cache_work == true ]]; then return 1; fi
+if [[ ${cache_rec[format]:-} != "$cache_format" ]]; then return 1; fi
+if [[ ${cache_rec[clone_mode]:-} != "$opt_clone_mode" ]]; then return 1; fi
+if [[ -z $cache_device || ${cache_rec[device]:-} != "$cache_device" ]]; then return 1; fi
+verdict=${cache_rec[${check}_verdict]:-}
+if [[ $verdict != "OK" ]]; then return 1; fi
+if [[ -z $fp ]]; then return 1; fi
+case $check in
+fsck)
+if [[ $cache_changed == true ]]; then return 1; fi
+if [[ ${cache_rec[refs_fp]:-} != "$fp" ]]; then return 1; fi
+if [[ -n $cache_head && ${cache_rec[head]:-} != "$cache_head" ]]; then return 1; fi ;;
+lfs_fsck)
+if [[ ${cache_rec[lfs_fp]:-} != "$fp" ]]; then return 1; fi ;;
+submodule_fsck)
+if [[ $cache_changed == true ]]; then return 1; fi
+if [[ ${cache_rec[link_fp]:-} != "$fp" ]]; then return 1; fi ;;
+*) return 1 ;;
+esac
+date=${cache_rec[${check}_date]:-0}
+if ! is_number "$date"; then return 1; fi
+if [[ $opt_cache_expiry != "indefinite" ]]; then
+secs=$(cache_duration_secs "$opt_cache_expiry") || secs=""
+if [[ -z $secs ]]; then return 1; fi
+age=$((cache_now - date))
+if [[ $age -ge $secs ]]; then return 1; fi
+fi
+uses=${cache_rec[${check}_uses]:-0}
+if ! is_number "$uses"; then return 1; fi
+limit=$opt_cache_runs
+if is_number "$limit" && [[ $limit -gt 0 && $uses -ge $limit ]]; then return 1; fi
+return 0
+}
+cache_record_write(){
+local repo=$1 overall=$2 path ctmp check verdict date uses
+if [[ $overall != "$verdict_ok" ]]; then return 0; fi
+path=$(cache_record_path "$repo") || path=""
+if [[ -z $path ]]; then
+log_line "verification cache: cannot resolve the git dir; record NOT written (next run checks fresh)"
+return 0
+fi
+ctmp=$(new_temp)
+{
+printf 'format=%s\n' "$cache_format"
+printf 'clone_mode=%s\n' "$opt_clone_mode"
+printf 'device=%s\n' "$cache_device"
+printf 'head=%s\n' "$cache_head"
+printf 'refs_fp=%s\n' "$cache_refs_fp"
+printf 'lfs_fp=%s\n' "$cache_lfs_fp"
+printf 'link_fp=%s\n' "$cache_link_fp"
+for check in fsck lfs_fsck submodule_fsck; do
+verdict=${cache_verdict[$check]:-SKIPPED}
+date=0
+uses=0
+if [[ ${cache_reused_check[$check]:-} == true ]]; then
+verdict=OK
+date=${cache_rec[${check}_date]:-0}
+uses=$(( ${cache_rec[${check}_uses]:-0} + 1 ))
+elif [[ $verdict == "OK" ]]; then
+case ",${it_skipped[current_index]:-}," in
+*",$check,"*) verdict=SKIPPED ;;
+*) date=$cache_now ;;
+esac
+fi
+printf '%s_verdict=%s\n' "$check" "$verdict"
+printf '%s_date=%s\n' "$check" "$date"
+printf '%s_uses=%s\n' "$check" "$uses"
+done
+} > "$ctmp" || { log_line "verification cache: cannot stage the record; NOT written"; return 0; }
+if ! mv -f -- "$ctmp" "$path"; then
+log_line "verification cache: cannot install the record at $path; next run checks fresh"
+return 0
+fi
+log_line "verification record written: $path (clone mode $opt_clone_mode; a future unchanged run may reuse it)"
+return 0
+}
+note_cached(){
+local i=${current_index:-}
+if is_number "$i"; then
+it_cached[i]="${it_cached[i]:+${it_cached[i]}, }$1"
+fi
+cache_reused_check[$1]=true
+cache_reused=$((cache_reused+1))
+return 0
+}
 verify_item(){
-local repo=$1 host=$2 worst=$verdict_ok v=0 report count
+local repo=$1 host=$2 worst=$verdict_ok v=0 report count check fp
 log_section "🧪 VERIFICATION ($(verify_label), clone mode: $opt_clone_mode)"
 report=$(pointer_scan "$repo") || true
 count=$(scan_count "$report")
@@ -4029,25 +4415,61 @@ case $count in
 esac
 log_line "worktree pointer proof: pending=$count ($(verdict_name "$v")) - this scan is never toggleable"
 worst=$(combine_verdict "$worst" "$v")
+cache_verdict=()
+cache_reused_check=()
+cache_record_read "$repo" || true
+cache_collect "$repo"
 if [[ $opt_fsck == true ]]; then
 v=0
+if cache_check_reusable fsck "$cache_refs_fp"; then
+note_cached fsck
+v=$verdict_ok
+cache_verdict[fsck]=OK
+log_line "git fsck: CACHED VERIFICATION (record matches refs + HEAD; last verified $(date -d "@${cache_rec[fsck_date]:-0}" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || printf 'unknown')) - not a fresh proof"
+else
+cache_refused=$((cache_refused+1))
 verify_object_database "$repo" || v=$?
+cache_fresh=$((cache_fresh+1))
+cache_verdict[fsck]=$(verdict_name "$v")
+fi
 worst=$(combine_verdict "$worst" "$v")
 else
 note_skipped "git fsck"
 log_line "git fsck SKIPPED by user - history and objects were NOT examined"
+cache_verdict[fsck]=SKIPPED
 fi
 if [[ $opt_lfs_fsck == true ]]; then
 v=0
+if cache_check_reusable lfs_fsck "$cache_lfs_fp"; then
+note_cached lfs_fsck
+v=$verdict_ok
+cache_verdict[lfs_fsck]=OK
+log_line "git lfs fsck: CACHED VERIFICATION (record matches the LFS OID inventory; last verified $(date -d "@${cache_rec[lfs_fsck_date]:-0}" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || printf 'unknown')) - not a fresh proof"
+else
+cache_refused=$((cache_refused+1))
 verify_lfs_payloads "$repo" || v=$?
+cache_fresh=$((cache_fresh+1))
+cache_verdict[lfs_fsck]=$(verdict_name "$v")
+fi
 worst=$(combine_verdict "$worst" "$v")
 else
 note_skipped "lfs fsck"
 log_line "git lfs fsck SKIPPED by user - stored payload hashes were NOT re-checked"
+cache_verdict[lfs_fsck]=SKIPPED
 fi
 if [[ $opt_submodule_fsck == true ]]; then
 v=0
+if cache_check_reusable submodule_fsck "$cache_link_fp"; then
+note_cached submodule_fsck
+v=$verdict_ok
+cache_verdict[submodule_fsck]=OK
+log_line "submodule fsck: CACHED VERIFICATION (record matches the gitlink shas; last verified $(date -d "@${cache_rec[submodule_fsck_date]:-0}" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || printf 'unknown')) - not a fresh proof"
+else
+cache_refused=$((cache_refused+1))
 verify_submodule_objects "$repo" || v=$?
+cache_fresh=$((cache_fresh+1))
+cache_verdict[submodule_fsck]=$(verdict_name "$v")
+fi
 worst=$(combine_verdict "$worst" "$v")
 else
 if [[ -f $repo/.gitmodules ]]; then
@@ -4056,6 +4478,7 @@ log_line "submodule fsck SKIPPED by user - gitlink objects were NOT examined"
 else
 log_line "submodule fsck: no .gitmodules in this checkout, nothing to examine"
 fi
+cache_verdict[submodule_fsck]=SKIPPED
 fi
 if [[ $opt_fsck != true && $opt_lfs_fsck != true && $opt_submodule_fsck != true && $opt_remote_head != true ]]; then
 log_line "⚠️ ALL OPTIONAL CHECKS OFF: pointer proof only. History, payloads, gitlinks and the live remote were NOT examined."
@@ -4063,6 +4486,11 @@ fi
 v=0
 verify_metadata "$repo" "$host" || v=$?
 worst=$(combine_verdict "$worst" "$v")
+if [[ $worst == "$verdict_ok" ]]; then
+cache_record_write "$repo" "$worst"
+else
+log_line "verification cache: overall verdict $(verdict_name "$worst") is not OK; no record written (a failed or unproven run is never cached)"
+fi
 log_line "VERIFICATION RESULT: $(verdict_emoji "$(verdict_name "$worst")") $(verdict_name "$worst")"
 return "$worst"
 }
@@ -4269,6 +4697,7 @@ fi
 return 0
 }
 routing_dirty=false
+cache_force=false
 api_auth_header(){
 local host=$1
 local sd=${SELF_HOSTED_DOMAIN:-}
@@ -4757,6 +5186,7 @@ srow "7" "run-option defaults" "$dstat"
 srow "9" "clone mode" "$opt_clone_mode"
 srow "-" "log directory" "$(clip "$log_mode (change it at [1] then [2])" 50)"
 srow "-" "after batch" "$(clip "$(after_batch_label) (change it at main menu [6])" 50)"
+srow "-" "verification cache" "$(clip "$(onoff "$opt_verify_cache") expiry=$opt_cache_expiry runs=$opt_cache_runs ([2] then [7])" 50)"
 tbl_rule "4,26,50"
 if [[ $opt_fsck != true || $opt_lfs_fsck != true || $opt_submodule_fsck != true || $opt_remote_head != true ]]; then
 log_line "verification this run: fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head"
@@ -4889,6 +5319,8 @@ printf 'after_batch: exit_after_batch=%s
 ' "$opt_exit_after_batch"
 printf 'clone_mode: %s
 ' "$opt_clone_mode"
+printf 'verification_cache: %s expiry=%s runs=%s force_full=%s reused=%s fresh=%s refused=%s
+' "$(onoff "$opt_verify_cache")" "$opt_cache_expiry" "$opt_cache_runs" "$cache_force" "$cache_reused" "$cache_fresh" "$cache_refused"
 if [[ $defaults_present == true ]]; then
 printf 'run-option defaults: loaded from the config file; a choice was this-run only unless it was saved
 '
@@ -4921,6 +5353,10 @@ printf '    reason: %s
 if [[ -n ${it_skipped[i]} ]]; then
 printf '    SKIPPED, NOT VERIFIED: %s
 ' "${it_skipped[i]}"
+fi
+if [[ -n ${it_cached[i]} ]]; then
+printf '    CACHED VERIFICATION (reused, not a fresh proof): %s
+' "${it_cached[i]}"
 fi
 if [[ ${it_kind[i]} == "creator" && ${it_action[i]} == "expanded" ]]; then
 cok=0; cbad=0; cnet=0; cunk=0
@@ -5064,7 +5500,7 @@ return 0
 log_run_plan(){
 blank
 sep
-log_line "RUN PLAN: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs exit_after_batch=$opt_exit_after_batch clone_mode=$opt_clone_mode"
+log_line "RUN PLAN: verify=$(verify_label) fsck=$opt_fsck lfs_fsck=$opt_lfs_fsck submodule_fsck=$opt_submodule_fsck remote_head=$opt_remote_head submodules=$opt_submodules hf_pr=$opt_hf_pr_refs github_pull=$opt_github_pull_refs gitlab_mr=$opt_gitlab_mr_refs exit_after_batch=$opt_exit_after_batch clone_mode=$opt_clone_mode verify_cache=$opt_verify_cache cache_expiry=$opt_cache_expiry cache_runs=$opt_cache_runs cache_force=$cache_force"
 if [[ $defaults_present == true ]]; then
 log_line "run-option defaults were loaded from $config_file; a choice is this-run only unless you saved it"
 else
