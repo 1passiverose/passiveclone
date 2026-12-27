@@ -787,7 +787,8 @@ exec {fd}>&-
 return 1
 }
 release_root_lock(){
-local root=$1 fd=${root_lock_fd[$root]:-}
+local root=$1
+local fd=${root_lock_fd[$root]:-}
 if [[ -n $fd ]]; then
 exec {fd}>&- || true
 fi

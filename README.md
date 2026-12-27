@@ -16,11 +16,14 @@ gate record as drafted: the full gate was skipped by request. v0.2.0 was tagged
 on 2026-12-25 (`7a88c42`) and adds the three clone modes (archive / standard /
 shallow). v0.2.1 added the verification cache (#80) and was tagged on 2026-12-26;
 an unchanged repo reuses its last verification record instead of re-hashing, and
-says CACHED VERIFICATION. **v0.2.2 is the current release:** it is the
-security/reliability audit-hardening pass over v0.2.1 — credential helper with
-clean URLs, fail-closed cache/transport/pagination/JSON handling, `.gitattributes`
-aware pointer scanning, safe re-smudge, and atomic/symlink-checked config and lock
-writes. Its entry records the gate suite it passed.
+says CACHED VERIFICATION. v0.2.2 is the security/reliability audit-hardening
+pass over v0.2.1 — credential helper with clean URLs, fail-closed
+cache/transport/pagination/JSON handling, `.gitattributes`-aware pointer
+scanning, safe re-smudge, and atomic/symlink-checked config and lock writes.
+**v0.2.3 is the current release:** a one-line bugfix over v0.2.2 that splits the
+`release_root_lock` same-line `local` cross-reference (#41 class, #82) so a
+direct call under `set -u` no longer reads an unbound `root`. No behaviour,
+menu, config key or function-count change.
 
 <a id="toc"></a>
 ## Table of contents
@@ -36,11 +39,11 @@ writes. Its entry records the gate suite it passed.
 - [The contract](#contract)
 - [Usage](#usage)
 - [Prompt 1 — Main menu and directory config](#prompt-routing)
-- [Download directory and per-host paths](#prompt-download)
-- [Log directory](#prompt-log)
+  - [Download directory and per-host paths](#prompt-download)
+  - [Log directory](#prompt-log)
 - [Prompt 2 — Run options](#prompt-options)
-- [Clone mode](#clone-mode)
-- [Verification cache](#verify-cache)
+  - [Clone mode](#clone-mode)
+  - [Verification cache](#verify-cache)
 - [Prompt 3 — Input source](#prompt-input)
 - [Prompt 4 — Category and pre-flight](#prompt-category)
 - [Prompt 5 — Download preview](#prompt-review)
@@ -74,7 +77,7 @@ writes. Its entry records the gate suite it passed.
 - [The gate harness, in depth](#gate-harness)
 - [Development](#development)
 - [Lessons](#lessons)
-- [Changelog](#changelog) — [v0.2.2](#v022) · [v0.2.1](#v021) · [v0.2.0](#v020) · [v0.1.9](#v019) · [v0.1.8](#v018) · [v0.1.7](#v017) · [v0.1.6](#v016) · [v0.1.5](#v015) · [v0.1.4](#v014) · [v0.1.3](#v013) · [v0.1.2](#v012) · [v0.1.1](#v011) · [v0.1.0](#v010) · [v0.0.4](#v004) · [v0.0.3](#v003) · [v0.0.2](#v002) · [v0.0.1](#v001)
+- [Changelog](#changelog) — [v0.2.3](#v023) · [v0.2.2](#v022) · [v0.2.1](#v021) · [v0.2.0](#v020) · [v0.1.9](#v019) · [v0.1.8](#v018) · [v0.1.7](#v017) · [v0.1.6](#v016) · [v0.1.5](#v015) · [v0.1.4](#v014) · [v0.1.3](#v013) · [v0.1.2](#v012) · [v0.1.1](#v011) · [v0.1.0](#v010) · [v0.0.4](#v004) · [v0.0.3](#v003) · [v0.0.2](#v002) · [v0.0.1](#v001)
 - [LEGACY — pre-history (the ancestor tools)](#legacy-prehistory)
 - [LEGACY — label decoder](#legacy-decoder)
 - [LEGACY — alpha (srcdl monolith)](#legacy-alpha)
@@ -115,6 +118,10 @@ reliability audit findings (credential helper, transport/cache/pagination/JSON
 fail-closed rules, pointer-filter check, safe re-smudge, atomic config/cache,
 and lock hardening) without changing menus, config keys or clone-mode semantics.
 
+The v0.2.3 script is **not** byte-identical to v0.2.2: it is v0.2.2 plus the
+one-line `release_root_lock` split (#82). It defines the same 220 functions and
+changes no menu, config key or clone-mode semantics.
+
 If the script arrives in fragments, assemble first and gate the assembled file —
 never the fragments:
 
@@ -125,12 +132,12 @@ wc -c passiveclone.sh
 wc -l passiveclone.sh
 ```
 
-v0.2.2 defines **220 functions** (214 from v0.2.1 plus seven new, one removed:
-`auth_url_for_host`). The seven new functions are `host_token_present`,
+v0.2.2 and v0.2.3 define **220 functions** (214 from v0.2.1 plus seven new, one
+removed: `auth_url_for_host`). The seven new functions are `host_token_present`,
 `path_is_lfs_managed`, `mark_check_skipped`, `cache_record_invalidate`,
 `safe_next_url`, `release_root_lock`, and `release_all_root_locks`. The assembled
 sha256, byte count and line count are pinned in the
-[v0.2.2 changelog entry](#v022) and the [Development](#development) section from
+[v0.2.3 changelog entry](#v023) and the [Development](#development) section from
 the measured copy — they are measured, not guessed (#68). If your assembled copy
 differs from the published hash, stop and reconcile the script before trusting
 it.
@@ -139,7 +146,7 @@ Historical correction (#68): the published v0.1.6–v0.1.8 counts were wrong.
 The tags measure:
 
 | Version | Bytes | Newlines | Functions | sha256 |
-| --- | --: | --: | --: | --- |
+| ---|---|---|---|---|
 | v0.1.6 | 170,459 | 4,811 | 184 | `183f7f164bc5e729cd84b0b92419a8ea392d57b046bc6bd9c342316be0f8172e` |
 | v0.1.7 | 170,459 | 4,811 | 184 | `d8256775a546fad5605f1086b32d130ca2646b9ccd787e6517dd7206cfe35b16` |
 | v0.1.8 | 170,459 | 4,811 | 184 | `d8256775a546fad5605f1086b32d130ca2646b9ccd787e6517dd7206cfe35b16` |
@@ -154,6 +161,7 @@ tag-measured values above are authoritative.
 <a id="changelog-jump"></a>
 ## Changelog jump list
 
+- [v0.2.3](#v023) — bugfix: `release_root_lock` same-line local cross-reference (#41 class, #82); a direct call under `set -u` is safe
 - [v0.2.2](#v022) — security and reliability hardening: env-only credential helper, clean URLs, fail-closed cache/transport/pagination/JSON, atomic config/cache and lock hardening
 - [v0.2.1](#v021) — verification cache: an unchanged repo reuses its last verification record, fail-closed and labelled CACHED VERIFICATION
 - [v0.2.0](#v020) — three clone modes: archive / standard / shallow, fail-closed and never-downgrade
@@ -183,49 +191,49 @@ diagnostics, and each menu carries one live context line. Every submenu has
 
 ```
 🏠 MAIN MENU — pick a setting, or press [Enter] to start a batch
-    roots: default ~/Downloads/passiveclone | slots 1 | log default | clone archive | cache ON   [saved]
-    <root> = each download root in the directory config; ~ = your home directory
-    SAVE TIMING: directory changes are saved only at directory config [Enter]; run-option
-    defaults are saved the moment you choose an 'and SAVE as default' option.
-    directory config: applied; [Enter] starts a batch (choose input, review, download).
-    the hosts/tools/directories overview printed once at startup; [5] diagnostics shows it again.
-  [Enter] start a batch
-  [1] directory config
-  [2] verification checks
-  [3] submodules
-  [4] git references
-  ---
-  [5] diagnostics
-  [6] settings (after a batch: exit or continue)
-  [7] help (how to log in / get a token)
-  [8] clone mode (archive / standard / shallow)
-  [q] quit
-  >
+     roots: default ~/Downloads/passiveclone | slots 1 | log default | clone archive | cache ON   [saved]
+     <root> = each download root in the directory config; ~ = your home directory
+     SAVE TIMING: directory changes are saved only at directory config [Enter]; run-option
+     defaults are saved the moment you choose an 'and SAVE as default' option.
+     directory config: applied; [Enter] starts a batch (choose input, review, download).
+     the hosts/tools/directories overview printed once at startup; [5] diagnostics shows it again.
+   [Enter] start a batch
+   [1] directory config
+   [2] verification checks
+   [3] submodules
+   [4] git references
+   ---
+   [5] diagnostics
+   [6] settings (after a batch: exit or continue)
+   [7] help (how to log in / get a token)
+   [8] clone mode (archive / standard / shallow)
+   [q] quit
+   >
 ```
 
 → [Prompt 1](#prompt-routing)
 
 ```
 📁 DIRECTORY CONFIG — which directory each host downloads into
-    default (all unassigned hosts): ~/Downloads/passiveclone   [saved]
-    slot 1: [huggingface.co] -> /run/media/<user>/<label>/hf   [saved]
-    log mode: default   [saved]
-    run-option defaults: saved (see [9])
-    saved in: /home/<user>/.config/passiveclone/config
-    directory changes are written ONLY when you press [Enter] here and every check passes.
-    archives: <root>/repo/[<category>/]<host>/<owner>/<repo>/
-    <root> = each download root listed above; ~ = your home directory
-    SAVE TIMING: directory changes are checked, built and SAVED only when you press [Enter] here.
-  [Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
-  ---
-  [1] download directory
-  [2] log directory
-  ---
-  [8] show the saved config file (path + contents)
-  [9] view/reset run-option defaults
-  [0] back to main menu
-  [q] quit
-  >
+     default (all unassigned hosts): ~/Downloads/passiveclone   [saved]
+     slot 1: [huggingface.co] -> /run/media/<user>/<label>/hf   [saved]
+     log mode: default   [saved]
+     run-option defaults: saved (see [9])
+     saved in: /home/<user>/.config/passiveclone/config
+     directory changes are written ONLY when you press [Enter] here and every check passes.
+     archives: <root>/repo/[<category>/]<host>/<owner>/<repo>/
+     <root> = each download root listed above; ~ = your home directory
+     SAVE TIMING: directory changes are checked, built and SAVED only when you press [Enter] here.
+   [Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
+   ---
+   [1] download directory
+   [2] log directory
+   ---
+   [8] show the saved config file (path + contents)
+   [9] view/reset run-option defaults
+   [0] back to main menu
+   [q] quit
+   >
 ```
 
 → [Prompt 1](#prompt-routing)
@@ -249,58 +257,58 @@ diagnostics, and each menu carries one live context line. Every submenu has
 
 ```
 🗂️ PER-HOST DIRECTORIES — one directory per host; anything not set uses the default
-    default directory: ~/Downloads/passiveclone   [saved]
-    hosts not listed here (self-hosted, or any other git host) are routed at custom host slots [3]
-    SAVE TIMING: a path chosen here is checked, built and SAVED only when you press [Enter].
-    [1] [ ] github.com       -> ~/Downloads/passiveclone   (default)
-    [2] [x] huggingface.co   -> /run/media/<user>/<label>/hf   [saved]
-    [3] [ ] gitlab.com       -> ~/Downloads/passiveclone   (default)
-    [4] [ ] codeberg.org     -> ~/Downloads/passiveclone   (default)
-    [5] [ ] bitbucket.org    -> ~/Downloads/passiveclone   (default)
-    [6] [ ] modelscope.cn    -> ~/Downloads/passiveclone   (default)
-  [Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
-  ---
-  [1]-[6] set or clear that host's directory
-  ---
-  [0] back to download directory
-  [q] quit
-  > 2
-  🗂️ huggingface.co
-    current : /run/media/<user>/<label>/hf
-    default : ~/Downloads/passiveclone
-  ---
-  [Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
-  ---
-  [1] set or change the directory for this host
-  [2] clear it — use the default directory
-  ---
-  [0] back to per-host directories
-  [q] quit
-  >
+     default directory: ~/Downloads/passiveclone   [saved]
+     hosts not listed here (self-hosted, or any other git host) are routed at custom host slots [3]
+     SAVE TIMING: a path chosen here is checked, built and SAVED only when you press [Enter].
+     [1] [ ] github.com       -> ~/Downloads/passiveclone   (default)
+     [2] [x] huggingface.co   -> /run/media/<user>/<label>/hf   [saved]
+     [3] [ ] gitlab.com       -> ~/Downloads/passiveclone   (default)
+     [4] [ ] codeberg.org     -> ~/Downloads/passiveclone   (default)
+     [5] [ ] bitbucket.org    -> ~/Downloads/passiveclone   (default)
+     [6] [ ] modelscope.cn    -> ~/Downloads/passiveclone   (default)
+   [Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
+   ---
+   [1]-[6] set or clear that host's directory
+   ---
+   [0] back to download directory
+   [q] quit
+   > 2
+   🗂️ huggingface.co
+     current : /run/media/<user>/<label>/hf
+     default : ~/Downloads/passiveclone
+   ---
+   [Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
+   ---
+   [1] set or change the directory for this host
+   [2] clear it — use the default directory
+   ---
+   [0] back to per-host directories
+   [q] quit
+   >
 ```
 
 → [Download directory](#prompt-download)
 
 ```
 📝 LOG DIRECTORY — where the verbose log and the summary are written
-    default : .log and .summary inside each download root (every root self-describing)
-    single  : one custom directory holds the whole run's log and summary
-    perslot : each host slot may name its own log directory (set it at download directory [3])
-    current mode: default   [saved]
-    destinations for the routing as it stands right now:
-      ~/Downloads/passiveclone/.log   and   ~/Downloads/passiveclone/.summary
-      /run/media/<user>/<label>/hf/.log   and   /run/media/<user>/<label>/hf/.summary
-    SAVE TIMING: a change here is checked, built and SAVED only when you press [Enter].
-  [Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
-  ---
-  [1] default  (log and summary inside each download root)
-  [2] single   (one custom directory holds this run's log and summary)
-  [3] perslot  (each host slot may name its own log directory)
-  [4] reset log and summary location to <root>/.log and <root>/.summary
-  ---
-  [0] back to directory config
-  [q] quit
-  >
+     default : .log and .summary inside each download root (every root self-describing)
+     single  : one custom directory holds the whole run's log and summary
+     perslot : each host slot may name its own log directory (set it at download directory [3])
+     current mode: default   [saved]
+     destinations for the routing as it stands right now:
+       ~/Downloads/passiveclone/.log   and   ~/Downloads/passiveclone/.summary
+       /run/media/<user>/<label>/hf/.log   and   /run/media/<user>/<label>/hf/.summary
+     SAVE TIMING: a change here is checked, built and SAVED only when you press [Enter].
+   [Enter] apply this directory config (check, build, lock, place logs, SAVE if changed)
+   ---
+   [1] default  (log and summary inside each download root)
+   [2] single   (one custom directory holds this run's log and summary)
+   [3] perslot  (each host slot may name its own log directory)
+   [4] reset log and summary location to <root>/.log and <root>/.summary
+   ---
+   [0] back to directory config
+   [q] quit
+   >
 ```
 
 → [Log directory](#prompt-log)
@@ -314,54 +322,54 @@ diagnostics, and each menu carries one live context line. Every submenu has
 
 ```
 🧪 VERIFICATION CHECKS — four independent checks; all ON by default
-  [1] git fsck (history + objects)     ON   [saved default]    cost: seconds
-  [2] git lfs fsck (payload hashes)    OFF  [saved default]    cost: re-reads EVERY stored binary
-  [3] submodule fsck (recursive)       ON   [built-in default] cost: scales with submodule count
-  [4] live remote HEAD comparison      ON   [built-in default] cost: one ls-remote; needs network
-  always ON: pointer truth scan, shallow/HEAD/commit-count assertions
-  (shallow is expected in shallow mode, BAD in archive/standard mode)
-  current selection: custom (3/4)
-  verification cache: ON [saved default] | record expiry: indefinite (records never expire by age) | reuse limit: 0 (0 = no limit)   [7] opens it
-[Enter] accept these checks for this run
-[1]-[4] flip that check (this run only)
-[5] all ON
-[6] all OFF
-[7] verification cache (reuse unchanged records; expiry and reuse limits)
-[8] SAVE these four as the default for future runs
-[0] back to main menu
-[q] quit
->
+   [1] git fsck (history + objects)     ON   [saved default]    cost: seconds
+   [2] git lfs fsck (payload hashes)    OFF  [saved default]    cost: re-reads EVERY stored binary
+   [3] submodule fsck (recursive)       ON   [built-in default] cost: scales with submodule count
+   [4] live remote HEAD comparison      ON   [built-in default] cost: one ls-remote; needs network
+   always ON: pointer truth scan, shallow/HEAD/commit-count assertions
+   (shallow is expected in shallow mode, BAD in archive/standard mode)
+   current selection: custom (3/4)
+   verification cache: ON [saved default] | record expiry: indefinite (records never expire by age) | reuse limit: 0 (0 = no limit)   [7] opens it
+ [Enter] accept these checks for this run
+ [1]-[4] flip that check (this run only)
+ [5] all ON
+ [6] all OFF
+ [7] verification cache (reuse unchanged records; expiry and reuse limits)
+ [8] SAVE these four as the default for future runs
+ [0] back to main menu
+ [q] quit
+ >
 ```
 
 → [Prompt 2](#prompt-options)
 
 ```
 🧾 VERIFICATION CACHE — reuse an unchanged repo's last verification record
-  a record lives at <repo>/.git/.passiveclone-verification: these exact bytes passed these checks on this date.
-  an unchanged repo reuses its record and says CACHED VERIFICATION; a changed repo is checked fresh.
-  the record dies with the repo's .git: delete the repo and the next clone is fully checked.
-  always fresh, never cached: pointer truth scan, HF stale-size check, HEAD/commit-count/shallow
-  assertions, metadata and the live remote HEAD comparison.
-  reusable per check: git fsck (refs + HEAD), git lfs fsck (LFS OID inventory), submodule fsck (gitlinks).
-  cache: ON   [saved default]
-  record expiry: indefinite (records never expire by age)   [built-in default]
-  reuse-count limit: 0 (0 = no limit)   [built-in default]
-  force full verification this run: OFF   (this run only, will not be saved)
-  ⚠️ INDEFINITE: records never expire by age; a reused record cannot detect decay since its date.
-  SAVE TIMING: a default is written the moment you choose an 'and SAVE as default' option.
-[Enter] back to verification checks (same as [0])
----
-[1] cache ON (this run only)
-[2] cache OFF (this run only)
-[3] cache ON, and SAVE as default
-[4] cache OFF, and SAVE as default
-[5] force full verification this run (ignore every record; this run only, will not be saved)
-[6] set record expiry (type a number + d/h/m/s, or indefinite)
-[7] set reuse-count limit (type an integer; 0 = no limit)
----
-[0] back to verification checks
-[q] quit
->
+   a record lives at <repo>/.git/.passiveclone-verification: these exact bytes passed these checks on this date.
+   an unchanged repo reuses its record and says CACHED VERIFICATION; a changed repo is checked fresh.
+   the record dies with the repo's .git: delete the repo and the next clone is fully checked.
+   always fresh, never cached: pointer truth scan, HF stale-size check, HEAD/commit-count/shallow
+   assertions, metadata and the live remote HEAD comparison.
+   reusable per check: git fsck (refs + HEAD), git lfs fsck (LFS OID inventory), submodule fsck (gitlinks).
+   cache: ON   [saved default]
+   record expiry: indefinite (records never expire by age)   [built-in default]
+   reuse-count limit: 0 (0 = no limit)   [built-in default]
+   force full verification this run: OFF   (this run only, will not be saved)
+   ⚠️ INDEFINITE: records never expire by age; a reused record cannot detect decay since its date.
+   SAVE TIMING: a default is written the moment you choose an 'and SAVE as default' option.
+ [Enter] back to verification checks (same as [0])
+ ---
+ [1] cache ON (this run only)
+ [2] cache OFF (this run only)
+ [3] cache ON, and SAVE as default
+ [4] cache OFF, and SAVE as default
+ [5] force full verification this run (ignore every record; this run only, will not be saved)
+ [6] set record expiry (type a number + d/h/m/s, or indefinite)
+ [7] set reuse-count limit (type an integer; 0 = no limit)
+ ---
+ [0] back to verification checks
+ [q] quit
+ >
 ```
 
 → [Verification cache](#verify-cache)
@@ -409,22 +417,22 @@ preserve already-archived refs instead of pruning them.
 
 ```
 ⚙️ SETTINGS — what happens after a batch finishes
-   [1] continue : return to the main menu after a batch (change a setting, run again)
-   [2] exit     : leave passiveclone when the batch finishes (the default)
-   current: exit   [built-in default]
-   exiting after a batch releases the download-root lock sooner;
-   continuing keeps the lock and lets you flip a check and rerun one repo cheaply.
-   SAVE TIMING: a run-option default is written the moment you choose 'and SAVE as default'.
- [Enter] keep current: exit
- ---
- [1] continue after a batch (this run only)
- [2] exit after a batch (this run only)
- [3] continue, and SAVE as default
- [4] exit, and SAVE as default
- ---
- [0] back to main menu
- [q] quit
- >
+    [1] continue : return to the main menu after a batch (change a setting, run again)
+    [2] exit     : leave passiveclone when the batch finishes (the default)
+    current: exit   [built-in default]
+    exiting after a batch releases the download-root lock sooner;
+    continuing keeps the lock and lets you flip a check and rerun one repo cheaply.
+    SAVE TIMING: a run-option default is written the moment you choose an 'and SAVE as default'.
+  [Enter] keep current: exit
+  ---
+  [1] continue after a batch (this run only)
+  [2] exit after a batch (this run only)
+  [3] continue, and SAVE as default
+  [4] exit, and SAVE as default
+  ---
+  [0] back to main menu
+  [q] quit
+  >
 ```
 
 → [Prompt 2](#prompt-options)
@@ -446,27 +454,27 @@ preserve already-archived refs instead of pruning them.
 
 ```
 🧬 CLONE MODE — how much of each repository is fetched
-  roots: default ~/Downloads/passiveclone | slots 1 | log default | clone archive | cache ON   [saved]
-  [1] archive  : full history, all branches + tags + PR/MR refs, local branch mirrors, real bytes, verified (active)
-  [2] standard : stock git clone — full history, all branches + tags, one checkout; no PR/MR refs, no branch mirrors
-  [3] shallow  : latest commit of the default branch only (--depth 1); NOT an archive
-  current: archive   [built-in default]
-  materialization and verification run in EVERY mode: real bytes and proof are never optional by mode.
-  modes apply to NEW clones only: an existing repo is never downgraded (history and archived refs are preserved;
-  archive mode heals a shallow repo, shallow mode never truncates a full one).
-  SAVE TIMING: a run-option default is written the moment you choose an 'and SAVE as default'.
-[Enter] keep current: archive
----
-[1] archive (this run only)
-[2] standard (this run only)
-[3] shallow (this run only)
-[4] archive, and SAVE as default
-[5] standard, and SAVE as default
-[6] shallow, and SAVE as default
----
-[0] back to main menu
-[q] quit
->
+   roots: default ~/Downloads/passiveclone | slots 1 | log default | clone archive | cache ON   [saved]
+   [1] archive  : full history, all branches + tags + PR/MR refs, local branch mirrors, real bytes, verified (active)
+   [2] standard : stock git clone — full history, all branches + tags, one checkout; no PR/MR refs, no branch mirrors
+   [3] shallow  : latest commit of the default branch only (--depth 1); NOT an archive
+   current: archive   [built-in default]
+   materialization and verification run in EVERY mode: real bytes and proof are never optional by mode.
+   modes apply to NEW clones only: an existing repo is never downgraded (history and archived refs are preserved;
+   archive mode heals a shallow repo, shallow mode never truncates a full one).
+   SAVE TIMING: a run-option default is written the moment you choose an 'and SAVE as default'.
+ [Enter] keep current: archive
+ ---
+ [1] archive (this run only)
+ [2] standard (this run only)
+ [3] shallow (this run only)
+ [4] archive, and SAVE as default
+ [5] standard, and SAVE as default
+ [6] shallow, and SAVE as default
+ ---
+ [0] back to main menu
+ [q] quit
+ >
 ```
 
 → [Clone mode](#clone-mode)
@@ -509,36 +517,36 @@ so shallow saves git history, not model bytes.
 
 ```
 🚦 REVIEW BEFORE DOWNLOAD — nothing has been downloaded yet
-     | # | SETTING            | VALUE                                    |
-     | 1 | directory config   | default=~/Downloads/passiveclone slots=1 |
-     | 2 | verification       | custom (3/4)                             |
-     | 3 | submodules         | true                                     |
-     | 4 | git references     | HF pr=true GitHub PR=false GitLab MR=true|
-     | 5 | category           | <as parsed>                              |
-     | 6 | input source       | single URL                               |
-     | 7 | run-option defaults| saved                                    |
-     | 9 | clone mode         | archive                                  |
-     | - | log directory      | default (change it at [1] then [2])      |
-     | - | after batch        | exit (change it at main menu [6])        |
-     | - | verification cache | ON expiry=indefinite runs=0 ([2] then [7])|
-   📂 DOWNLOAD PREVIEW (per-host routing; ~ = your home directory)
-     📁 /run/media/<user>/<label>/hf/repo/huggingface.co/<owner>/<model>
-   00:12:32 targets to download: 1 | skipped or refused: 0
-   [Enter] start downloading with these settings
-   [1] directory config
-   [2] verification checks
-   [3] submodules
-   [4] git references
-   ---
-   [5] create a category for links without a [category] header
-   [6] input source (single / paste / file)
-   [7] view/reset run-option defaults
-   ---
-   [8] diagnostics
-   [9] clone mode
-   [0] return to main menu (discards this prepared batch; nothing is downloaded)
-   [q] quit without downloading
-   >
+      | # | SETTING            | VALUE                                    |
+      | 1 | directory config   | default=~/Downloads/passiveclone slots=1 |
+      | 2 | verification       | custom (3/4)                             |
+      | 3 | submodules         | true                                     |
+      | 4 | git references     | HF pr=true GitHub PR=false GitLab MR=true|
+      | 5 | category           | <as parsed>                              |
+      | 6 | input source       | single URL                               |
+      | 7 | run-option defaults| saved                                    |
+      | 9 | clone mode         | archive                                  |
+      | - | log directory      | default (change it at [1] then [2])      |
+      | - | after batch        | exit (change it at main menu [6])        |
+      | - | verification cache | ON expiry=indefinite runs=0 ([2] then [7])|
+    📂 DOWNLOAD PREVIEW (per-host routing; ~ = your home directory)
+      📁 /run/media/<user>/<label>/hf/repo/huggingface.co/<owner>/<model>
+    00:12:32 targets to download: 1 | skipped or refused: 0
+    [Enter] start downloading with these settings
+    [1] directory config
+    [2] verification checks
+    [3] submodules
+    [4] git references
+    ---
+    [5] create a category for links without a [category] header
+    [6] input source (single / paste / file)
+    [7] view/reset run-option defaults
+    ---
+    [8] diagnostics
+    [9] clone mode
+    [0] return to main menu (discards this prepared batch; nothing is downloaded)
+    [q] quit without downloading
+    >
 ```
 
 → [Prompt 5](#prompt-review)
@@ -561,9 +569,9 @@ Only Linux is gated. Everything else is not tested — it may work, but it has
 never been run, so it is not claimed as supported.
 
 | OS | Status | Notes |
-| --- | --- | --- |
+| ---|---|---|
 | Linux | supported, gated | the reference platform; every real run |
-| macOS | not tested | system bash is 3.2 → refused by the Bash-4 gate; needs Homebrew bash. BSD `stat` / `df` → drive labels / free space read `unknown` (already graceful) |
+| macOS | not tested | system bash is 3.2 → refused by the Bash-4 gate; needs Homebrew bash. BSD `stat`/`df` → drive labels / free space read `unknown` (already graceful) |
 | Windows | not tested | native cmd/PowerShell: no bash, unsupported. WSL2 / Git Bash: plausible, untested |
 | BSD | not tested | bash + GNU coreutils via ports/pkg; `git-xet` availability varies |
 | Android | not tested | Termux has bash/git; `git-xet` likely absent → the mandatory tool gate would refuse |
@@ -584,10 +592,10 @@ standalone copy has no `.git`, so it reports `build: unknown`: the honest answer
 not a guess. The release filename carries the version.
 
 | Lineage | Label | Status |
-| --- | --- | --- |
-| Legacy srcdl monolith (~7000 lines) | `0.1.0-alpha` (legacy) | superseded; mechanics reference only |
-| Cancelled clean rewrite | `0.1.0-beta` (cancelled) | cancelled before shipping; mechanics reference only |
-| passiveclone | `v0.0.1` onward | active, this repository's tags |
+| ---|---|---|
+| Legacy srcdl monolith (~7000 lines) | 0.1.0-alpha (legacy) | superseded; mechanics reference only |
+| Cancelled clean rewrite | 0.1.0-beta (cancelled) | cancelled before shipping; mechanics reference only |
+| passiveclone | v0.0.1 onward | active, this repository's tags |
 
 Alpha and beta are semver pre-releases of the `0.1.0` passiveclone delivers.
 Neither predecessor's tags are reused or retagged. `v0.1.0` is the complete,
@@ -637,258 +645,263 @@ record on any non-OK run or write failure; the pointer scan honours
 writes use same-directory staging with symlink/non-regular refusal, sorted lock
 acquisition, rollback and stale-metadata truncation. No menu, config key or
 clone-mode semantics change.
+`v0.2.3` is a one-line bugfix over v0.2.2: `release_root_lock` captures `fd` on
+its own line so the cross-reference reads the function's own `root`, not the
+caller's (#41 class, #82). 220 functions; no menu, key or behaviour change.
 `v1.0.0` is reserved for when the parked features land and stability is proven.
 
 <a id="features"></a>
 ## Feature table
 
-| Feature | What it does | Introduced | Status |
-| --- | --- | --- | --- |
-| Full-history clone | smudge-off first clone, all branches and tags, never shallow | v0.0.1 | active (archive mode; standard/shallow added in v0.2.0) |
-| Update path | fetch + reset; HF `--mixed`, generic `--hard`; hash-compared | v0.0.1 | active |
-| Unshallow repair | detects a shallow repo and fetches full history | v0.0.1 | active in archive/standard; never runs in shallow mode |
-| Discovered default branch | never hardcoded; symbolic-ref → set-head → on-disk fallback | v0.0.1 | active |
-| Local branch mirroring | local branches created for offline browsing | v0.0.1 | archive mode only since v0.2.0 |
-| Extra refs (HF PR / GitHub PR / GitLab MR) | hidden PR/MR refs fetched in the same fetch as heads | v0.0.1 | active (archive mode; preserved on update in the others) |
-| Submodule integration | recursive update, isolated so it cannot sink the main repo | v0.0.1 | active |
-| Materialization | lfs pull → forced re-smudge → pinned HF snapshot fallback | v0.0.1 | active in every clone mode |
-| Pointer truth detector | pure bash, fail-closed `-1`, ≤64 bytes read per file | v0.0.1 | active in every clone mode; never cached |
-| Fake-root repair | local history with no upstream merge-base is reset to upstream | v0.0.1 | active; worded as shallow rollover in shallow mode |
-| Auth chain | env + saved HF login; whoami; redaction; origin scrub | v0.0.1 | active |
-| Credential helper | tokens from exported env only via a per-run temporary helper (`-c credential.helper=...`); clean URLs and `origin`; helper failure fails closed | v0.2.2 | active (audit C1) |
-| Transport policy | known hosts force HTTPS and canonicalize known `www.`; custom host `http://` refused with a token; non-HTTPS `api_fetch` strips auth | v0.2.2 | active (audit H1) |
-| Transactional cache write | record parse requires every key; zero/future dates refused; non-OK or write failure removes stale record; skipped-without-proof never reusable | v0.2.2 | active (audit C2/C3/H2/L1/L2) |
-| Fail-closed pagination/JSON | next/cursor must be same-host HTTPS; partial failures, repeated cursors, malformed/control-char JSON and 200-page caps → UNKNOWN | v0.2.2 | active (audit H3/H4) |
-| Pointer filter check + safe re-smudge | pointer scan honours `.gitattributes` via `git check-attr -z filter`; re-smudge backs up and restores on checkout failure | v0.2.2 | active (audit M1/M2) |
-| Atomic config/lock hardening | same-dir `mktemp` mode 0600, symlink/non-regular refusal, sorted root locks with rollback/wait resume, stale lock metadata truncated through fd | v0.2.2 | active (audit M4/M5/L3/L4) |
-| Creator expansion | per-host APIs, private-inclusive, paging caps, dedupe | v0.0.1 | active |
-| Pre-flight probe | `git ls-remote` transfers nothing; dead-link gate | v0.0.1 | active |
-| URL pipeline | normalization, browser stripping, separate git/folder builders | v0.0.1 | active |
-| Category lists | `[category]` headers, `#` comments, read-only list files | v0.0.1 | active |
-| Summary + exit codes | per-item report, creator aggregates, honest exit codes | v0.0.1 | active |
-| Interrupt safety | partial left on disk, announced, exit 130 | v0.0.1 | active |
-| Verbose logging | from line one; temp start, moved on selection | v0.0.1 | active |
-| Startup dashboard | hosts / tools / directories, local-only | v0.0.1 | active |
-| Mandatory tool gate | missing tools → warn + install hints + refuse | v0.0.1 | active |
-| Review-before-download | every setting + expected path on one screen | v0.0.2 | active |
-| Saved default directory | whitelist config, atomic write | v0.0.2 | active |
-| Per-run option explanations | each prompt states meaning and cost | v0.0.2 | active |
-| Per-target banner/footer | elapsed time, verdict, full path | v0.0.2 | active |
-| `q` quits everywhere | log + summary always saved | v0.0.2 | active |
-| ASCII tables | emoji never inside cells | v0.0.2 | active |
-| Shared recognition rule | one function used by validator and suggestions | v0.0.3 | active |
-| Alternative directories | path-anchored suggestions + drive labels + mkdir advice | v0.0.3 | active |
-| Standalone script | code-folder concept removed; script location is informational | v0.0.4 | active |
-| Worktree warning | names the worktree, states the cost, proceeds | v0.0.4 | active |
-| Layout self-healing | root marker + `ensure_layout` rebuild any deleted part | v0.1.0 | active |
-| Dual markers | root marker authoritative; repo marker rescues a deleted root marker | v0.1.0 | active |
-| Mount-point-scoped creation | missing mount point refused; mounted subfolder created; `/run/media` derivation corrected in v0.1.1 | v0.1.0 | active |
-| Recognition tiers | ready / legacy / empty / missing / inferred / unrecognised | v0.1.0 | active |
-| Inferred guidance | no auto-adopt; deep warning + deliberate remedies | v0.1.0 | active |
-| Ownership guard | `-O` AND `-w` before any heal/create | v0.1.0 | active |
-| Host routing | up to 10 mix-and-match slots; unassigned → default | v0.1.0 | active |
-| Log routing | default / single / perslot; mirrored to every destination | v0.1.0 | active |
-| Concurrency lock | per-root `flock`; second instance waits / switches / quits | v0.1.0 | active |
-| Review input-source jump | re-select single / paste / file (`[8]` → `[6]` in v0.1.6) | v0.1.0 | active |
-| PR/MR refs on by default | GitHub PR + GitLab MR default on; toggles stay | v0.1.0 | active |
-| Husk menu | rename-aside / delete-folder / re-attach for crash husks | v0.1.0 | active |
-| Repair guidance | fsck BAD → named objects + exact commands + irreparable advice | v0.1.0 | active |
-| Multi-key config | routing + log keys, whitelist-parsed, never sourced | v0.1.0 | active |
-| Gate harness | scratch-only auto-runner for the automatable gate cells, described in depth below | v0.1.0 | described; permanent file never committed (#74) |
-| Routing state markers | `[saved]` / `[NOT SAVED]` / `[this run only]` / `[built-in default]` per line | v0.1.2 | active |
-| Config file view | prints the path, numbered contents and a key legend | v0.1.2 | active |
-| Failure diagnosis | names the failing stage/root and re-runs the read-only check live | v0.1.2 | active |
-| Save-or-discard on quit | `q` asks first, but only when routing changes are unsaved | v0.1.2 | active |
-| Discard notice | every exit path and the summary state that unsaved changes were discarded | v0.1.2 | active |
-| Routing canonicalization | one directory is one root, however it was spelled | v0.1.2 | active |
-| Idempotent log placement | re-confirming an unchanged routing no longer fails | v0.1.2 | active |
-| Config provenance header | build, timestamp, key legend, machine-local notice in the file | v0.1.2 | active |
-| Single-copy artifact | v0.1.2's concatenated file republished as one runnable copy | v0.1.3 | active |
-| Four independent verification checks | fsck / lfs fsck / submodule fsck / remote HEAD, each toggleable, all ON | v0.1.4 | active |
-| Derived verification label | `full (4/4)` / `quick (0/4)` / `custom (n/4)`, computed, never stored | v0.1.4 | active |
-| Saved run-option defaults | 13 preferences, three layers, per-prompt "and SAVE as default" | v0.1.4 | active (10 boolean + clone mode + expiry + reuse limit since v0.2.1) |
-| Defaults view + reset | lists all thirteen with provenance; reset-all to built-in | v0.1.4 | active |
-| Config write lock | brief `flock` around read-modify-write for concurrent instances | v0.1.4 | active |
-| Env-path canonicalization | `HOME` / `XDG_*` / `TMPDIR` joins canonicalized at startup | v0.1.4 | active |
-| git-lfs 5xx classification | `from HTTP 502` recognised as NETWORK-SKIP, not BAD | v0.1.4 | active |
-| Hub main menu | opens on one menu; `[Enter]` starts; post-batch behaviour set in settings since v0.1.9 | v0.1.5 | active |
-| Cached overview | hosts/tools probed once ("checked at HH:MM"); directories panel live | v0.1.5 | active |
-| Active / this-run markers | `(active)` on mode options (shape-derived); `(this run only, will not be saved)` on never-saved options | v0.1.5 | active |
-| `~` display rendering | `display_path` renders `~` on screen; canonical absolute paths unchanged in code/config/locks/logs | v0.1.5 | active |
-| `[0]` return in every submenu | names its real destination (hub / review / directory config / download / log) | v0.1.5 | active |
-| ENV-FAIL verdict | local EIO/EACCES/ENOENT are environment failure, never proven corruption; exit 1 | v0.1.5 | active |
-| NOT-ATTEMPTED status | a vanished root stops the batch; remaining targets not attempted; exit 2 | v0.1.5 | active |
-| Per-target root liveness | root re-checked before every target (exists/dir/writable/mount/device) | v0.1.5 | active |
-| Summary writability fallback | verify destination writable, fall back to state dir, announce relocation | v0.1.5 | active |
-| Per-batch summary files | `summary-<runid>-batch2.txt`, … so a second batch never overwrites the first | v0.1.5 | active |
-| Nested directory config | directory config → download / log submenus; `[Enter]` apply on every directory screen, unwinding to the caller on success | v0.1.6 | active |
-| Per-host checklist | `[x]` / `[ ]` per known host, set or clear, grouped-host refusal instead of a shadowed slot | v0.1.6 | active |
-| Git references submenu | HF PR / GitHub PR / GitLab MR on one screen with state + provenance; keys unchanged | v0.1.6 | active |
-| Diagnostics submenu | show the cached overview, refresh it (side effects labelled), why the last directory check failed | v0.1.6 | active |
-| Overview on demand | full overview once at startup, then in diagnostics; one live context line on every menu | v0.1.6 | active |
-| Single apply point | `apply_log_routing` removed; `finalize_routing` is the only apply-and-write path | v0.1.6 | active |
-| Download preview | review's path block renamed; `[0]` returns to the hub with an explicit discard notice | v0.1.6 | active |
-| Vertical lists + `---` separators | every option list vertical; literal `---` group separators | v0.1.6 | active |
-| `defaults` failure stage | a failed preference write is recorded and explainable in diagnostics | v0.1.6 | active |
-| Error dictionary | message→cause→action lookup grouped by stage, observed/anticipated/benign tags | v0.1.7 | active |
-| Log label `type=` | per-item log prints `type=` (was `kind=`); internal identifiers and keys unchanged | v0.1.7 | active |
-| Legacy history expansion | every alpha and beta milestone written out with its date, its source and its decode rule (#22) | v0.1.8 | active |
-| Legacy label decoder | snapshot folder ↔ mined tag ↔ canonical archive tag ↔ ancient version string, in one table | v0.1.8 | active |
-| Ancestor pre-history | the three tools that existed before the monolith, dated from their own filenames | v0.1.8 | active |
-| Nested categories | `[main/subfolder]` makes subfolders; per-level validation, depth ≤ 4, total ≤ 64 | v0.1.9 | active |
-| Structural containment | escapes-root check is prefix + component walk, not a prefix test alone | v0.1.9 | active |
-| Settings submenu | hub `[6]`: after a batch, exit (default) or continue to the hub; savable | v0.1.9 | active |
-| Honest quit exit code | a quit carries the accumulated batch verdict; quit before any batch is 0 | v0.1.9 | active |
-| Help submenu + token tutorial | hub `[7]` → token: per-host login commands and how to verify them | v0.1.9 | active |
-| GitHub login discovery | `GH_TOKEN` → `GITHUB_TOKEN` → `gh auth token` → `hosts.yml`, exported and logged | v0.1.9 | active |
-| Prompt-boundary redaction | prompt answers and displayed URLs pass the redaction filter | v0.1.9 | active |
-| HF stale-size refresh | an LFS file whose size ≠ the index pointer's declared size is re-materialized | v0.1.9 | active; never cached |
-| Clone-retry partial handling | partial repo → update; non-repo husk → NETWORK-SKIP, never BAD | v0.1.9 | active |
-| Prune warning at the toggle | turning extra refs off warns that archived PR/MR refs will be pruned | v0.1.9 | active (archive mode) |
-| Host-list normalization | hosts lowercased/trimmed/deduped on entry and load; overlap refused | v0.1.9 | active |
-| Clone modes | archive (default, unchanged) / standard (stock git clone) / shallow (`--depth 1`, not an archive) | v0.2.0 | active |
-| Clone-mode preference | `default_clone_mode`, the 10th key, string-valued with its own validation branch | v0.2.0 | active |
-| Never-downgrade rule | modes apply to new clones only; a full archive is never truncated by a lesser mode | v0.2.0 | active |
-| PR/MR-ref preservation | standard/shallow keep already-archived refs in the fetch so `--prune` cannot delete them | v0.2.0 | active |
-| Mode-aware shallow assertion | shallow is expected in shallow mode, BAD in archive/standard, unreadable still UNKNOWN | v0.2.0 | active |
-| Mode-scoped claim | metadata line, item reason, verification header and summary all name the mode | v0.2.0 | active |
-| Verification cache | an unchanged repo reuses its last verification record per check and says CACHED VERIFICATION; ON by default, savable | v0.2.1 | active (#80) |
-| Verification record | `<repo>/.git/.passiveclone-verification`; format-versioned, whitelist-parsed, never sourced; dies with the object database | v0.2.1 | active (#80) |
-| Per-check keying | fsck keyed on refs + HEAD, lfs fsck on the LFS OID inventory, submodule fsck on gitlink shas; a change invalidates only its own check | v0.2.1 | active (#80) |
-| Revalidation policy | optional record expiry (`<n>d\|h\|m\|s` or `indefinite`, loudly labelled) + reuse-count limit (`0` = none); whichever trips first refuses reuse | v0.2.1 | active (#80) |
-| Fail-closed cache refusal | 13 refusal triggers in v0.2.1; v0.2.2 adds required-key/line checks, zero/future-date refusal, stale-record invalidation and SKIPPED-without-proof never reused; no `cksum` or an unreadable listing → empty fingerprint → the check runs fresh | v0.2.1 | active (#80; hardened v0.2.2) |
-| Honest cached label | banner, per-check log line, item reason and summary name CACHED VERIFICATION; a reused check's date never refreshes | v0.2.1 | active (#80) |
-| Force-full this run | ignore every record for this run only; never savable | v0.2.1 | active (#80) |
-| Directory config split (flat) | Download group + Log group in one numbered list | v0.1.5 | superseded in v0.1.6 by nested submenus |
-| Review log-location jump | `[9]` change log routing immediately before download | v0.1.0 | removed in v0.1.6 (log changes at directory config `[2]`, applied at `[Enter]`) |
-| Verification quick/full binary | one switch for all checks | v0.0.1 | superseded in v0.1.4 by four independent checks |
-| Mountedness proof + label requirement | prove a filesystem is mounted, not just that the directory exists | — | planned (0.1.10) |
-| Permanent gate harness file | build and commit `passiveclone-gate.sh`; add it to the `.gitignore` allowlist | — | planned (0.1.10) |
-| Permanent derivation cells in the harness | fold the check-script cells into `passiveclone-gate.sh` | — | planned (0.1.10) |
-| Readable 5xx failure lines | summarise a 502 instead of printing a 1500-char signed URL | — | planned (0.1.10) |
-| Clone progress bar | rendered bar during clone (must not touch redaction) | — | planned (0.1.10) |
-| Stale-lock / unexpectedGitObject classifiers | name #61/#62 instead of BAD, with the manual remedy | — | planned (0.1.10) |
-| LFS staging on the target filesystem | stage LFS on the destination filesystem (#45) | — | planned (0.1.10) |
-| Independent summary routing | give the summary its own directory keys, decoupled from log routing | — | planned (#48) |
-| UI reorganization | the menus are admittedly scattered; regroup settings and screens after features land | — | planned (#81; v0.2.1's SAVE 7→8 move in `ask_verify` is an interim state recorded for that rework) |
-| PR-ref-aware cache toggle | an explicit switch to invalidate cached verification when PR refs change | — | future enhancement (dropped in v0.2.1: per-check keying already invalidates fsck (~1 s) without touching lfs fsck (~49 min), because PR refs add git objects, not LFS payloads — #80) |
-| Bare / mirror clone mode | refs-only archive with no worktree; needs its own verification set and `lfs fetch --all` | — | parked (a fourth mode, not a variant of shallow) |
-| Per-root option defaults | quick on the HDD, full on the laptop | — | parked (fan-out conflict unresolved, #51) |
-| Per-root config file | `<root>/.config/config` per download root | — | parked (bootstrap + fan-out, #51) |
-| Per-root clone mode | archive on the HDD, shallow on the laptop | — | parked (same fan-out conflict as #51) |
-| Worktree hash tier | hash checkout files to catch worktree bit-rot | — | planned |
-| HF crucial-file completeness | verify config/tokenizer presence | — | planned |
-| Historical LFS revisions | opt-in download of past binary versions | — | planned |
-| commit-graph / MIDX deep verify | deeper pack verification | — | planned |
-| HF mirror / enterprise override | alternate HF endpoints | — | planned |
-| Conditional git-xet gate | require git-xet only when an Xet repo is in the list | — | planned |
-| Self-hosted GitLab MR refs | fetch MR refs on self-hosted GitLab | — | planned |
-| Discovery for GitLab / Codeberg / Bitbucket tokens | extend saved-login discovery beyond GitHub and HF | — | planned |
-| Save a routing that fails validation | explicit "force-save" escape hatch | — | won't do (see #34) |
-| Save a destructive decision as a default | "always delete", "always continue past dead links" | — | won't do (see #35) |
-| Truncate an existing archive to satisfy a lesser mode | shallow mode shrinking a full repo | — | won't do (never-downgrade, #79) |
-| Root-level verification ledger | a verification ledger outside the repo, surviving a `repo/` wipe | — | won't do (#80: a re-clone lands the same HEAD, so the ledger would claim "verified" about unchecked bytes; the record lives in `.git/` and dies with the object database) |
-| Refresh a reused check's date | stamping today onto a check that did not run today | — | won't do (#80: a fresh copy of an old proof is still an old proof; expiry would never trip) |
-| npm / PyPI routes | package registries | — | parked |
-| api_fetch stdin header | auth header never touches disk | — | parked |
-| log_line redaction | route direct log lines through the filter | — | parked |
-| Category auto-relocation | moving a URL between categories without re-download | — | parked |
-| Report rotation | prune old logs/summaries | — | parked |
-| Timer / supervisor | scheduling and process supervision | — | parked |
+| Feature|What it does|Introduced|Status|
+| ---|---|---|---|
+| Full-history clone|smudge-off first clone, all branches and tags, never shallow|v0.0.1|active (archive mode; standard/shallow added in v0.2.0)|
+| Update path|fetch + reset; HF `--mixed`, generic `--hard`; hash-compared|v0.0.1|active|
+| Unshallow repair|detects a shallow repo and fetches full history|v0.0.1|active in archive/standard; never runs in shallow mode|
+| Discovered default branch|never hardcoded; symbolic-ref → set-head → on-disk fallback|v0.0.1|active|
+| Local branch mirroring|local branches created for offline browsing|v0.0.1|archive mode only since v0.2.0|
+| Extra refs (HF PR / GitHub PR / GitLab MR)|hidden PR/MR refs fetched in the same fetch as heads|v0.0.1|active (archive mode; preserved on update in the others)|
+| Submodule integration|recursive update, isolated so it cannot sink the main repo|v0.0.1|active|
+| Materialization|lfs pull → forced re-smudge → pinned HF snapshot fallback|v0.0.1|active in every clone mode|
+| Pointer truth detector|pure bash, fail-closed `-1`, ≤64 bytes read per file|v0.0.1|active in every clone mode; never cached|
+| Fake-root repair|local history with no upstream merge-base is reset to upstream|v0.0.1|active; worded as shallow rollover in shallow mode|
+| Auth chain|env + saved HF login; whoami; redaction; origin scrub|v0.0.1|active|
+| Credential helper|tokens from exported env only via a per-run temporary helper (`-c credential.helper=...`); clean URLs and `origin`; helper failure fails closed|v0.2.2|active (audit C1)|
+| Transport policy|known hosts force HTTPS and canonicalize known `www.`; custom host `http://` refused with a token; non-HTTPS `api_fetch` strips auth|v0.2.2|active (audit H1)|
+| Transactional cache write|record parse requires every key; zero/future dates refused; non-OK or write failure removes stale record; skipped-without-proof never reusable|v0.2.2|active (audit C2/C3/H2/L1/L2)|
+| Fail-closed pagination/JSON|next/cursor must be same-host HTTPS; partial failures, repeated cursors, malformed/control-char JSON and 200-page caps → UNKNOWN|v0.2.2|active (audit H3/H4)|
+| Pointer filter check + safe re-smudge|pointer scan honours `.gitattributes` via `git check-attr -z filter`; re-smudge backs up and restores on checkout failure|v0.2.2|active (audit M1/M2)|
+| Atomic config/lock hardening|same-dir `mktemp` mode 0600, symlink/non-regular refusal, sorted root locks with rollback/wait resume, stale lock metadata truncated through fd|v0.2.2|active (audit M4/M5/L3/L4)|
+| Lock-release local hygiene|`release_root_lock` captures fd on its own line so a direct call under `set -u` is safe (#41 class)|v0.2.3|active (#82)|
+| Creator expansion|per-host APIs, private-inclusive, paging caps, dedupe|v0.0.1|active|
+| Pre-flight probe|`git ls-remote` transfers nothing; dead-link gate|v0.0.1|active|
+| URL pipeline|normalization, browser stripping, separate git/folder builders|v0.0.1|active|
+| Category lists|`[category]` headers, `#` comments, read-only list files|v0.0.1|active|
+| Summary + exit codes|per-item report, creator aggregates, honest exit codes|v0.0.1|active|
+| Interrupt safety|partial left on disk, announced, exit 130|v0.0.1|active|
+| Verbose logging|from line one; temp start, moved on selection|v0.0.1|active|
+| Startup dashboard|hosts / tools / directories, local-only|v0.0.1|active|
+| Mandatory tool gate|missing tools → warn + install hints + refuse|v0.0.1|active|
+| Review-before-download|every setting + expected path on one screen|v0.0.2|active|
+| Saved default directory|whitelist config, atomic write|v0.0.2|active|
+| Per-run option explanations|each prompt states meaning and cost|v0.0.2|active|
+| Per-target banner/footer|elapsed time, verdict, full path|v0.0.2|active|
+| `q` quits everywhere|log + summary always saved|v0.0.2|active|
+| ASCII tables|emoji never inside cells|v0.0.2|active|
+| Shared recognition rule|one function used by validator and suggestions|v0.0.3|active|
+| Alternative directories|path-anchored suggestions + drive labels + mkdir advice|v0.0.3|active|
+| Standalone script|code-folder concept removed; script location is informational|v0.0.4|active|
+| Worktree warning|names the worktree, states the cost, proceeds|v0.0.4|active|
+| Layout self-healing|root marker + `ensure_layout` rebuild any deleted part|v0.1.0|active|
+| Dual markers|root marker authoritative; repo marker rescues a deleted root marker|v0.1.0|active|
+| Mount-point-scoped creation|missing mount point refused; mounted subfolder created; `/run/media` derivation corrected in v0.1.1|v0.1.0|active|
+| Recognition tiers|ready / legacy / empty / missing / inferred / unrecognised|v0.1.0|active|
+| Inferred guidance|no auto-adopt; deep warning + deliberate remedies|v0.1.0|active|
+| Ownership guard|`-O` AND `-w` before any heal/create|v0.1.0|active|
+| Host routing|up to 10 mix-and-match slots; unassigned → default|v0.1.0|active|
+| Log routing|default / single / perslot; mirrored to every destination|v0.1.0|active|
+| Concurrency lock|per-root `flock`; second instance waits / switches / quits|v0.1.0|active|
+| Review input-source jump|re-select single / paste / file (`[8]` → `[6]` in v0.1.6)|v0.1.0|active|
+| PR/MR refs on by default|GitHub PR + GitLab MR default on; toggles stay|v0.1.0|active|
+| Husk menu|rename-aside / delete-folder / re-attach for crash husks|v0.1.0|active|
+| Repair guidance|fsck BAD → named objects + exact commands + irreparable advice|v0.1.0|active|
+| Multi-key config|routing + log keys, whitelist-parsed, never sourced|v0.1.0|active|
+| Gate harness|scratch-only auto-runner for the automatable gate cells, described in depth below|v0.1.0|described; permanent file never committed (#74)|
+| Routing state markers|`[saved]` / `[NOT SAVED]` / `[this run only]` / `[built-in default]` per line|v0.1.2|active|
+| Config file view|prints the path, numbered contents and a key legend|v0.1.2|active|
+| Failure diagnosis|names the failing stage/root and re-runs the read-only check live|v0.1.2|active|
+| Save-or-discard on quit|`q` asks first, but only when routing changes are unsaved|v0.1.2|active|
+| Discard notice|every exit path and the summary state that unsaved changes were discarded|v0.1.2|active|
+| Routing canonicalization|one directory is one root, however it was spelled|v0.1.2|active|
+| Idempotent log placement|re-confirming an unchanged routing no longer fails|v0.1.2|active|
+| Config provenance header|build, timestamp, key legend, machine-local notice in the file|v0.1.2|active|
+| Single-copy artifact|v0.1.2's concatenated file republished as one runnable copy|v0.1.3|active|
+| Four independent verification checks|fsck / lfs fsck / submodule fsck / remote HEAD, each toggleable, all ON|v0.1.4|active|
+| Derived verification label|`full (4/4)` / `quick (0/4)` / `custom (n/4)`, computed, never stored|v0.1.4|active|
+| Saved run-option defaults|13 preferences, three layers, per-prompt "and SAVE as default"|v0.1.4|active (10 boolean + clone mode + expiry + reuse limit since v0.2.1)|
+| Defaults view + reset|lists all thirteen with provenance; reset-all to built-in|v0.1.4|active|
+| Config write lock|brief `flock` around read-modify-write for concurrent instances|v0.1.4|active|
+| Env-path canonicalization|`HOME` / `XDG_*` / `TMPDIR` joins canonicalized at startup|v0.1.4|active|
+| git-lfs 5xx classification|`from HTTP 502` recognised as NETWORK-SKIP, not BAD|v0.1.4|active|
+| Hub main menu|opens on one menu; `[Enter]` starts; post-batch behaviour set in settings since v0.1.9|v0.1.5|active|
+| Cached overview|hosts/tools probed once ("checked at HH:MM"); directories panel live|v0.1.5|active|
+| Active / this-run markers|`(active)` on mode options (shape-derived); `(this run only, will not be saved)` on never-saved options|v0.1.5|active|
+| `~` display rendering|`display_path` renders `~` on screen; canonical absolute paths unchanged in code/config/locks/logs|v0.1.5|active|
+| `[0]` return in every submenu|names its real destination (hub / review / directory config / download / log)|v0.1.5|active|
+| ENV-FAIL verdict|local EIO/EACCES/ENOENT are environment failure, never proven corruption; exit 1|v0.1.5|active|
+| NOT-ATTEMPTED status|a vanished root stops the batch; remaining targets not attempted; exit 2|v0.1.5|active|
+| Per-target root liveness|root re-checked before every target (exists/dir/writable/mount/device)|v0.1.5|active|
+| Summary writability fallback|verify destination writable, fall back to state dir, announce relocation|v0.1.5|active|
+| Per-batch summary files|`summary-<runid>-batch2.txt`, … so a second batch never overwrites the first|v0.1.5|active|
+| Nested directory config|directory config → download / log submenus; `[Enter]` apply on every directory screen, unwinding to the caller on success|v0.1.6|active|
+| Per-host checklist|`[x]` / `[ ]` per known host, set or clear, grouped-host refusal instead of a shadowed slot|v0.1.6|active|
+| Git references submenu|HF PR / GitHub PR / GitLab MR on one screen with state + provenance; keys unchanged|v0.1.6|active|
+| Diagnostics submenu|show the cached overview, refresh it (side effects labelled), why the last directory check failed|v0.1.6|active|
+| Overview on demand|full overview once at startup, then in diagnostics; one live context line on every menu|v0.1.6|active|
+| Single apply point|`apply_log_routing` removed; `finalize_routing` is the only apply-and-write path|v0.1.6|active|
+| Download preview|review's path block renamed; `[0]` returns to the hub with an explicit discard notice|v0.1.6|active|
+| Vertical lists + `---` separators|every option list vertical; literal `---` group separators|v0.1.6|active|
+| `defaults` failure stage|a failed preference write is recorded and explainable in diagnostics|v0.1.6|active|
+| Error dictionary|message→cause→action lookup grouped by stage, observed/anticipated/benign tags|v0.1.7|active|
+| Log label `type=`|per-item log prints `type=` (was `kind=`); internal identifiers and keys unchanged|v0.1.7|active|
+| Legacy history expansion|every alpha and beta milestone written out with its date, its source and its decode rule (#22)|v0.1.8|active|
+| Legacy label decoder|snapshot folder ↔ mined tag ↔ canonical archive tag ↔ ancient version string, in one table|v0.1.8|active|
+| Ancestor pre-history|the three tools that existed before the monolith, dated from their own filenames|v0.1.8|active|
+| Nested categories|`[main/subfolder]` makes subfolders; per-level validation, depth ≤ 4, total ≤ 64|v0.1.9|active|
+| Structural containment|escapes-root check is prefix + component walk, not a prefix test alone|v0.1.9|active|
+| Settings submenu|hub `[6]`: after a batch, exit (default) or continue to the hub; savable|v0.1.9|active|
+| Honest quit exit code|a quit carries the accumulated batch verdict; quit before any batch is 0|v0.1.9|active|
+| Help submenu + token tutorial|hub `[7]` → token: per-host login commands and how to verify them|v0.1.9|active|
+| GitHub login discovery|`GH_TOKEN` → `GITHUB_TOKEN` → `gh auth token` → `hosts.yml`, exported and logged|v0.1.9|active|
+| Prompt-boundary redaction|prompt answers and displayed URLs pass the redaction filter|v0.1.9|active|
+| HF stale-size refresh|an LFS file whose size ≠ the index pointer's declared size is re-materialized|v0.1.9|active; never cached|
+| Clone-retry partial handling|partial repo → update; non-repo husk → NETWORK-SKIP, never BAD|v0.1.9|active|
+| Prune warning at the toggle|turning extra refs off warns that archived PR/MR refs will be pruned|v0.1.9|active (archive mode)|
+| Host-list normalization|hosts lowercased/trimmed/deduped on entry and load; overlap refused|v0.1.9|active|
+| Clone modes|archive (default, unchanged) / standard (stock git clone) / shallow (`--depth 1`, not an archive)|v0.2.0|active|
+| Clone-mode preference|`default_clone_mode`, the 10th key, string-valued with its own validation branch|v0.2.0|active|
+| Never-downgrade rule|modes apply to new clones only; a full archive is never truncated by a lesser mode|v0.2.0|active|
+| PR/MR-ref preservation|standard/shallow keep already-archived refs in the fetch so `--prune` cannot delete them|v0.2.0|active|
+| Mode-aware shallow assertion|shallow is expected in shallow mode, BAD in archive/standard, unreadable still UNKNOWN|v0.2.0|active|
+| Mode-scoped claim|metadata line, item reason, verification header and summary all name the mode|v0.2.0|active|
+| Verification cache|an unchanged repo reuses its last verification record per check and says CACHED VERIFICATION; ON by default, savable|v0.2.1|active (#80)|
+| Verification record|`<repo>/.git/.passiveclone-verification`; format-versioned, whitelist-parsed, never sourced; dies with the object database|v0.2.1|active (#80)|
+| Per-check keying|fsck keyed on refs + HEAD, lfs fsck on the LFS OID inventory, submodule fsck on gitlink shas; a change invalidates only its own check|v0.2.1|active (#80)|
+| Revalidation policy|optional record expiry (`<n>d\|h\|m\|s` or `indefinite`, loudly labelled) + reuse-count limit (`0` = none); whichever trips first refuses reuse|v0.2.1|active (#80)|
+| Fail-closed cache refusal|13 refusal triggers in v0.2.1; v0.2.2 adds required-key/line checks, zero/future-date refusal, stale-record invalidation and SKIPPED-without-proof never reused; no `cksum` or an unreadable listing → empty fingerprint → the check runs fresh|v0.2.1|active (#80; hardened v0.2.2)|
+| Honest cached label|banner, per-check log line, item reason and summary name CACHED VERIFICATION; a reused check's date never refreshes|v0.2.1|active (#80)|
+| Force-full this run|ignore every record for this run only; never savable|v0.2.1|active (#80)|
+| Directory config split (flat)|Download group + Log group in one numbered list|v0.1.5|superseded in v0.1.6 by nested submenus|
+| Review log-location jump|`[9]` change log routing immediately before download|v0.1.0|removed in v0.1.6 (log changes at directory config `[2]`, applied at `[Enter]`)|
+| Verification quick/full binary|one switch for all checks|v0.0.1|superseded in v0.1.4 by four independent checks|
+| Mountedness proof + label requirement|prove a filesystem is mounted, not just that the directory exists|—|planned (0.1.10)|
+| Permanent gate harness file|build and commit `passiveclone-gate.sh`; add it to the `.gitignore` allowlist|—|planned (0.1.10)|
+| Permanent derivation cells in the harness|fold the check-script cells into `passiveclone-gate.sh`|—|planned (0.1.10)|
+| Readable 5xx failure lines|summarise a 502 instead of printing a 1500-char signed URL|—|planned (0.1.10)|
+| Clone progress bar|rendered bar during clone (must not touch redaction)|—|planned (0.1.10)|
+| Stale-lock / unexpectedGitObject classifiers|name #61/#62 instead of BAD, with the manual remedy|—|planned (0.1.10)|
+| LFS staging on the target filesystem|stage LFS on the destination filesystem (#45)|—|planned (0.1.10)|
+| Independent summary routing|give the summary its own directory keys, decoupled from log routing|—|planned (#48)|
+| UI reorganization|the menus are admittedly scattered; regroup settings and screens after features land|—|planned (#81; v0.2.1's SAVE 7→8 move in `ask_verify` is an interim state recorded for that rework)|
+| PR-ref-aware cache toggle|an explicit switch to invalidate cached verification when PR refs change|—|future enhancement (dropped in v0.2.1: per-check keying already invalidates fsck (~1 s) without touching lfs fsck (~49 min), because PR refs add git objects, not LFS payloads — #80)|
+| Bare / mirror clone mode|refs-only archive with no worktree; needs its own verification set and `lfs fetch --all`|—|parked (a fourth mode, not a variant of shallow)|
+| Per-root option defaults|quick on the HDD, full on the laptop|—|parked (fan-out conflict unresolved, #51)|
+| Per-root config file|`<root>/.config/config` per download root|—|parked (bootstrap + fan-out, #51)|
+| Per-root clone mode|archive on the HDD, shallow on the laptop|—|parked (same fan-out conflict as #51)|
+| Worktree hash tier|hash checkout files to catch worktree bit-rot|—|planned|
+| HF crucial-file completeness|verify config/tokenizer presence|—|planned|
+| Historical LFS revisions|opt-in download of past binary versions|—|planned|
+| commit-graph / MIDX deep verify|deeper pack verification|—|planned|
+| HF mirror / enterprise override|alternate HF endpoints|—|planned|
+| Conditional git-xet gate|require git-xet only when an Xet repo is in the list|—|planned|
+| Self-hosted GitLab MR refs|fetch MR refs on self-hosted GitLab|—|planned|
+| Discovery for GitLab / Codeberg / Bitbucket tokens|extend saved-login discovery beyond GitHub and HF|—|planned|
+| Save a routing that fails validation|explicit "force-save" escape hatch|—|won't do (see #34)|
+| Save a destructive decision as a default|"always delete", "always continue past dead links"|—|won't do (see #35)|
+| Truncate an existing archive to satisfy a lesser mode|shallow mode shrinking a full repo|—|won't do (never-downgrade, #79)|
+| Root-level verification ledger|a verification ledger outside the repo, surviving a `repo/` wipe|—|won't do (#80: a re-clone lands the same HEAD, so the ledger would claim "verified" about unchecked bytes; the record lives in `.git/` and dies with the object database)|
+| Refresh a reused check's date|stamping today onto a check that did not run today|—|won't do (#80: a fresh copy of an old proof is still an old proof; expiry would never trip)|
+| npm / PyPI routes|package registries|—|parked|
+| api_fetch stdin header|auth header never touches disk|—|parked|
+| log_line redaction|route direct log lines through the filter|—|parked|
+| Category auto-relocation|moving a URL between categories without re-download|—|parked|
+| Report rotation|prune old logs/summaries|—|parked|
+| Timer / supervisor|scheduling and process supervision|—|parked|
 
 <a id="issues"></a>
 ## Issue tracker
 
 Found-in is the version where the issue existed; status is where it landed.
 
-| # | Issue | Found in | Status |
-| --- | --- | --- | --- |
-| 1 | README said v0.0.4 `gate pending` while the tag was pushed | v0.0.4 | fixed in v0.1.0 (assume-published convention) |
-| 2 | Marker lived inside deletable `repo/`; wiping `repo/` was refused | v0.0.1 | fixed in v0.1.0 (root marker + healing) |
-| 3 | Missing path under a mount root refused even when the drive was mounted | v0.0.1 | fixed in v0.1.0 (mount-point scoping) |
-| 4 | Layout creation split across two functions; healed by accident | v0.0.1 | fixed in v0.1.0 (`ensure_layout`) |
-| 5 | Reset cleared the config before validating the new directory | v0.0.2 | fixed in v0.1.0 (finalize order) |
-| 6 | One saved default → concurrent instances overwrote each other | v0.0.2 | fixed in v0.1.0 (host routing) |
-| 7 | No guard against two instances writing the same directory | v0.0.1 | fixed in v0.1.0 (per-root lock) |
-| 8 | Review screen could not jump back to input mode | v0.0.2 | fixed in v0.1.0 (`[8]`, now `[6]`) |
-| 9 | fsck detected corruption but gave no repair advice | v0.0.1 | fixed in v0.1.0 (repair guidance) |
-| 10 | Power-loss husk was a dead-end refusal | v0.0.1 | fixed in v0.1.0 (husk menu) |
-| 11 | Creator-table host names were not clickable | v0.0.4 | fixed in v0.1.0 (bracket links) |
-| 12 | Full-token leak grep had never been run on any version | v0.0.1 | open — standing gate item, tests delivered |
-| 13 | Without `flock` the lock menu misreports contention | v0.1.0 | known limit — install util-linux |
-| 14 | Deleting `.log/` mid-run loses that run's log (unlinked inode) | v0.0.2 | known limit — never delete mid-run |
-| 15 | SIGKILL can leave the api-header temp file in `$TMPDIR` | v0.0.1 | known limit — stdin fix parked |
-| 16 | Direct `log_line` output bypasses the redaction filter | v0.0.1 | known limit — parked. The "not a live leak" premise was wrong: the prompt/URL half was a real leak and is fixed in v0.1.9 (#69); universal `log_line` routing is still parked |
-| 17 | Worktree-only bit-rot is invisible to current checks | v0.0.1 | known limit — hash tier planned |
-| 18 | Self-hosted GitLab does not fetch MR refs (gitlab.com only) | v0.0.1 | known limit — planned |
-| 19 | `git-xet` mandatory even for runs that never touch Xet | v0.1.0 | planned — conditional gate |
-| 20 | A category literally named `q` cannot be typed | v0.0.2 | known limit — by design |
-| 21 | No rendered progress bar during clone | v0.1.0 | planned (0.1.10) |
-| 22 | Legacy changelog is terse | v0.1.0 | fixed in v0.1.8 (ancestor pre-history, label decoder, per-version alpha and beta histories, each with its source) |
-| 23 | `/run/media` mount point derived as `/run/media/run/media`, so every path on a udisks-mounted drive was refused as "unmounted" — including directories that already existed | v0.1.0 | fixed in v0.1.1 (correct indices + field-count guard) |
-| 24 | No gate cell asserted the `/run/media/<user>/<label>` derivation, so #23 shipped | v0.1.0 | targeted cells delivered in v0.1.2, v0.1.4 and v0.1.5; permanent harness fold planned (0.1.10), and the harness file itself was never committed (#74) |
-| 25 | Saved paths kept a trailing slash, so one directory spelled two ways became two roots and the run contended with its own lock | v0.1.0 | fixed in v0.1.2 (`canonical_path` + `normalize_routing`); label spellings swept in v0.1.6 |
-| 26 | The mount check proves the directory exists, not that a filesystem is mounted on it; `/run/media/<user>` with no label passes and sits on tmpfs | v0.1.1 | open — mountedness proof + label requirement planned (0.1.10) |
-| 27 | Routing state was invisible and `[1]` said "saved path" while nothing was written until `[Enter]` | v0.0.2 | fixed in v0.1.2 (markers + truthful labels) |
-| 28 | `place_log` moved the log onto itself on re-entry, so review `[1]` looped forever and review `[9]` always reported "not applied" | v0.1.0 | fixed in v0.1.2 (same-path guard); the second apply path that exposed it was removed in v0.1.6 (#54) |
-| 29 | Review `[9]` wrote the config even when applying the log routing had failed — an accidental force-save | v0.1.0 | fixed in v0.1.2 (persist only on success, roll back memory); the whole second path was removed in v0.1.6 (#54) |
-| 30 | The config had no header or provenance, and a save silently destroyed user comments and unknown keys | v0.0.2 | fixed in v0.1.2 (header + drop warnings); preservation deliberately not implemented |
-| 31 | No way to see the config file, or learn it existed, from inside the tool | v0.0.2 | fixed in v0.1.2 (config view) |
-| 32 | No way to re-read why the last routing attempt failed | v0.1.0 | fixed in v0.1.2 (failure diagnosis); moved to diagnostics and given a how-to block in v0.1.6 |
-| 33 | `q` discarded unsaved routing changes silently | v0.0.2 | fixed in v0.1.2 (save-or-discard prompt + discard notice) |
-| 34 | Save a routing that fails validation ("force-save") | v0.1.2 | won't do, by design — it would put an asterisk on "never persist what could not be built". Reset, view and diagnosis cover the real need |
-| 35 | Run options were asked every run with no way to remember a choice (e.g. GitHub PR refs always off) | v0.0.2 | fixed in v0.1.4 (saved defaults for 8 preferences; a 9th added in v0.1.9; a 10th — string-valued clone mode — in v0.2.0; three more in v0.2.1 — verification cache, record expiry, reuse limit — 13 total). Decisions are never savable — husk delete, pre-flight continue, review confirm, lock choice and quit-confirm stay per-run consent |
-| 36 | Verification was a binary full/quick, so keeping the 1-second `git fsck` meant also paying for a 49-minute `lfs fsck` — or losing both | v0.0.1 | fixed in v0.1.4 (four independent checks, all ON by default) |
-| 37 | Env-derived paths (`HOME`, `XDG_*`, `TMPDIR`) were joined raw, so a trailing slash still produced `//` after #25 | v0.1.2 | fixed in v0.1.4 (`canonical_path` + `join_path` at startup) |
-| 38 | `classify_network` did not recognise git-lfs's `from HTTP 502` wording, so a CDN outage that defeated every strategy would be labelled BAD instead of NETWORK-SKIP | v0.0.1 | fixed in v0.1.4 (5xx signatures added) |
-| 39 | One 502 prints a ~1500-character signed URL; 27 of them is a wall of noise | v0.1.3 | open — planned (0.1.10). Needs a parser (the filename lives in the query string) and must not weaken redaction |
-| 40 | The published v0.1.2 artifact was the whole script concatenated ~13 times (1.8 MB). The `fi#!` seam has no newline, so `#` was not word-initial, `fi` never closed the `if`, and `bash -n` failed — the file could not run | v0.1.2 | fixed in v0.1.3 (single copy republished; the broken tag was left in place, not moved) |
-| 41 | `save_default` used a same-line `local` cross-reference; bash expands all words before the builtin runs, so `set -u` read an unbound `n` and killed the shell on SAVE; rollback would also restore the wrong key | v0.1.4 | fixed in v0.1.5 (prev on its own line; correct-key rollback) |
-| 42 | Root validated once at routing, never re-checked; after the drive vanished, more targets were attempted against a dead path and labelled BAD | v0.1.4 | fixed in v0.1.5 (per-target root liveness; stop batch, rest NOT-ATTEMPTED) |
-| 43 | Local EIO / EACCES / ENOENT classified BAD; a vanished disk is an environment failure, not proven corruption | v0.1.4 | fixed in v0.1.5 (`classify_local_io` before `classify_failure`; ENV-FAIL, no retry) |
-| 44 | `write_report` swallowed its own mkdir failure then redirected into a path that no longer existed, losing the summary; it only fell back when `summary_file` was empty, not when it became unwritable | v0.1.4 | fixed in v0.1.5 (writability check + state-dir fallback + relocation notice) |
-| 45 | LFS staging on the target filesystem | v0.1.4 | planned (0.1.10) |
-| 46 | No single main menu; settings were a question gauntlet and the overview scrolled away | v0.1.4 | fixed in v0.1.5 (hub main menu); the overview itself moved to diagnostics in v0.1.6 (#59) |
-| 47 | Download routing mixed download and log choices in one numbered list | v0.1.4 | fixed in v0.1.5 (Download group + Log group); nested into real submenus in v0.1.6 |
-| 48 | Summary routing is coupled to log routing; giving it its own keys would silently relocate summaries for `log_mode=single` users on first run | v0.1.5 | planned — independent summary directory routing |
-| 49 | Save-timing suffixes repeated per option; `$download_directory` in labels; no `~` rendering | v0.1.4 | fixed in v0.1.5 (one timing sentence per submenu; `<root>` labels; `~` display rendering) |
-| 50 | No marker showing which mode is active or which options are never saved | v0.1.4 | fixed in v0.1.5 (`(active)` shape-derived; `(this run only, will not be saved)`) |
-| 51 | Per-root config (`<root>/.config/config`) | v0.1.5 | parked — bootstrap paradox, fan-out ownership unresolved, a root wipe would erase preferences, external drive carries machine-local paths. Global config retained |
-| 52 | Lock A is held while idling at the hub (before and after a batch), so a second instance on the same root waits even when no download is running | v0.1.5 | known limit — lock acquired at directory-config `[Enter]`, held to exit. Exit-after-batch (v0.1.9 default) releases it sooner; continue mode still idles holding it |
-| 53 | Review had no return-to-main-menu; the only exits were start or quit, and leaving review discarded the prepared batch with no notice | v0.0.2 | fixed in v0.1.6 (`[0]` return with an explicit discard notice) |
-| 54 | Log routing had a second apply-and-write path (`apply_log_routing`) reachable from review `[9]`: a partial copy of `finalize_routing` that skipped root validation, healing and locking. Both #28 and #29 came from that copy disagreeing with the original | v0.1.0 | removed in v0.1.6 — `finalize_routing` is the only apply-and-write point; log changes are pending like all routing |
-| 55 | `prompt_per_host` matched a slot only when its host string was exactly that one host, so typing a path for a host already inside a multi-host slot appended a second slot. `root_for_host` returns the first match, so the path just typed was silently ignored and a slot was wasted | v0.1.0 | fixed in v0.1.6 (the checklist shows `(grouped in slot N)` and refuses the duplicate, pointing at custom host slots) |
-| 56 | Duplicate action keys: the input menu had `[4] quit` and `[q] quit` with no way back to its caller; custom slots and the defaults view had `[Enter] back` and `[0] back` | v0.0.2 | fixed in v0.1.6 (one key per action; `[Enter]` either applies or is explicitly labelled "same as [0]") |
-| 57 | Diagnostics actions sat in the hub's numbered list among settings, and "refresh the overview" was unlabelled although it re-runs the mandatory tool gate (a vanished tool ends the run, exit 3) and re-registers LFS/Xet filters, which can write global git config | v0.1.5 | fixed in v0.1.6 (diagnostics submenu; the side effects are stated on screen) |
-| 58 | `explain_last_failure` only knew the stages `finalize_routing` records, so a failed preference write was invisible to it, and its name promised any "attempt" while it covered directory checks only | v0.1.2 | fixed in v0.1.6 (renamed to "why did the last directory check fail?", how-to block, new `defaults` stage) |
-| 59 | The overview printed above every screen (~75 lines), so each menu cost about three screens of scroll before its options were reachable | v0.1.5 | changed in v0.1.6 (full overview once at startup, then on demand in diagnostics; one live context line on every menu) |
-| 60 | `prompt_per_host` asked all six known hosts in sequence with no way to jump to one, and offered no way to clear a host back to the default once set | v0.1.0 | fixed in v0.1.6 (checklist picker + `[2] clear it`) |
-| 61 | A stale `.git/index.lock` left by a crashed run makes `reset` fail "File exists" / "Another git process … stale"; labelled BAD though it is recoverable local state, not corruption | v0.1.4 (seen in a real run) | open — documented in the Error dictionary with the manual remedy; classifier fix planned (0.1.10) |
-| 62 | `git lfs fsck` prints `pointer: unexpectedGitObject … should have been a pointer but was not` for files upstream committed as real blobs under an LFS attribute; labelled BAD (false positive) though fsck OK + HEAD==remote prove it is upstream's own tree | v0.1.4 (seen in a real run) | open — documented in the Error dictionary; treat as skipped-proof (like Xet) planned (0.1.10) |
-| 63 | No user-facing error→cause→action dictionary; the Issue tracker is development history, not troubleshooting | v0.1.5 | fixed in v0.1.7 (Error dictionary section) |
-| 64 | Three v0.1.8 wording errors: "retargeted four" (really five); byte-identity claimed from equal size alone; "every hash prefix" when six of 34 were checked | v0.1.8 | open — deferred to 0.1.10 |
-| 65 | Quitting after a batch exited 0 even when the summary said `EXIT CODE: 1` — `q` called `finish 0` and discarded `run_exit`; anything scripting around `$?` read success | v0.1.0 (seen in a real 17-target run) | fixed in v0.1.9 (a quit carries the batch verdict; quit before any batch still 0; EOF/interrupt keep their own codes) |
-| 66 | A `[category]` header could not contain `/`, so nested subfolders were impossible | v0.0.1 | fixed in v0.1.9 (per-level validation, depth ≤ 4, total ≤ 64; the escapes-root guard hardened in the same commit) |
-| 67 | No choice of what happens after a batch — it always returned to the hub | v0.1.5 | fixed in v0.1.9 (settings submenu; exit is the new default, continue is savable) |
-| 68 | Published counts wrong: 170,464 bytes / 168 functions / v0.1.6 base `6f99af8f…`; the tags measure 170,459 / 184 / `183f7f16…` | v0.1.6 | fixed in v0.1.9 (tag-measured values authoritative; both readings recorded) |
-| 69 | A credential URL pasted at a prompt was logged verbatim by `ask` before rejection, and printed in pre-flight and the summary — contradicting #16's "not a live leak" premise | v0.0.1 | fixed in v0.1.9 (prompt answers and URL displays redacted) |
-| 70 | HF update: `reset --mixed` leaves old real bytes and the pointer scan only detects stubs, so a changed upstream binary was reported OK when `lfs fsck` was off | v0.0.1 (mechanism reproduced in scratch) | fixed in v0.1.9 (size-truth refresh; same-size-different-content still needs the parked hash tier) |
-| 71 | A clone retry into the partial it had just left failed "destination path already exists" and was labelled BAD, turning a network blip into a proven failure | v0.0.1 (reproduced in scratch) | fixed in v0.1.9 (partial repo → update path; non-repo husk → NETWORK-SKIP) |
-| 72 | Turning extra refs OFF pruned previously archived PR/MR refs on the next update, with no warning at the toggle | v0.0.1 (reproduced in scratch) | fixed in v0.1.9 (warning on every OFF choice); scoped to archive mode in v0.2.0 — standard and shallow preserve archived refs instead of pruning them |
-| 73 | Custom-slot hosts were matched case-sensitively, so `GitHub.com` never matched and routing silently fell back to the default; cross-slot overlap was not refused | v0.1.0 (reproduced in scratch) | fixed in v0.1.9 (normalized on entry and on load; overlap refused, naming the slot) |
-| 74 | README claimed `passiveclone-gate.sh` was a tracked file; the repo tracks exactly three files and the allowlist would not permit it | v0.1.0 | docs corrected in v0.1.9; building the permanent harness is a planned enhancement |
-| 75 | Three small false labels: review's input-source row was static; an empty list file exited instead of returning to the menu; the unknown-key warning overstated what a save drops | v0.1.5 | fixed in v0.1.9 |
-| 76 | GitHub auth read `GH_TOKEN` only, so a `gh auth login` saved login was invisible and GitHub ran anonymously | v0.0.1 | fixed in v0.1.9 (env → `gh auth token` → `hosts.yml`) |
-| 77 | No in-tool guidance for obtaining a token; logging in was assumed knowledge | v0.0.1 | fixed in v0.1.9 (help submenu + README Help section) |
-| 78 | The documented README structure gate counts its own prose: `^# passiveclone` also matches the config example, and `CHANGELOG:BEGIN` / `END`, the v018 anchor and `<strong>` all appear inside the gate description | v0.1.0 | fixed in v0.1.9 (anchored patterns; expected counts stated) |
-| 79 | No choice of how much of each repository is fetched — archive or nothing. There was no way to take a stock git clone, or a current-commit-only download of a huge repo | v0.0.1 | fixed in v0.2.0 (three clone modes: archive default / standard / shallow; never-downgrade; PR/MR-ref preservation; mode-aware verification) |
-| 80 | Every run re-hashed every repo from scratch: a txt list of already-cloned repos paid the full 49-minute `lfs fsck` again even when only one repo had a new commit | v0.0.1 | fixed in v0.2.1 (verification cache: a per-repo record at `.git/.passiveclone-verification`, per-check fingerprint keying, 13 fail-closed refusal triggers, CACHED VERIFICATION labelling, expiry + reuse-count revalidation. The record lives inside `.git/` so it dies with the object database — a root-level ledger was rejected because it survives a `repo/` wipe and a re-clone lands the same HEAD, which would claim "verified" about unchecked bytes. A reused check's date never refreshes: a fresh copy of an old proof is still an old proof) |
-| 81 | The menus are admittedly scattered: settings live across several hub screens, verification SAVE sat at `[7]` among the check toggles, and the cache submenu had to nest inside verification | v0.1.5 | planned — UI reorganization after features land. v0.2.1's SAVE 7→8 move (`ask_verify [7]` = verification cache) is an interim state recorded for that rework; the #56 grep sweep was done for the renumber |
+| #|Issue|Found in|Status|
+| ---|---|---|---|
+| 1|README said v0.0.4 `gate pending` while the tag was pushed|v0.0.4|fixed in v0.1.0 (assume-published convention)|
+| 2|Marker lived inside deletable `repo/`; wiping `repo/` was refused|v0.0.1|fixed in v0.1.0 (root marker + healing)|
+| 3|Missing path under a mount root refused even when the drive was mounted|v0.0.1|fixed in v0.1.0 (mount-point scoping)|
+| 4|Layout creation split across two functions; healed by accident|v0.0.1|fixed in v0.1.0 (`ensure_layout`)|
+| 5|Reset cleared the config before validating the new directory|v0.0.2|fixed in v0.1.0 (finalize order)|
+| 6|One saved default → concurrent instances overwrote each other|v0.0.2|fixed in v0.1.0 (host routing)|
+| 7|No guard against two instances writing the same directory|v0.0.1|fixed in v0.1.0 (per-root lock)|
+| 8|Review screen could not jump back to input mode|v0.0.2|fixed in v0.1.0 (`[8]`, now `[6]`)|
+| 9|fsck detected corruption but gave no repair advice|v0.0.1|fixed in v0.1.0 (repair guidance)|
+| 10|Power-loss husk was a dead-end refusal|v0.0.1|fixed in v0.1.0 (husk menu)|
+| 11|Creator-table host names were not clickable|v0.0.4|fixed in v0.1.0 (bracket links)|
+| 12|Full-token leak grep had never been run on any version|v0.0.1|open — standing gate item, tests delivered|
+| 13|Without `flock` the lock menu misreports contention|v0.1.0|known limit — install util-linux|
+| 14|Deleting `.log/` mid-run loses that run's log (unlinked inode)|v0.0.2|known limit — never delete mid-run|
+| 15|SIGKILL can leave the api-header temp file in `$TMPDIR`|v0.0.1|known limit — stdin fix parked|
+| 16|Direct `log_line` output bypasses the redaction filter|v0.0.1|known limit — parked. The "not a live leak" premise was wrong: the prompt/URL half was a real leak and is fixed in v0.1.9 (#69); universal `log_line` routing is still parked|
+| 17|Worktree-only bit-rot is invisible to current checks|v0.0.1|known limit — hash tier planned|
+| 18|Self-hosted GitLab does not fetch MR refs (gitlab.com only)|v0.0.1|known limit — planned|
+| 19|`git-xet` mandatory even for runs that never touch Xet|v0.1.0|planned — conditional gate|
+| 20|A category literally named `q` cannot be typed|v0.0.2|known limit — by design|
+| 21|No rendered progress bar during clone|v0.1.0|planned (0.1.10)|
+| 22|Legacy changelog is terse|v0.1.0|fixed in v0.1.8 (ancestor pre-history, label decoder, per-version alpha and beta histories, each with its source)|
+| 23|`/run/media` mount point derived as `/run/media/run/media`, so every path on a udisks-mounted drive was refused as "unmounted" — including directories that already existed|v0.1.0|fixed in v0.1.1 (correct indices + field-count guard)|
+| 24|No gate cell asserted the `/run/media/<user>/<label>` derivation, so #23 shipped|v0.1.0|targeted cells delivered in v0.1.2, v0.1.4 and v0.1.5; permanent harness fold planned (0.1.10), and the harness file itself was never committed (#74)|
+| 25|Saved paths kept a trailing slash, so one directory spelled two ways became two roots and the run contended with its own lock|v0.1.0|fixed in v0.1.2 (`canonical_path` + `normalize_routing`); label spellings swept in v0.1.6|
+| 26|The mount check proves the directory exists, not that a filesystem is mounted on it; `/run/media/<user>` with no label passes and sits on tmpfs|v0.1.1|open — mountedness proof + label requirement planned (0.1.10)|
+| 27|Routing state was invisible and `[1]` said "saved path" while nothing was written until `[Enter]`|v0.0.2|fixed in v0.1.2 (markers + truthful labels)|
+| 28|`place_log` moved the log onto itself on re-entry, so review `[1]` looped forever and review `[9]` always reported "not applied"|v0.1.0|fixed in v0.1.2 (same-path guard); the second apply path that exposed it was removed in v0.1.6 (#54)|
+| 29|Review `[9]` wrote the config even when applying the log routing had failed — an accidental force-save|v0.1.0|fixed in v0.1.2 (persist only on success, roll back memory); the whole second path was removed in v0.1.6 (#54)|
+| 30|The config had no header or provenance, and a save silently destroyed user comments and unknown keys|v0.0.2|fixed in v0.1.2 (header + drop warnings); preservation deliberately not implemented|
+| 31|No way to see the config file, or learn it existed, from inside the tool|v0.0.2|fixed in v0.1.2 (config view)|
+| 32|No way to re-read why the last routing attempt failed|v0.1.0|fixed in v0.1.2 (failure diagnosis); moved to diagnostics and given a how-to block in v0.1.6|
+| 33|`q` discarded unsaved routing changes silently|v0.0.2|fixed in v0.1.2 (save-or-discard prompt + discard notice)|
+| 34|Save a routing that fails validation ("force-save")|v0.1.2|won't do, by design — it would put an asterisk on "never persist what could not be built". Reset, view and diagnosis cover the real need|
+| 35|Run options were asked every run with no way to remember a choice (e.g. GitHub PR refs always off)|v0.0.2|fixed in v0.1.4 (saved defaults for 8 preferences; a 9th added in v0.1.9; a 10th — string-valued clone mode — in v0.2.0; three more in v0.2.1 — verification cache, record expiry, reuse limit — 13 total). Decisions are never savable — husk delete, pre-flight continue, review confirm, lock choice and quit-confirm stay per-run consent|
+| 36|Verification was a binary full/quick, so keeping the 1-second `git fsck` meant also paying for a 49-minute `lfs fsck` — or losing both|v0.0.1|fixed in v0.1.4 (four independent checks, all ON by default)|
+| 37|Env-derived paths (`HOME`, `XDG_*`, `TMPDIR`) were joined raw, so a trailing slash still produced `//` after #25|v0.1.2|fixed in v0.1.4 (`canonical_path` + `join_path` at startup)|
+| 38|`classify_network` did not recognise git-lfs's `from HTTP 502` wording, so a CDN outage that defeated every strategy would be labelled BAD instead of NETWORK-SKIP|v0.0.1|fixed in v0.1.4 (5xx signatures added)|
+| 39|One 502 prints a ~1500-character signed URL; 27 of them is a wall of noise|v0.1.3|open — planned (0.1.10). Needs a parser (the filename lives in the query string) and must not weaken redaction|
+| 40|The published v0.1.2 artifact was the whole script concatenated ~13 times (1.8 MB). The `fi#!` seam has no newline, so `#` was not word-initial, `fi` never closed the `if`, and `bash -n` failed — the file could not run|v0.1.2|fixed in v0.1.3 (single copy republished; the broken tag was left in place, not moved)|
+| 41|`save_default` used a same-line `local` cross-reference; bash expands all words before the builtin runs, so `set -u` read an unbound `n` and killed the shell on SAVE; rollback would also restore the wrong key|v0.1.4|fixed in v0.1.5 (prev on its own line; correct-key rollback)|
+| 42|Root validated once at routing, never re-checked; after the drive vanished, more targets were attempted against a dead path and labelled BAD|v0.1.4|fixed in v0.1.5 (per-target root liveness; stop batch, rest NOT-ATTEMPTED)|
+| 43|Local EIO / EACCES / ENOENT classified BAD; a vanished disk is an environment failure, not proven corruption|v0.1.4|fixed in v0.1.5 (`classify_local_io` before `classify_failure`; ENV-FAIL, no retry)|
+| 44|`write_report` swallowed its own mkdir failure then redirected into a path that no longer existed, losing the summary; it only fell back when `summary_file` was empty, not when it became unwritable|v0.1.4|fixed in v0.1.5 (writability check + state-dir fallback + relocation notice)|
+| 45|LFS staging on the target filesystem|v0.1.4|planned (0.1.10)|
+| 46|No single main menu; settings were a question gauntlet and the overview scrolled away|v0.1.4|fixed in v0.1.5 (hub main menu); the overview itself moved to diagnostics in v0.1.6 (#59)|
+| 47|Download routing mixed download and log choices in one numbered list|v0.1.4|fixed in v0.1.5 (Download group + Log group); nested into real submenus in v0.1.6|
+| 48|Summary routing is coupled to log routing; giving it its own keys would silently relocate summaries for `log_mode=single` users on first run|v0.1.5|planned — independent summary directory routing|
+| 49|Save-timing suffixes repeated per option; `$download_directory` in labels; no `~` rendering|v0.1.4|fixed in v0.1.5 (one timing sentence per submenu; `<root>` labels; `~` display rendering)|
+| 50|No marker showing which mode is active or which options are never saved|v0.1.4|fixed in v0.1.5 (`(active)` shape-derived; `(this run only, will not be saved)`)|
+| 51|Per-root config (`<root>/.config/config`)|v0.1.5|parked — bootstrap paradox, fan-out ownership unresolved, a root wipe would erase preferences, external drive carries machine-local paths. Global config retained|
+| 52|Lock A is held while idling at the hub (before and after a batch), so a second instance on the same root waits even when no download is running|v0.1.5|known limit — lock acquired at directory-config `[Enter]`, held to exit. Exit-after-batch (v0.1.9 default) releases it sooner; continue mode still idles holding it|
+| 53|Review had no return-to-main-menu; the only exits were start or quit, and leaving review discarded the prepared batch with no notice|v0.0.2|fixed in v0.1.6 (`[0]` return with an explicit discard notice)|
+| 54|Log routing had a second apply-and-write path (`apply_log_routing`) reachable from review `[9]`: a partial copy of `finalize_routing` that skipped root validation, healing and locking. Both #28 and #29 came from that copy disagreeing with the original|v0.1.0|removed in v0.1.6 — `finalize_routing` is the only apply-and-write point; log changes are pending like all routing|
+| 55|`prompt_per_host` matched a slot only when its host string was exactly that one host, so typing a path for a host already inside a multi-host slot appended a second slot. `root_for_host` returns the first match, so the path just typed was silently ignored and a slot was wasted|v0.1.0|fixed in v0.1.6 (the checklist shows `(grouped in slot N)` and refuses the duplicate, pointing at custom host slots)|
+| 56|Duplicate action keys: the input menu had `[4] quit` and `[q] quit` with no way back to its caller; custom slots and the defaults view had `[Enter] back` and `[0] back`|v0.0.2|fixed in v0.1.6 (one key per action; `[Enter]` either applies or is explicitly labelled "same as [0]")|
+| 57|Diagnostics actions sat in the hub's numbered list among settings, and "refresh the overview" was unlabelled although it re-runs the mandatory tool gate (a vanished tool ends the run, exit 3) and re-registers LFS/Xet filters, which can write global git config|v0.1.5|fixed in v0.1.6 (diagnostics submenu; the side effects are stated on screen)|
+| 58|`explain_last_failure` only knew the stages `finalize_routing` records, so a failed preference write was invisible to it, and its name promised any "attempt" while it covered directory checks only|v0.1.2|fixed in v0.1.6 (renamed to "why did the last directory check fail?", how-to block, new `defaults` stage)|
+| 59|The overview printed above every screen (~75 lines), so each menu cost about three screens of scroll before its options were reachable|v0.1.5|changed in v0.1.6 (full overview once at startup, then on demand in diagnostics; one live context line on every menu)|
+| 60|`prompt_per_host` asked all six known hosts in sequence with no way to jump to one, and offered no way to clear a host back to the default once set|v0.1.0|fixed in v0.1.6 (checklist picker + `[2] clear it`)|
+| 61|A stale `.git/index.lock` left by a crashed run makes `reset` fail "File exists" / "Another git process … stale"; labelled BAD though it is recoverable local state, not corruption|v0.1.4 (seen in a real run)|open — documented in the Error dictionary with the manual remedy; classifier fix planned (0.1.10)|
+| 62|`git lfs fsck` prints `pointer: unexpectedGitObject … should have been a pointer but was not` for files upstream committed as real blobs under an LFS attribute; labelled BAD (false positive) though fsck OK + HEAD==remote prove it is upstream's own tree|v0.1.4 (seen in a real run)|open — documented in the Error dictionary; treat as skipped-proof (like Xet) planned (0.1.10)|
+| 63|No user-facing error→cause→action dictionary; the Issue tracker is development history, not troubleshooting|v0.1.5|fixed in v0.1.7 (Error dictionary section)|
+| 64|Three v0.1.8 wording errors: "retargeted four" (really five); byte-identity claimed from equal size alone; "every hash prefix" when six of 34 were checked|v0.1.8|open — deferred to 0.1.10|
+| 65|Quitting after a batch exited 0 even when the summary said `EXIT CODE: 1` — `q` called `finish 0` and discarded `run_exit`; anything scripting around `$?` read success|v0.1.0 (seen in a real 17-target run)|fixed in v0.1.9 (a quit carries the batch verdict; quit before any batch still 0; EOF/interrupt keep their own codes)|
+| 66|A `[category]` header could not contain `/`, so nested subfolders were impossible|v0.0.1|fixed in v0.1.9 (per-level validation, depth ≤ 4, total ≤ 64; the escapes-root guard hardened in the same commit)|
+| 67|No choice of what happens after a batch — it always returned to the hub|v0.1.5|fixed in v0.1.9 (settings submenu; exit is the new default, continue is savable)|
+| 68|Published counts wrong: 170,464 bytes / 168 functions / v0.1.6 base `6f99af8f…`; the tags measure 170,459 / 184 / `183f7f16…`|v0.1.6|fixed in v0.1.9 (tag-measured values authoritative; both readings recorded)|
+| 69|A credential URL pasted at a prompt was logged verbatim by `ask` before rejection, and printed in pre-flight and the summary — contradicting #16's "not a live leak" premise|v0.0.1|fixed in v0.1.9 (prompt answers and URL displays redacted)|
+| 70|HF update: `reset --mixed` leaves old real bytes and the pointer scan only detects stubs, so a changed upstream binary was reported OK when `lfs fsck` was off|v0.0.1 (mechanism reproduced in scratch)|fixed in v0.1.9 (size-truth refresh; same-size-different-content still needs the parked hash tier)|
+| 71|A clone retry into the partial it had just left failed "destination path already exists" and was labelled BAD, turning a network blip into a proven failure|v0.0.1 (reproduced in scratch)|fixed in v0.1.9 (partial repo → update path; non-repo husk → NETWORK-SKIP)|
+| 72|Turning extra refs OFF pruned previously archived PR/MR refs on the next update, with no warning at the toggle|v0.0.1 (reproduced in scratch)|fixed in v0.1.9 (warning on every OFF choice); scoped to archive mode in v0.2.0 — standard and shallow preserve archived refs instead of pruning them|
+| 73|Custom-slot hosts were matched case-sensitively, so `GitHub.com` never matched and routing silently fell back to the default; cross-slot overlap was not refused|v0.1.0 (reproduced in scratch)|fixed in v0.1.9 (normalized on entry and on load; overlap refused, naming the slot)|
+| 74|README claimed `passiveclone-gate.sh` was a tracked file; the repo tracks exactly three files and the allowlist would not permit it|v0.1.0|docs corrected in v0.1.9; building the permanent harness is a planned enhancement|
+| 75|Three small false labels: review's input-source row was static; an empty list file exited instead of returning to the menu; the unknown-key warning overstated what a save drops|v0.1.5|fixed in v0.1.9|
+| 76|GitHub auth read `GH_TOKEN` only, so a `gh auth login` saved login was invisible and GitHub ran anonymously|v0.0.1|fixed in v0.1.9 (env → `gh auth token` → `hosts.yml`)|
+| 77|No in-tool guidance for obtaining a token; logging in was assumed knowledge|v0.0.1|fixed in v0.1.9 (help submenu + README Help section)|
+| 78|The documented README structure gate counts its own prose: `^# passiveclone` also matches the config example, and `CHANGELOG:BEGIN`/`END`, the v018 anchor and `<strong>` all appear inside the gate description|v0.1.0|fixed in v0.1.9 (anchored patterns; expected counts stated)|
+| 79|No choice of how much of each repository is fetched — archive or nothing. There was no way to take a stock git clone, or a current-commit-only download of a huge repo|v0.0.1|fixed in v0.2.0 (three clone modes: archive default / standard / shallow; never-downgrade; PR/MR-ref preservation; mode-aware verification)|
+| 80|Every run re-hashed every repo from scratch: a txt list of already-cloned repos paid the full 49-minute `lfs fsck` again even when only one repo had a new commit|v0.0.1|fixed in v0.2.1 (verification cache: a per-repo record at `.git/.passiveclone-verification`, per-check fingerprint keying, 13 fail-closed refusal triggers, CACHED VERIFICATION labelling, expiry + reuse-count revalidation. The record lives inside `.git/` so it dies with the object database — a root-level ledger was rejected because it survives a `repo/` wipe and a re-clone lands the same HEAD, which would claim "verified" about unchecked bytes. A reused check's date never refreshes: a fresh copy of an old proof is still an old proof)|
+| 81|The menus are admittedly scattered: settings live across several hub screens, verification SAVE sat at `[7]` among the check toggles, and the cache submenu had to nest inside verification|v0.1.5|planned — UI reorganization after features land. v0.2.1's SAVE 7→8 move (`ask_verify [7]` = verification cache) is an interim state recorded for that rework; the #56 grep sweep was done for the renumber|
+| 82|`release_root_lock` used a same-line `local` cross-reference (`local root=$1 fd=${root_lock_fd[$root]:-}`); bash expands `$root` from the caller's scope before the local exists, so a direct call under `set -u` read an unbound `root` and a caller with a different `root` would release the wrong fd. Latent in v0.2.2 (the sole caller's loop variable matched the argument).|v0.2.2|fixed in v0.2.3 (fd on its own line; direct-call and wrong-caller regression cells added)|
 <a id="errors"></a>
 ## Error dictionary — message → cause → action
 
 Look up the exact substring you saw in the log or on screen. Grouped by the
-stage that produced it. The Seen column tells you whether it was observed
+stage that produced it. The **Seen** column tells you whether it was observed
 (and where fixed), is anticipated but not yet seen, or is benign-by-design.
 Benign rows are NOT failures — do not "fix" them. Cross-references point at the
 issue number and at [Verdicts](#verdicts) / [Repair guidance](#repair).
@@ -899,155 +912,155 @@ says "benign", the tool already handled it and the line is informational.
 
 ### A. Startup, environment, usage
 
-| Signature (what you see) | Cause | Action | Seen |
-| --- | --- | --- | --- |
-| FATAL: passiveclone requires Bash 4 or newer | bash < 4 (macOS system bash is 3.2) | install bash 4+ (Homebrew) and run with it | gate |
-| FATAL: HOME is not set | env has no HOME | export HOME, rerun | anticipated |
-| FATAL: passiveclone takes no arguments or flags | you passed args/flags | run bare: `./passiveclone.sh` | gate |
-| FATAL: ... needs an interactive terminal | cron / pipe / non-TTY | run in a real terminal | gate |
-| REFUSE: mandatory cloner tools missing: ... | git / git-lfs / git-xet / HF-route / curl-or-python3 absent | install exactly what the hint lines name | gate |
-| input stream closed (EOF) at a prompt | stdin closed or piped | interactive only; rerun in a terminal | anticipated |
-| api unavailable: neither curl nor python3 present | no HTTP client for listing | install curl or python3 | observed |
-| note: flock is absent | util-linux missing | install util-linux for locking; else writes proceed unlocked | limit #13 |
-| cksum ... missing (optional tool row) | coreutils `cksum` absent | the verification cache cannot fingerprint a repo, so every enabled check runs fresh (fail-closed, never a false reuse); install coreutils to enable reuse | benign; 0.2.1 #80 |
-| list file contains no URLs; nothing to do then the run exits | on < 0.1.9 an empty list ended the whole run instead of returning to the menu | upgrade; it now returns to the input menu | #75 fixed 0.1.9 |
+| Signature (what you see)|Cause|Action|Seen|
+| ---|---|---|---|
+| `FATAL: passiveclone requires Bash 4 or newer`|bash < 4 (macOS system bash is 3.2)|install bash 4+ (Homebrew) and run with it|gate|
+| `FATAL: HOME is not set`|env has no HOME|export HOME, rerun|anticipated|
+| `FATAL: passiveclone takes no arguments or flags`|you passed args/flags|run bare: `./passiveclone.sh`|gate|
+| `FATAL: ... needs an interactive terminal`|cron / pipe / non-TTY|run in a real terminal|gate|
+| `REFUSE: mandatory cloner tools missing: ...`|git / git-lfs / git-xet / HF-route / curl-or-python3 absent|install exactly what the hint lines name|gate|
+| `input stream closed (EOF) at a prompt`|stdin closed or piped|interactive only; rerun in a terminal|anticipated|
+| `api unavailable: neither curl nor python3 present`|no HTTP client for listing|install curl or python3|observed|
+| `note: flock is absent`|util-linux missing|install util-linux for locking; else writes proceed unlocked|limit #13|
+| `cksum ... missing` (optional tool row)|coreutils `cksum` absent|the verification cache cannot fingerprint a repo, so every enabled check runs fresh (fail-closed, never a false reuse); install coreutils to enable reuse|benign; 0.2.1 #80|
+| `list file contains no URLs`; nothing to do then the run exits|on < 0.1.9 an empty list ended the whole run instead of returning to the menu|upgrade; it now returns to the input menu|#75 fixed 0.1.9|
 
 ### B. Paths, routing, guards
 
-| Signature | Cause | Action | Seen |
-| --- | --- | --- | --- |
-| refuse: ... must be an absolute path | relative path given | give an absolute path | guard |
-| refuse: ... traversal component | `..` or `.` in path | remove it | guard |
-| refuse: protected path / inside a system directory | `/`, `$HOME`, `/etc`, `/usr`, … | choose a data directory | guard |
-| refuse: path too shallow (need at least three components) | e.g. `/mnt/x` | add a subfolder | guard |
-| refuse: the mount point is missing ... UNMOUNTED drive | drive not mounted; on < 0.1.1 also the `/run/media` derivation bug | mount the drive; if mounted and still refused on < 0.1.1, upgrade | #23 fixed 0.1.1 |
-| refuse: you do not OWN the directory | not the owner | chown it yourself or choose an owned dir | guard |
-| refuse: the directory is not WRITABLE by you | permissions | fix perms or choose a writable dir | guard |
-| refuse: non-empty directory is not a passiveclone download directory | foreign non-empty dir | choose empty or a marker dir; read the printed alternatives | guard |
-| inferred-directory guidance (non-empty, no marker, has passiveclone logs) | strong evidence but not proof | `touch '<dir>/.passiveclone-archive'` or empty/move contents, rerun | observed |
-| NOTE: ... sits inside a git worktree | archives inside a worktree | warning only; proceed or move; allowlist `.gitignore` | 0.0.4 |
-| refuse: exists and is not a directory | target path is a file | remove/rename the file | guard |
-| refuse: resolved target escapes the repo root | routing/URL mismatch; since v0.1.9 also a crafted `..`/empty component in the joined target | re-check routing and URL; the guard is now structural containment, not a prefix test | guard; hardened #66 in 0.1.9 |
-| one directory typed two ways = two roots / contends with own lock | trailing slash not canonicalized on < 0.1.2 | upgrade | #25 fixed 0.1.2 |
-| mount check passes on a leftover dir / `/run/media/<user>` on tmpfs | existence ≠ mountedness | always name the label AND a subfolder; mountedness proof planned (0.1.10) | limit #26 |
-| refuse: host already routed elsewhere (first matching slot wins) | that host lives in another slot | remove it from the named slot first, then add it here | #73 fixed 0.1.9 |
-| category rule: ... / separates up to 4 levels | header or typed category broke the nesting rule | each level non-empty, `A–Z a–z 0–9 _ -`, ≤ 4 levels, ≤ 64 total | #66 fixed 0.1.9 |
-| ⚠️ turning this OFF ... DELETES the PR/MR refs an earlier run archived | extra refs switched off | leave it ON if those refs are the only copy. Since v0.2.0 this warning is archive mode only: standard and shallow mode preserve archived refs instead of pruning them | #72 fixed 0.1.9; scoped #79 in 0.2.0 |
+| Signature|Cause|Action|Seen|
+| ---|---|---|---|
+| `refuse: ... must be an absolute path`|relative path given|give an absolute path|guard|
+| `refuse: ... traversal component`|`..` or `.` in path|remove it|guard|
+| `refuse: protected path` / `inside a system directory`|`/`, `$HOME`, `/etc`, `/usr`, …|choose a data directory|guard|
+| `refuse: path too shallow (need at least three components)`|e.g. `/mnt/x`|add a subfolder|guard|
+| `refuse: the mount point is missing ... UNMOUNTED drive`|drive not mounted; on < 0.1.1 also the `/run/media` derivation bug|mount the drive; if mounted and still refused on < 0.1.1, upgrade|#23 fixed 0.1.1|
+| `refuse: you do not OWN the directory`|not the owner|chown it yourself or choose an owned dir|guard|
+| `refuse: the directory is not WRITABLE by you`|permissions|fix perms or choose a writable dir|guard|
+| `refuse: non-empty directory is not a passiveclone download directory`|foreign non-empty dir|choose empty or a marker dir; read the printed alternatives|guard|
+| inferred-directory guidance (non-empty, no marker, has passiveclone logs)|strong evidence but not proof|`touch '<dir>/.passiveclone-archive'` or empty/move contents, rerun|observed|
+| `NOTE: ... sits inside a git worktree`|archives inside a worktree|warning only; proceed or move; allowlist `.gitignore`|0.0.4|
+| `refuse: exists and is not a directory`|target path is a file|remove/rename the file|guard|
+| `refuse: resolved target escapes the repo root`|routing/URL mismatch; since v0.1.9 also a crafted `..`/empty component in the joined target|re-check routing and URL; the guard is now structural containment, not a prefix test|guard; hardened #66 in 0.1.9|
+| one directory typed two ways = two roots / contends with own lock|trailing slash not canonicalized on < 0.1.2|upgrade|#25 fixed 0.1.2|
+| mount check passes on a leftover dir / `/run/media/<user>` on tmpfs|existence ≠ mountedness|always name the label AND a subfolder; mountedness proof planned (0.1.10)|limit #26|
+| `refuse: host already routed elsewhere (first matching slot wins)`|that host lives in another slot|remove it from the named slot first, then add it here|#73 fixed 0.1.9|
+| `category rule: ... / separates up to 4 levels`|header or typed category broke the nesting rule|each level non-empty, `A–Z a–z 0–9 _ -`, ≤ 4 levels, ≤ 64 total|#66 fixed 0.1.9|
+| `⚠️ turning this OFF ... DELETES the PR/MR refs an earlier run archived`|extra refs switched off|leave it ON if those refs are the only copy. Since v0.2.0 this warning is archive mode only: standard and shallow mode preserve archived refs instead of pruning them|#72 fixed 0.1.9; scoped #79 in 0.2.0|
 
 ### C. Config, persistence
 
-| Signature | Cause | Action | Seen |
-| --- | --- | --- | --- |
-| cannot create the config directory / cannot lock / cannot write / cannot install the config file | `~/.config/passiveclone` unwritable | fix perms; the value stays this-run-only | observed |
-| config: ignoring bad default_X '...' (expected true\|false) | hand-edited bad value | built-in used; set it via the prompt / `[9]` | 0.1.4 |
-| config: ignoring bad default_clone_mode '...' (expected archive\|standard\|shallow) | hand-edited bad clone-mode value | built-in `archive` used; set it via `[8]` clone mode | 0.2.0 |
-| config: ignoring bad default_cache_expiry '...' (expected indefinite or <n>d\|h\|m\|s) | hand-edited bad expiry value | built-in `indefinite` used; set it via verification checks `[7]` → `[6]` | 0.2.1 #80 |
-| config: ignoring bad default_cache_runs '...' (expected a non-negative integer, 0 = no limit) | hand-edited bad reuse-limit value | built-in `0` used; set it via verification checks `[7]` → `[7]` | 0.2.1 #80 |
-| config: ignoring unknown key | hand-added key | ignored; a routing save regenerates the file without it, a defaults-only save copies routing lines verbatim | observed; wording corrected #75 in 0.1.9 |
-| UNSAVED routing changes were DISCARDED / save-or-discard prompt | quit with pending routing | choose save-first, or accept the discard | #33 fixed 0.1.2 |
-| THE SAVE FAILED ... stage/root | routing failed validation | mount drive / fix path; diagnostics `[3]` re-checks live | 0.1.2 |
-| review `[1]` loops / `[9]` "not applied" on < 0.1.2 | `place_log` not idempotent | upgrade | #28 fixed 0.1.2 |
-| hand-added comments/keys vanish on save | config is regenerated by design | expected; `load_config` warns | limit #30 |
-| refuse: config path is a symlink or not a regular file: ... / changed to a symlink or non-regular file | config path is/ became a symlink, directory or special file | remove the symlink or use a real regular config path; no override | 0.2.2 guard |
-| refuse: config lock path is a symlink or not a regular file | config lock path is/ became a symlink or special file | remove it or fix `~/.config/passiveclone`; the save is refused | 0.2.2 guard |
-| cannot create a temporary config file beside: ... | config directory unwritable / full | fix permissions or free space; the value stays this-run-only | 0.2.2 |
+| Signature|Cause|Action|Seen|
+| ---|---|---|---|
+| `cannot create the config directory` / `cannot lock` / `cannot write` / `cannot install the config file`|`~/.config/passiveclone` unwritable|fix perms; the value stays this-run-only|observed|
+| `config: ignoring bad default_X '...' (expected true\|false)`|hand-edited bad value|built-in used; set it via the prompt / `[9]`|0.1.4|
+| `config: ignoring bad default_clone_mode '...' (expected archive\|standard\|shallow)`|hand-edited bad clone-mode value|built-in `archive` used; set it via `[8]` clone mode|0.2.0|
+| `config: ignoring bad default_cache_expiry '...' (expected indefinite or <n>d\|h\|m\|s)`|hand-edited bad expiry value|built-in `indefinite` used; set it via verification checks `[7]` → `[6]`|0.2.1 #80|
+| `config: ignoring bad default_cache_runs '...' (expected a non-negative integer, 0 = no limit)`|hand-edited bad reuse-limit value|built-in `0` used; set it via verification checks `[7]` → `[7]`|0.2.1 #80|
+| `config: ignoring unknown key`|hand-added key|ignored; a routing save regenerates the file without it, a defaults-only save copies routing lines verbatim|observed; wording corrected #75 in 0.1.9|
+| `UNSAVED routing changes were DISCARDED` / save-or-discard prompt|quit with pending routing|choose save-first, or accept the discard|#33 fixed 0.1.2|
+| `THE SAVE FAILED ... stage/root`|routing failed validation|mount drive / fix path; diagnostics `[3]` re-checks live|0.1.2|
+| review `[1]` loops / `[9]` "not applied" on < 0.1.2|`place_log` not idempotent|upgrade|#28 fixed 0.1.2|
+| hand-added comments/keys vanish on save|config is regenerated by design|expected; `load_config` warns|limit #30|
+| `refuse: config path is a symlink or not a regular file: ...` / `changed to a symlink or non-regular file`|config path is/became a symlink, directory or special file|remove the symlink or use a real regular config path; no override|0.2.2 guard|
+| `refuse: config lock path is a symlink or not a regular file`|config lock path is/became a symlink or special file|remove it or fix `~/.config/passiveclone`; the save is refused|0.2.2 guard|
+| `cannot create a temporary config file beside: ...`|config directory unwritable / full|fix permissions or free space; the value stays this-run-only|0.2.2|
 
 ### D. Network, auth, listing
 
-| Signature | Cause | Action | Seen |
-| --- | --- | --- | --- |
-| probe DEAD / DEAD or NO ACCESS | 404 / 401 / 403 / gated | fix token / accept license; comment out truly-dead links | observed |
-| probe UNKNOWN ... clone will still be attempted | transient network | retry; not pre-emptively killed | observed |
-| api rate limit reached (HTTP 403) | anonymous GitHub limit | export a token or wait | observed |
-| api transport failure (curl exit N) / (python3 exit N) | network / TLS | check connection; retry | observed |
-| HF token could not be verified | bad/expired token | `uvx hf auth login --force`, rerun | observed |
-| no HF token: downloading ANONYMOUSLY | gated/private will refuse | log in outside passiveclone | observed |
-| no GitHub token: github.com runs ANONYMOUSLY | no env token and no gh login found | `gh auth login` outside passiveclone, then rerun | #76 fixed 0.1.9 |
-| GitHub token found via: gh auth token | gh's saved login was discovered | benign; informational | benign |
-| creator expansion UNSUPPORTED on ModelScope/custom | no proven listing API | note only; never a guess | observed |
-| api listing parse FAILED: UNKNOWN | malformed JSON | never read as "empty"; retry | observed |
-| api pagination: refusing next URL with control/whitespace/backslash characters / non-absolute / non-HTTPS / no host / embedded credentials / cross-host / non-default port | untrusted or malformed pagination link | listing is UNKNOWN (never followed); retry or report the host API | 0.2.2 |
-| api listing hit the 200-page cap; listing incomplete: UNKNOWN | more pages than the hard cap | listing treated as UNKNOWN/incomplete; narrow the creator scope | 0.2.2 |
-| api_fetch: refusing to send host auth over plaintext/non-HTTPS URL | a non-HTTPS API URL with a token | auth header stripped (fail closed); use HTTPS | 0.2.2 |
-| reject: plaintext http:// refused for a host with a configured token | custom host URL over http while its token is exported | use https:// or unset the token for anonymous access | 0.2.2 |
-| 5xx `from HTTP 502` labelled BAD on < 0.1.4 | classifier missed git-lfs wording | upgrade; now NETWORK-SKIP | #38 fixed 0.1.4 |
-| ~1500-char signed URL per 502 | verbose LFS error | readable-5xx planned (0.1.10) | limit #39 |
+| Signature|Cause|Action|Seen|
+| ---|---|---|---|
+| `probe DEAD` / `DEAD or NO ACCESS`|404 / 401 / 403 / gated|fix token / accept license; comment out truly-dead links|observed|
+| `probe UNKNOWN ... clone will still be attempted`|transient network|retry; not pre-emptively killed|observed|
+| `api rate limit reached (HTTP 403)`|anonymous GitHub limit|export a token or wait|observed|
+| `api transport failure (curl exit N)` / `(python3 exit N)`|network / TLS|check connection; retry|observed|
+| `HF token could not be verified`|bad/expired token|`uvx hf auth login --force`, rerun|observed|
+| `no HF token: downloading ANONYMOUSLY`|gated/private will refuse|log in outside passiveclone|observed|
+| `no GitHub token: github.com runs ANONYMOUSLY`|no env token and no gh login found|`gh auth login` outside passiveclone, then rerun|#76 fixed 0.1.9|
+| `GitHub token found via: gh auth token`|gh's saved login was discovered|benign; informational|benign|
+| `creator expansion UNSUPPORTED on ModelScope/custom`|no proven listing API|note only; never a guess|observed|
+| `api listing parse FAILED: UNKNOWN`|malformed JSON|never read as "empty"; retry|observed|
+| `api pagination: refusing next URL with control/whitespace/backslash characters` / non-absolute / non-HTTPS / no host / embedded credentials / cross-host / non-default port|untrusted or malformed pagination link|listing is UNKNOWN (never followed); retry or report the host API|0.2.2|
+| `api listing hit the 200-page cap; listing incomplete: UNKNOWN`|more pages than the hard cap|listing treated as UNKNOWN/incomplete; narrow the creator scope|0.2.2|
+| `api_fetch: refusing to send host auth over plaintext/non-HTTPS URL`|a non-HTTPS API URL with a token|auth header stripped (fail closed); use HTTPS|0.2.2|
+| `reject: plaintext http:// refused for a host with a configured token`|custom host URL over http while its token is exported|use `https://` or unset the token for anonymous access|0.2.2|
+| 5xx `from HTTP 502` labelled BAD on < 0.1.4|classifier missed git-lfs wording|upgrade; now NETWORK-SKIP|#38 fixed 0.1.4|
+| ~1500-char signed URL per 502|verbose LFS error|readable-5xx planned (0.1.10)|limit #39|
 
 ### E. Clone, update, history
 
-| Signature | Cause | Action | Seen |
-| --- | --- | --- | --- |
-| clone: archive mode - smudge OFF, full history, all branches and tags | archive mode (the default) | benign; states the fetch scope | benign; 0.2.0 |
-| clone: standard mode - smudge OFF, stock git clone ref scope ... | standard mode chosen | benign; stock ref scope, no PR/MR refs | benign; 0.2.0 |
-| clone: shallow mode - smudge OFF, latest commit of the default branch only (--depth 1, single branch); NOT an archive | shallow mode chosen | benign; read the NOT-an-archive line | benign; 0.2.0 |
-| history sync (shallow): fetch --depth 1 --prune origin +refs/heads/<db>... | shallow-mode history sync | benign; the single-branch shallow fetch | benign; 0.2.0 |
-| shallow mode: current commit only; the previous tip becomes unreachable ... | shallow update rollover | benign by design; the old tip is gone in shallow mode | benign; 0.2.0 |
-| shallow mode applies to NEW clones only ... updating without truncation (never downgrade) | shallow mode met a full-history repo | benign; never-downgrade, nothing lost | benign; 0.2.0 |
-| preservation: this repo already carries PR/MR refs ... keeping them in the fetch | standard/shallow mode met archived refs | benign; `--prune` cannot delete them | benign; 0.2.0 |
-| local branch mirroring: archive mode only; skipped in <mode> mode ... | standard/shallow mode | benign; existing local branches are never deleted | benign; 0.2.0 |
-| shallow rollover: the previous tip is not in the new shallow history; resetting to the current upstream tip | shallow update where the tip moved | benign; the shallow analogue of fake-root repair | benign; 0.2.0 |
-| shallow rollover: unreachable objects expired and pruned (the old tip is gone by design ...) | gc after a shallow rollover | benign; not a re-download | benign; 0.2.0 |
-| verification cache: refs and gitlinks unchanged by the fetch (per-check reuse may be considered) | the update brought no new refs or gitlinks | benign; a matching record may be reused per check | benign; 0.2.1 #80 |
-| verification cache: refs or gitlinks changed (or unreadable) this run; the affected checks run fresh | the fetch changed refs/gitlinks, or a listing was unreadable | benign; fail-closed — fsck / submodule fsck run fresh, lfs fsck still keyed on its own inventory | benign; 0.2.1 #80 |
-| clone failed (exit N): BAD/NETWORK/UNKNOWN | access / network / unknown | act per verdict; access never retries | observed |
-| clone exited 0 but HEAD does not resolve: BAD | empty husk | husk menu offers rename/delete/re-attach next run | observed |
-| clone left a readable git repo behind; switching to the UPDATE path | a failed clone left a usable partial | benign; the update path heals it | #71 fixed 0.1.9 |
-| stopping retries: NETWORK-SKIP ... rerun to get the husk menu | partial folder with no readable history | rerun; choose rename / delete / re-attach | #71 fixed 0.1.9 |
-| fatal: expected 'acknowledgments' | remote has an empty PR/MR set | benign; auto heads-only retry; NOTICE not failure | benign |
-| shallow repository detected ... unshallow | shallow clone in archive/standard mode | auto unshallow before checks; never runs in shallow mode | observed; mode-gated 0.2.0 |
-| still shallow after unshallow: BAD | unshallow failed | history still shallow; retry / inspect | observed |
-| fake-root detected ... resetting to real upstream | locally invented root | auto repair to upstream | observed |
-| reset failed (exit 128): BAD + index.lock: File exists / Another git process ... stale | stale lock left by a crashed run | confirm no git process (`pgrep -af git`), `rm` only that `.git/index.lock`, rerun single URL; never delete the repo | #61; classifier fix 0.1.10 |
-| discovered default branch has no remote ref: BAD | branch gone upstream | check repo/branch | anticipated |
-| remote branch listing failed: UNKNOWN | ref read failed | retry | anticipated |
-| extra refs: ref listing failed; ref state UNKNOWN (fail closed) | `for-each-ref` failed while checking archived PR/MR refs | UNKNOWN; retry rather than risk pruning archived refs | 0.2.2 |
-| WARNING: could not create local branch | ref conflict | inspect that branch | anticipated |
+| Signature|Cause|Action|Seen|
+| ---|---|---|---|
+| `clone: archive mode - smudge OFF, full history, all branches and tags`|archive mode (the default)|benign; states the fetch scope|benign; 0.2.0|
+| `clone: standard mode - smudge OFF, stock git clone ref scope ...`|standard mode chosen|benign; stock ref scope, no PR/MR refs|benign; 0.2.0|
+| `clone: shallow mode - smudge OFF, latest commit of the default branch only (--depth 1, single branch); NOT an archive`|shallow mode chosen|benign; read the NOT-an-archive line|benign; 0.2.0|
+| `history sync (shallow): fetch --depth 1 --prune origin +refs/heads/<db>...`|shallow-mode history sync|benign; the single-branch shallow fetch|benign; 0.2.0|
+| `shallow mode: current commit only; the previous tip becomes unreachable ...`|shallow update rollover|benign by design; the old tip is gone in shallow mode|benign; 0.2.0|
+| `shallow mode applies to NEW clones only ... updating without truncation (never downgrade)`|shallow mode met a full-history repo|benign; never-downgrade, nothing lost|benign; 0.2.0|
+| `preservation: this repo already carries PR/MR refs ... keeping them in the fetch`|standard/shallow mode met archived refs|benign; `--prune` cannot delete them|benign; 0.2.0|
+| `local branch mirroring: archive mode only; skipped in <mode> mode ...`|standard/shallow mode|benign; existing local branches are never deleted|benign; 0.2.0|
+| `shallow rollover: the previous tip is not in the new shallow history; resetting to the current upstream tip`|shallow update where the tip moved|benign; the shallow analogue of fake-root repair|benign; 0.2.0|
+| `shallow rollover: unreachable objects expired and pruned (the old tip is gone by design ...)`|gc after a shallow rollover|benign; not a re-download|benign; 0.2.0|
+| `verification cache: refs and gitlinks unchanged by the fetch (per-check reuse may be considered)`|the update brought no new refs or gitlinks|benign; a matching record may be reused per check|benign; 0.2.1 #80|
+| `verification cache: refs or gitlinks changed (or unreadable) this run; the affected checks run fresh`|the fetch changed refs/gitlinks, or a listing was unreadable|benign; fail-closed — fsck / submodule fsck run fresh, lfs fsck still keyed on its own inventory|benign; 0.2.1 #80|
+| `clone failed (exit N): BAD/NETWORK/UNKNOWN`|access / network / unknown|act per verdict; access never retries|observed|
+| `clone exited 0 but HEAD does not resolve: BAD`|empty husk|husk menu offers rename/delete/re-attach next run|observed|
+| `clone left a readable git repo behind; switching to the UPDATE path`|a failed clone left a usable partial|benign; the update path heals it|#71 fixed 0.1.9|
+| `stopping retries: NETWORK-SKIP ... rerun to get the husk menu`|partial folder with no readable history|rerun; choose rename / delete / re-attach|#71 fixed 0.1.9|
+| `fatal: expected 'acknowledgments'`|remote has an empty PR/MR set|benign; auto heads-only retry; NOTICE not failure|benign|
+| `shallow repository detected ... unshallow`|shallow clone in archive/standard mode|auto unshallow before checks; never runs in shallow mode|observed; mode-gated 0.2.0|
+| `still shallow after unshallow: BAD`|unshallow failed|history still shallow; retry / inspect|observed|
+| `fake-root detected ... resetting to real upstream`|locally invented root|auto repair to upstream|observed|
+| `reset failed (exit 128): BAD` + `index.lock: File exists` / `Another git process ... stale`|stale lock left by a crashed run|confirm no git process (`pgrep -af git`), `rm` only that `.git/index.lock`, rerun single URL; never delete the repo|#61; classifier fix 0.1.10|
+| `discovered default branch has no remote ref: BAD`|branch gone upstream|check repo/branch|anticipated|
+| `remote branch listing failed: UNKNOWN`|ref read failed|retry|anticipated|
+| `extra refs: ref listing failed; ref state UNKNOWN (fail closed)`|`for-each-ref` failed while checking archived PR/MR refs|UNKNOWN; retry rather than risk pruning archived refs|0.2.2|
+| `WARNING: could not create local branch`|ref conflict|inspect that branch|anticipated|
 
 ### F. Materialization, LFS, Xet
 
-| Signature | Cause | Action | Seen |
-| --- | --- | --- | --- |
-| pass N/M: K pointer/missing file(s) pending | stubs not yet real bytes | normal mid-stage; materialization runs | benign |
-| truth detector UNKNOWN: inventory unreadable | `ls-files` failed | never read as 0; retry | observed |
-| materialization refused by the host (GATED/AUTH/MISSING) | access | zero retries; fix token/license | observed |
-| FINAL materialization verdict NETWORK-SKIP | CDN / network | retry next run | observed |
-| FINAL ... BAD: K file(s) still pointers or missing - INCOMPLETE | stubs remain after all strategies | rerun; if persists inspect upstream | observed |
-| re-smudge could not restore 'X' | checkout failed | stays counted pending; if it says the backup was preserved, restore from the named backup path | observed; backup/restore 0.2.2 |
-| re-smudge could not remove 'X' before restore | removal of the old file failed | stays counted pending; inspect permissions | 0.2.2 |
-| WARNING: re-smudge could not restore 'X' or its backup ... | restore from backup failed | original bytes remain in the named backup file; recover manually | 0.2.2 |
-| stale-size: 'X' is N bytes but this checkout declares M - refreshing it | upstream changed the binary; the worktree held the old version | benign; materialization fetches the current bytes | #70 fixed 0.1.9 |
-| stale-size check: every LFS file matches the size this checkout declares | no stale payloads | benign; informational | benign |
-| git-lfs complained on a Xet-managed repo ... skipped proof | git-lfs cannot validate Xet | benign; not corruption; pointer scan proves bytes | benign |
-| pointer: unexpectedGitObject ... should have been a pointer but was not | upstream committed real blobs for LFS-attributed paths | not corruption (fsck OK + HEAD==remote prove it); do NOT re-download; classifier fix 0.1.10 | #62; fix 0.1.10 |
-| .gitattributes:NN ... is not a valid attribute name | upstream mangled attribute token | benign; git skips it; do not edit `.gitattributes` | benign |
-| Unstaged changes after reset: M ... (HF) | `--mixed` design: worktree real bytes vs index pointers | benign; not an error | benign |
-| git lfs install --local failed / git-xet filter registration failed | registration issue | snapshot fallback covers it; warning | observed |
+| Signature|Cause|Action|Seen|
+| ---|---|---|---|
+| `pass N/M: K pointer/missing file(s) pending`|stubs not yet real bytes|normal mid-stage; materialization runs|benign|
+| `truth detector UNKNOWN: inventory unreadable`|`ls-files` failed|never read as 0; retry|observed|
+| `materialization refused by the host (GATED/AUTH/MISSING)`|access|zero retries; fix token/license|observed|
+| `FINAL materialization verdict NETWORK-SKIP`|CDN / network|retry next run|observed|
+| `FINAL ... BAD: K file(s) still pointers or missing - INCOMPLETE`|stubs remain after all strategies|rerun; if persists inspect upstream|observed|
+| `re-smudge could not restore 'X'`|checkout failed|stays counted pending; if it says the backup was preserved, restore from the named backup path|observed; backup/restore 0.2.2|
+| `re-smudge could not remove 'X' before restore`|removal of the old file failed|stays counted pending; inspect permissions|0.2.2|
+| `WARNING: re-smudge could not restore 'X' or its backup ...`|restore from backup failed|original bytes remain in the named backup file; recover manually|0.2.2|
+| `stale-size: 'X' is N bytes but this checkout declares M - refreshing it`|upstream changed the binary; the worktree held the old version|benign; materialization fetches the current bytes|#70 fixed 0.1.9|
+| `stale-size check: every LFS file matches the size this checkout declares`|no stale payloads|benign; informational|benign|
+| `git-lfs complained on a Xet-managed repo ... skipped proof`|git-lfs cannot validate Xet|benign; not corruption; pointer scan proves bytes|benign|
+| `pointer: unexpectedGitObject ... should have been a pointer but was not`|upstream committed real blobs for LFS-attributed paths|not corruption (fsck OK + HEAD==remote prove it); do NOT re-download; classifier fix 0.1.10|#62; fix 0.1.10|
+| `.gitattributes:NN ... is not a valid attribute name`|upstream mangled attribute token|benign; git skips it; do not edit `.gitattributes`|benign|
+| `Unstaged changes after reset: M ...` (HF)|`--mixed` design: worktree real bytes vs index pointers|benign; not an error|benign|
+| `git lfs install --local failed` / `git-xet filter registration failed`|registration issue|snapshot fallback covers it; warning|observed|
 
 ### G. Verification
 
-| Signature | Cause | Action | Seen |
-| --- | --- | --- | --- |
-| object database: BAD ... missing blob/corrupt | proven corruption | follow [Repair guidance](#repair); rerun / re-fetch | observed |
-| object database: UNKNOWN (killed ... 124/137) | timeout / SIGKILL | never a verdict; retry | observed |
-| LFS payloads: BAD (exit 1) | corrupt payload OR the #62 false-positive | distinguish by signature: `unexpectedGitObject` = #62 (not corruption); `corrupt/mismatch` = real | observed |
-| submodule objects: BAD | submodule corrupt | repair guidance | observed |
-| git fsck: CACHED VERIFICATION (record matches refs + HEAD; last verified <date>) - not a fresh proof | an unchanged repo reuses its last fsck result | benign; a narrowed claim ("passed on <date>"), not a fresh proof. To force a fresh pass use verification checks `[7]` → `[5]` force-full, or set an expiry/reuse limit | benign; 0.2.1 #80 |
-| git lfs fsck: CACHED VERIFICATION (record matches the LFS OID inventory; ...) | an unchanged repo reuses its last lfs fsck result | benign; the expensive check is reused only while the LFS OID inventory is unchanged | benign; 0.2.1 #80 |
-| submodule fsck: CACHED VERIFICATION (record matches the gitlink shas; ...) | an unchanged repo reuses its last submodule fsck result | benign; reused only while the gitlink shas are unchanged | benign; 0.2.1 #80 |
-| verification cache: overall verdict <v> is not OK; no record written | a check failed or was unproven this run | benign; a failed or unproven run is never cached, so the next run checks fresh | benign; 0.2.1 #80 |
-| verification cache: cannot resolve the git dir / cannot install the record ... next run checks fresh | the record could not be written | benign; fail-closed — no record means the next run checks fresh, never a false reuse | benign; 0.2.1 #80 |
-| verification cache: cannot create a temporary record beside ... / cannot stage the record; NOT written | cache directory unwritable or full | fix permissions/space; any stale existing record is removed so the next run checks fresh | 0.2.2 |
-| verification cache: previous record invalidated (overall verdict was not OK / cannot stage / cannot install) | non-OK run or failed record write | benign; stale proof is removed; next run checks fresh | 0.2.2 |
-| verification cache: WARNING: could not remove stale verification record | record path unwritable during invalidation | remove it manually or fix permissions; do not trust a stale record | 0.2.2 |
-| metadata: repository is SHALLOW: BAD (full history is a contract requirement in <mode> mode) | shallow archive in archive/standard mode | unshallow (archive mode heals automatically on update) | observed; mode-aware 0.2.0 |
-| metadata: repository is SHALLOW as chosen (shallow mode: current commit only; NOT a full-history archive) | shallow mode chose depth 1 | benign; the assertion is scoped, not silenced | benign; 0.2.0 |
-| metadata: HEAD unresolvable: BAD / commit count unprovable or zero: BAD | empty / corrupt | inspect | observed |
-| metadata: HEAD differs from the live remote: UNKNOWN | upstream moved | rerun to refresh; NOT corruption | observed |
-| metadata: live comparison hit the network: NETWORK-SKIP | network | retry | observed |
-| local metadata BAD when disk vanishes mid-verify | assertions discard stderr | #42 root gate prevents reaching it on a dead root; classify planned | limit |
-| ALL OPTIONAL CHECKS OFF: pointer proof only | you disabled all four | claim narrowed; warned, not hidden | benign |
+| Signature|Cause|Action|Seen|
+| ---|---|---|---|
+| `object database: BAD ... missing blob/corrupt`|proven corruption|follow [Repair guidance](#repair); rerun / re-fetch|observed|
+| `object database: UNKNOWN (killed ... 124/137)`|timeout / SIGKILL|never a verdict; retry|observed|
+| `LFS payloads: BAD (exit 1)`|corrupt payload OR the #62 false-positive|distinguish by signature: `unexpectedGitObject` = #62 (not corruption); `corrupt/mismatch` = real|observed|
+| `submodule objects: BAD`|submodule corrupt|repair guidance|observed|
+| `git fsck: CACHED VERIFICATION (record matches refs + HEAD; last verified <date>) - not a fresh proof`|an unchanged repo reuses its last fsck result|benign; a narrowed claim ("passed on `<date>`"), not a fresh proof. To force a fresh pass use verification checks `[7]` → `[5]` force-full, or set an expiry/reuse limit|benign; 0.2.1 #80|
+| `git lfs fsck: CACHED VERIFICATION (record matches the LFS OID inventory; ...)`|an unchanged repo reuses its last lfs fsck result|benign; the expensive check is reused only while the LFS OID inventory is unchanged|benign; 0.2.1 #80|
+| `submodule fsck: CACHED VERIFICATION (record matches the gitlink shas; ...)`|an unchanged repo reuses its last submodule fsck result|benign; reused only while the gitlink shas are unchanged|benign; 0.2.1 #80|
+| `verification cache: overall verdict <v> is not OK; no record written`|a check failed or was unproven this run|benign; a failed or unproven run is never cached, so the next run checks fresh|benign; 0.2.1 #80|
+| `verification cache: cannot resolve the git dir` / `cannot install the record ... next run checks fresh`|the record could not be written|benign; fail-closed — no record means the next run checks fresh, never a false reuse|benign; 0.2.1 #80|
+| `verification cache: cannot create a temporary record beside ...` / `cannot stage the record; NOT written`|cache directory unwritable or full|fix permissions/space; any stale existing record is removed so the next run checks fresh|0.2.2|
+| `verification cache: previous record invalidated (overall verdict was not OK / cannot stage / cannot install)`|non-OK run or failed record write|benign; stale proof is removed; next run checks fresh|0.2.2|
+| `verification cache: WARNING: could not remove stale verification record`|record path unwritable during invalidation|remove it manually or fix permissions; do not trust a stale record|0.2.2|
+| `metadata: repository is SHALLOW: BAD (full history is a contract requirement in <mode> mode)`|shallow archive in archive/standard mode|unshallow (archive mode heals automatically on update)|observed; mode-aware 0.2.0|
+| `metadata: repository is SHALLOW as chosen (shallow mode: current commit only; NOT a full-history archive)`|shallow mode chose depth 1|benign; the assertion is scoped, not silenced|benign; 0.2.0|
+| `metadata: HEAD unresolvable: BAD` / `commit count unprovable or zero: BAD`|empty / corrupt|inspect|observed|
+| `metadata: HEAD differs from the live remote: UNKNOWN`|upstream moved|rerun to refresh; NOT corruption|observed|
+| `metadata: live comparison hit the network: NETWORK-SKIP`|network|retry|observed|
+| local metadata BAD when disk vanishes mid-verify|assertions discard stderr|#42 root gate prevents reaching it on a dead root; classify planned|limit|
+| `ALL OPTIONAL CHECKS OFF: pointer proof only`|you disabled all four|claim narrowed; warned, not hidden|benign|
 
-CACHED VERIFICATION is not SKIPPED. A cached check ran and passed on an earlier
+**CACHED VERIFICATION is not SKIPPED.** A cached check ran and passed on an earlier
 date and its result is being reused because the repo is unchanged; a SKIPPED
 check did not run at all (you turned it off, or it had nothing to examine, or
 git-lfs cannot validate Xet). Both narrow the claim, but differently: cached
@@ -1057,35 +1070,36 @@ SKIPPED is never reused — it runs fresh next time it is enabled.
 
 ### H. Locks, husks, concurrency
 
-| Signature | Cause | Action | Seen |
-| --- | --- | --- | --- |
-| another passiveclone run owns this directory ... owner PID | second instance on same root | wait / choose another / quit; first never interrupted | observed |
-| refuse: cannot open the lock file under | perms | fix perms | observed |
-| refuse: root lock path is a symlink or not a regular file | lock path is/ became a symlink, directory or special file | remove it or use an owned root; no lock is taken | 0.2.2 guard |
-| lock metadata truncated, no stale tail | old lock metadata was longer than new metadata | benign; truncation through the lock fd is the v0.2.2 fix | benign; 0.2.2 |
-| husk menu (files present, no readable git history) | crash husk | rename-aside / delete / re-attach / skip | observed |
-| waited an hour; returning to routing | lock held a long time | choose another root | observed |
-| second instance waits while first idles at hub | root lock held to exit | known limit; quit the first or use another root. Since v0.1.9 exit-after-batch is the default, so the lock is released sooner; continue mode still idles holding it | limit #52 |
+| Signature|Cause|Action|Seen|
+| ---|---|---|---|
+| `another passiveclone run owns this directory ... owner PID`|second instance on same root|wait / choose another / quit; first never interrupted|observed|
+| `refuse: cannot open the lock file under`|perms|fix perms|observed|
+| `refuse: root lock path is a symlink or not a regular file`|lock path is/became a symlink, directory or special file|remove it or use an owned root; no lock is taken|0.2.2 guard|
+| lock metadata truncated, no stale tail|old lock metadata was longer than new metadata|benign; truncation through the lock fd is the v0.2.2 fix|benign; 0.2.2|
+| `release_root_lock: root: unbound variable` on a direct call under `set -u` (v0.2.2)|same-line `local` cross-reference read the caller's `root`|upgrade to v0.2.3; the shipped call path was unaffected|#82 fixed 0.2.3|
+| husk menu (files present, no readable git history)|crash husk|rename-aside / delete / re-attach / skip|observed|
+| `waited an hour; returning to routing`|lock held a long time|choose another root|observed|
+| second instance waits while first idles at hub|root lock held to exit|known limit; quit the first or use another root. Since v0.1.9 exit-after-batch is the default, so the lock is released sooner; continue mode still idles holding it|limit #52|
 
 ### I. Logging, summary, interrupt
 
-| Signature | Cause | Action | Seen |
-| --- | --- | --- | --- |
-| refuse: cannot create .log and .summary under / cannot move the log into | root unwritable | fix perms | observed |
-| WARNING: cannot create the fallback directory ... log stays at | state dir unwritable | log remains in temp | observed |
-| summary RELOCATED to the state directory | chosen summary dest unwritable | announced; read it there | #44 fixed 0.1.5 |
-| summary says EXIT CODE: 1 but the process exited 0 after quitting | on < 0.1.9 `q` called `finish 0` and discarded the batch verdict | upgrade; a quit now carries the batch verdict | #65 fixed 0.1.9 |
-| deleting `.log/` mid-run loses that run's log | `tee` writes an unlinked inode | never delete mid-run | limit #14 |
-| INTERRUPTED ... partial LEFT ON DISK ... exit 130 | Ctrl+C | rerun same dir to repair | observed |
-| SIGKILL leaves api-header temp in `$TMPDIR` | EXIT trap didn't run | stdin fix parked | limit #15 |
-| unexpected termination (see log) | crash | summary still written; inspect log | observed |
+| Signature|Cause|Action|Seen|
+| ---|---|---|---|
+| `refuse: cannot create .log and .summary under` / `cannot move the log into`|root unwritable|fix perms|observed|
+| `WARNING: cannot create the fallback directory ... log stays at`|state dir unwritable|log remains in temp|observed|
+| `summary RELOCATED to the state directory`|chosen summary dest unwritable|announced; read it there|#44 fixed 0.1.5|
+| summary says `EXIT CODE: 1` but the process exited 0 after quitting|on < 0.1.9 `q` called `finish 0` and discarded the batch verdict|upgrade; a quit now carries the batch verdict|#65 fixed 0.1.9|
+| deleting `.log/` mid-run loses that run's log|`tee` writes an unlinked inode|never delete mid-run|limit #14|
+| `INTERRUPTED ... partial LEFT ON DISK ... exit 130`|Ctrl+C|rerun same dir to repair|observed|
+| SIGKILL leaves api-header temp in `$TMPDIR`|EXIT trap didn't run|stdin fix parked|limit #15|
+| `unexpected termination (see log)`|crash|summary still written; inspect log|observed|
 
 ### J. Packaging / historical
 
-| Signature | Cause | Action | Seen |
-| --- | --- | --- | --- |
-| downloaded copy fails `bash -n` with `unexpected end of file` | concatenated artifact (v0.1.2) | use v0.1.3+; run the sanity greps | #40 fixed 0.1.3 |
-| `fi#!` seam / file ~13× expected size | concatenation | re-download single copy; assembly gate | #40 fixed 0.1.3 |
+| Signature|Cause|Action|Seen|
+| ---|---|---|---|
+| downloaded copy fails `bash -n` with `unexpected end of file`|concatenated artifact (v0.1.2)|use v0.1.3+; run the sanity greps|#40 fixed 0.1.3|
+| `fi#!` seam / file ~13× expected size|concatenation|re-download single copy; assembly gate|#40 fixed 0.1.3|
 
 <a id="contract"></a>
 ## The contract — what "downloaded" is allowed to mean
@@ -1094,60 +1108,60 @@ Since v0.2.0 the contract is scoped by clone mode — archive (the default),
 standard, and shallow. Materialization and verification are orthogonal to the
 mode: they run in every mode.
 
-All real bytes for the current checkout — in every mode. No 130-byte
+**All real bytes for the current checkout — in every mode.** No 130-byte
 LFS/Xet pointer stubs masquerading as files, in archive, standard or shallow.
 Historical binaries are parked (opt-in later). Since v0.1.9 this also means the
-current version's bytes: an HF update whose upstream binary changed refreshes the
+*current version's* bytes: an HF update whose upstream binary changed refreshes the
 stale file instead of keeping the old one (#70).
 
-History and refs — per mode:
+**History and refs — per mode:**
 
-| Mode | History | Branches + tags | PR/MR refs | Local branch mirrors |
-| --- | --- | --- | --- | --- |
-| archive (default) | full, never shallow, never blob-filtered, never a locally invented root commit | all | fetched per the per-host toggles | yes |
-| standard | full — stock `git clone` semantics | all | not fetched for new clones | no |
-| shallow | latest commit of the default branch only (`--depth 1`, single branch) | default branch tip only | not fetched | no |
+| Mode|History|Branches + tags|PR/MR refs|Local branch mirrors|
+| ---|---|---|---|---|
+| archive (default)|full, never shallow, never blob-filtered, never a locally invented root commit|all|fetched per the per-host toggles|yes|
+| standard|full — stock `git clone` semantics|all|not fetched for new clones|no|
+| shallow|latest commit of the default branch only (`--depth 1`, single branch)|default branch tip only|not fetched|no|
 
 Shallow is not an archive, and every place the claim appears — the choice
 screen, the verification header, the metadata line, the item reason and the
 summary — says so.
 
-Never downgrade. Modes apply to new clones only. An existing full archive
+**Never downgrade.** Modes apply to new clones only. An existing full archive
 is never truncated by shallow mode and never loses archived PR/MR refs under
 standard/shallow — preservation keeps them in the fetch so `--prune` cannot delete
 them (#79, extending #72). Upgrades heal: archive mode unshallows a shallow repo,
 and standard mode does the same, because full history is part of both promises.
 
-Zero local commits — in every mode: HEAD is always a commit that exists
+**Zero local commits — in every mode:** HEAD is always a commit that exists
 upstream.
 
-Zero modified tracked files: no rewriting `.gitattributes`, no adding
+**Zero modified tracked files:** no rewriting `.gitattributes`, no adding
 ignore entries, no "helpful" fixups.
 
-Fail closed: if success cannot be proven, report failure or unknown.
+**Fail closed:** if success cannot be proven, report failure or unknown.
 Unknown is never 0. A skipped check is SKIPPED, never verified. This applies
 to persistence too: a routing that could not be built is never written, and
 since v0.1.6 there is exactly one code path that applies and writes routing.
 
-The exit code is part of the report, not a separate courtesy. Since v0.1.9 a
+**The exit code is part of the report**, not a separate courtesy. Since v0.1.9 a
 quit carries the accumulated batch verdict, so the summary's `EXIT CODE:` and
 the process's `$?` agree (#65). Quitting before any batch is 0 — nothing was
 attempted.
 
-A prefix test is not a containment check. Since v0.1.9 the escapes-root guard
+**A prefix test is not a containment check.** Since v0.1.9 the escapes-root guard
 requires the root prefix and walks the remaining components refusing `..`,
 `.` or empty, and it shipped in the same commit as the category loosening it
 protects (#66).
 
-Turning a verification check off does not weaken the contract — it narrows what
-is claimed. OK means "the enabled checks passed", and every disabled check is
+**Turning a verification check off does not weaken the contract — it narrows what
+is claimed.** OK means "the enabled checks passed", and every disabled check is
 named in the log and the summary. Since v0.2.0 the claim is also mode-scoped:
 a shallow-mode OK is labelled "shallow mode scope", never read as a full archive.
 
-A reused verification record is a narrowed claim, never a fresh proof (v0.2.1,
+**A reused verification record is a narrowed claim, never a fresh proof** (v0.2.1,
 #80). CACHED VERIFICATION means "these exact bytes passed this check on that
-date" — not "just proved now". The record lives inside the repo's `.git/
-.passiveclone-verification`, so it dies with the object database and can never
+date" — not "just proved now". The record lives inside the repo's
+`.git/.passiveclone-verification`, so it dies with the object database and can never
 outlive the bytes it describes; a root-level ledger was rejected because it
 would survive a `repo/` wipe and a re-clone landing the same HEAD would claim
 "verified" about unchecked bytes. Reuse is refused whenever anything is in
@@ -1164,7 +1178,7 @@ next run checks fresh. The always-on checks — the pointer truth scan, the HF
 stale-size check, the HEAD/commit-count/shallow assertions, the metadata and the
 live remote HEAD comparison — are never cached.
 
-Tokens never enter URLs, argv or `.git/config` (v0.2.2, audit C1). Exported
+**Tokens never enter URLs, argv or `.git/config`** (v0.2.2, audit C1). Exported
 environment tokens feed a per-run temporary git credential helper (mode 0700,
 isolated from inherited helpers), URLs and `origin` stay clean, and a helper
 creation failure fails closed for authenticated hosts. Known hosts force HTTPS;
@@ -1173,13 +1187,13 @@ API calls never send auth headers. API pagination validates every next/cursor UR
 (same host, HTTPS, default port, no credentials/control characters) and treats
 partial/malformed/capped listings as UNKNOWN.
 
-CACHED VERIFICATION is distinct from SKIPPED. A cached check ran and passed on
+**CACHED VERIFICATION is distinct from SKIPPED.** A cached check ran and passed on
 an earlier date and is being reused because the repo is unchanged; a skipped
 check did not run at all. Both narrow the claim — cached in time, skipped in
 scope — and neither is presented as a fresh pass. A check recorded as SKIPPED is
 never reused.
 
-Environment failure is not corruption. A vanished disk, an unreadable file or a
+**Environment failure is not corruption.** A vanished disk, an unreadable file or a
 path that no longer exists is reported as ENV-FAIL (or NOT-ATTEMPTED), never as
 proven BAD. The wording "environment, not corruption" lives in one function.
 
@@ -1259,12 +1273,12 @@ return to the hub as v0.1.5–v0.1.8 did. Each batch writes its own summary file
 A routing table maps each host to a download root. By default every host uses one
 root (`~/Downloads/passiveclone`). Every line carries its state:
 
-| Marker | Meaning |
-| --- | --- |
-| [saved] | this exact value is in the config file |
-| [NOT SAVED] | changed in memory; written only when you press `[Enter]` and every check passes |
-| [this run only] | chosen with download directory `[4]`; never written, by design |
-| [built-in default] | nothing saved for this line and nothing changed |
+| Marker|Meaning|
+| ---|---|
+| `[saved]`|this exact value is in the config file|
+| `[NOT SAVED]`|changed in memory; written only when you press `[Enter]` and every check passes|
+| `[this run only]`|chosen with download directory `[4]`; never written, by design|
+| `[built-in default]`|nothing saved for this line and nothing changed|
 
 The menu is nested since v0.1.6:
 
@@ -1292,7 +1306,7 @@ so a directory is spelled one way everywhere.
 Unassigned hosts fall back to the default root. Two concurrent instances reading
 the same table naturally split by host — GitHub to the laptop, HF to the HDD.
 
-Quitting with unsaved routing changes. `q` asks first, and only when routing
+**Quitting with unsaved routing changes.** `q` asks first, and only when routing
 changes are unsaved: `[Enter]` quit without saving, `[1]` save first then quit,
 `[2]` go back, `[q]` quit without saving. A failed save announces the reason,
 names the stage and root, and asks again. Every exit path states whether unsaved
@@ -1312,8 +1326,8 @@ options, then:
 `[2]` separate path per host (one host per directory) ·
 `[3]` custom host slots (group one or more hosts per path), up to 10 ·
 `[4]` change default directory (this run only, will not be saved) ·
-`[5]` reset download directories to default: `~/Downloads/passiveclone` `---`
-`[0]` back to directory config · `[q]` quit.
+`[5]` reset download directories to default: `~/Downloads/passiveclone`
+`---` `[0]` back to directory config · `[q]` quit.
 
 ### The three shapes, and `(active)`
 
@@ -1325,10 +1339,10 @@ shows `[2]` as active, because functionally it is per-host.
 `[2]` and `[3]` are not two flavours of one thing. They differ in how many hosts
 one slot may hold:
 
-| | what it does | slots it can create |
-| --- | --- | --- |
-| [2] per-host checklist | pick one known host at a time and set or clear its directory | single-host slots only |
-| [3] custom host slots | add/remove a slot and type the host list yourself, comma-separated | any slots, including multi-host |
+|  |what it does|slots it can create|
+| ---|---|---|
+| `[2]` per-host checklist|pick one known host at a time and set or clear its directory|single-host slots only|
+| `[3]` custom host slots|add/remove a slot and type the host list yourself, comma-separated|any slots, including multi-host|
 
 ### The per-host checklist
 
@@ -1411,8 +1425,8 @@ screen: the modes and the reset are together.
 `[Enter]` apply this directory config. `---` `[1]` default — log and summary
 inside each download root · `[2]` single — one custom directory holds this run's
 log and summary · `[3]` perslot — each host slot may name its own log directory ·
-`[4]` reset log and summary location to `<root>/.log` and `<root>/.summary` `---`
-`[0]` back to directory config · `[q]` quit.
+`[4]` reset log and summary location to `<root>/.log` and `<root>/.summary`
+`---` `[0]` back to directory config · `[q]` quit.
 
 The screen prints the current mode with its marker and the destinations for the
 routing as it stands right now, deduplicated, so you can see where the files
@@ -1423,7 +1437,7 @@ verbose-from-line-one intact in each. `[4]` clears the single-mode directory and
 every per-slot log directory, so both log and summary return inside each root —
 they are still coupled (#48).
 
-A log change is pending, not immediate. Since v0.1.6 it is applied and saved
+A log change is **pending, not immediate**. Since v0.1.6 it is applied and saved
 only at `[Enter]`, exactly like a download-directory change. Review no longer has
 a log jump that applies on the spot; see [One apply point](#one-apply-point) for
 why that second path was removed.
@@ -1437,23 +1451,23 @@ a hardcoded one. Every screen has `[0]` back and `[q]` quit.
 
 ### Three layers
 
-| Layer | Lives in | Written when |
-| --- | --- | --- |
-| built-in default | the script | never (conservative fallback: everything ON; exit after a batch; archive mode; cache ON, indefinite, no reuse limit) |
-| saved default | the config file | the moment you choose "and SAVE as default" |
-| this-run choice | memory | every prompt; never written unless you save it |
+| Layer|Lives in|Written when|
+| ---|---|---|
+| built-in default|the script|never (conservative fallback: everything ON; exit after a batch; archive mode; cache ON, indefinite, no reuse limit)|
+| saved default|the config file|the moment you choose "and SAVE as default"|
+| this-run choice|memory|every prompt; never written unless you save it|
 
 Each prompt shows which layer the current value came from: `[saved default]`,
 `[built-in default]` or `[this run only]`.
 
 ### Verification — four independent checks
 
-| # | Check | Default | Cost |
-| --- | --- | --- | --- |
-| 1 | git fsck --no-dangling --full | ON | seconds |
-| 2 | git lfs fsck | ON | re-reads every stored binary — 49 min on a 951 GB archive |
-| 3 | recursive submodule fsck | ON | scales with submodule count; nothing to examine if submodules are skipped |
-| 4 | live remote HEAD comparison | ON | one ls-remote; needs network |
+| #|Check|Default|Cost|
+| ---|---|---|---|
+| 1|git fsck --no-dangling --full|ON|seconds|
+| 2|git lfs fsck|ON|re-reads every stored binary — 49 min on a 951 GB archive|
+| 3|recursive submodule fsck|ON|scales with submodule count; nothing to examine if submodules are skipped|
+| 4|live remote HEAD comparison|ON|one ls-remote; needs network|
 
 One looping screen: `[1]`–`[4]` flip a check for this run, `[5]` all ON, `[6]` all
 OFF, `[7]` verification cache (new in v0.2.1), `[8]` save the current four as the
@@ -1491,11 +1505,11 @@ with their state and provenance:
 Each opens its own screen with `[1]`/`[2]` for this run and `[3]`/`[4]` to choose
 and save as default, plus `[0]` back to git references.
 
-| Option | Default | Scope |
-| --- | --- | --- |
-| Hugging Face PR refs (refs/pr/*) | yes | huggingface.co only |
-| GitHub PR refs (refs/pull/*/head) | on | github.com only |
-| GitLab MR refs (refs/merge-requests/*/head) | on | gitlab.com only |
+| Option|Default|Scope|
+| ---|---|---|
+| Hugging Face PR refs (refs/pr/*)|yes|huggingface.co only|
+| GitHub PR refs (refs/pull/*/head)|on|github.com only|
+| GitLab MR refs (refs/merge-requests/*/head)|on|gitlab.com only|
 
 The switches are already per-host, so "PR refs off for GitHub" needs no extra
 scoping — just save it.
@@ -1595,11 +1609,11 @@ each repository is fetched:
  [q] quit
 ```
 
-| Mode | Git shape | History | Branches + tags | PR/MR refs | Local mirrors |
-| --- | --- | --- | --- | --- | --- |
-| archive (default) | clone --no-single-branch + extra refspecs | full, never shallow | all | per the per-host toggles | yes |
-| standard | stock git clone | full | all | not fetched for new clones | no |
-| shallow | clone --depth 1 (single branch) | latest commit only | default branch tip | not fetched | no |
+| Mode|Git shape|History|Branches + tags|PR/MR refs|Local mirrors|
+| ---|---|---|---|---|---|
+| archive (default)|clone --no-single-branch + extra refspecs|full, never shallow|all|per the per-host toggles|yes|
+| standard|stock git clone|full|all|not fetched for new clones|no|
+| shallow|clone --depth 1 (single branch)|latest commit only|default branch tip|not fetched|no|
 
 The option matching the current mode carries `(active)`. The default is archive,
 which is byte-for-byte the v0.1.9 download behaviour, so an existing workflow is
@@ -1696,11 +1710,11 @@ record, or any odd line refuses reuse — fail-closed.
 
 Only the three expensive checks are reusable, each keyed on its own contents:
 
-| Check | Fingerprint key |
-| --- | --- |
-| git fsck | refs + HEAD |
-| git lfs fsck | the LFS OID inventory |
-| submodule fsck | the gitlink shas |
+| Check|Fingerprint key|
+| ---|---|
+| git fsck|refs + HEAD|
+| git lfs fsck|the LFS OID inventory|
+| submodule fsck|the gitlink shas|
 
 Per-check keying is why a change invalidates only the check it affects: new PR
 refs add git objects, not LFS payloads, so they invalidate `fsck` (~1 s) but not
@@ -1740,12 +1754,13 @@ that returned OK without proof is written as SKIPPED, never OK.
 
 Two optional bounds, each its own preference:
 
-- **Record expiry** (`default_cache_expiry`): `indefinite` (the built-in, loudly
-  labelled) or a positive number plus a unit — `d` (days), `h` (hours), `m`
-  (minutes), `s` (seconds). Month and year were dropped so `m` unambiguously means
-  minutes. There is no preset number; you type it.
-- **Reuse-count limit** (`default_cache_runs`): an integer, `0` = no limit. After
-  that many reuses the check runs fresh again.
+**Record expiry** (`default_cache_expiry`): `indefinite` (the built-in, loudly
+labelled) or a positive number plus a unit — `d` (days), `h` (hours), `m`
+(minutes), `s` (seconds). Month and year were dropped so `m` unambiguously means
+minutes. There is no preset number; you type it.
+
+**Reuse-count limit** (`default_cache_runs`): an integer, `0` = no limit. After
+that many reuses the check runs fresh again.
 
 If both are set, whichever trips first refuses the reuse. `indefinite` is labelled
 loudly because a record that never expires by age can be reused forever, and a
@@ -1757,15 +1772,16 @@ the reuse limit) is the only bound on that risk.
 The record stores, per check, a verdict, a date and a reuse count. Two rules keep
 it honest:
 
-- **Reusing a check never refreshes its date.** Otherwise an old record would look
-  brand-new forever and the expiry you set would never fire. A fresh copy of an
-  old proof is still an old proof. A zero date (`date=0`) or a future date beyond
-  the small clock-skew allowance is refused rather than reused.
-- **If only one check re-runs today, only that check gets today's date.** A reused
-  check keeps its original date, so the expiry still applies to it. When the
-  overall verdict is OK the record is rewritten: reused checks carry their
-  original dates forward (and their reuse count increments), freshly-run checks
-  get today's date. When nothing was reused, the whole record is today-dated.
+**Reusing a check never refreshes its date.** Otherwise an old record would look
+brand-new forever and the expiry you set would never fire. A fresh copy of an
+old proof is still an old proof. A zero date (`date=0`) or a future date beyond
+the small clock-skew allowance is refused rather than reused.
+
+**If only one check re-runs today, only that check gets today's date.** A reused
+check keeps its original date, so the expiry still applies to it. When the
+overall verdict is OK the record is rewritten: reused checks carry their
+original dates forward (and their reuse count increments), freshly-run checks
+get today's date. When nothing was reused, the whole record is today-dated.
 
 A check that returned OK *without proving* (git-lfs cannot validate Xet payloads;
 submodules you skipped) is recorded **SKIPPED**, never reused — it runs fresh next
@@ -1848,13 +1864,13 @@ A `/` in a category now makes subfolders. `[models/q4]` files the repo under
 
 The rule, in full:
 
-1–64 characters total (unchanged from the old single-level rule).
-Up to 4 levels, separated by `/`.
-Each level non-empty and matching `A–Z a–z 0–9 _ -`.
-Refused: empty levels (`a//b`, `/a`, `a/`), `.` or `..` levels, dots and any
-other character. Refusing is the fail-closed choice; empty levels are not
-silently collapsed.
-Spaces become `_`, logged, exactly as before.
+- 1–64 characters total (unchanged from the old single-level rule).
+- Up to 4 levels, separated by `/`.
+- Each level non-empty and matching `A–Z a–z 0–9 _ -`.
+- Refused: empty levels (`a//b`, `/a`, `a/`), `.` or `..` levels, dots and any
+  other character. Refusing is the fail-closed choice; empty levels are not
+  silently collapsed.
+- Spaces become `_`, logged, exactly as before.
 
 The rule lives in one function (`category_valid`), used by the typed prompt,
 the file-header parser and `ask_category_again`, so the three cannot diverge — a
@@ -2055,6 +2071,7 @@ v0.2.1's verification-cache submenu is the same: it writes only the three cache
 preferences (through `save_default`) or nothing, and never touches routing. The
 verification record it writes lives inside each repo's `.git/`, not in the config
 file, so it is not a routing write either.
+
 <a id="dashboard"></a>
 ## Startup dashboard
 
@@ -2097,13 +2114,13 @@ never inside a table cell.
 Mandatory for the cloner. Missing tools mean warn + install hints + refuse
 (exit 3) before any download, never a wasted partial run.
 
-| Tool | Unlocks |
-| --- | --- |
-| git | everything |
-| git-lfs | LFS bytes + lfs fsck |
-| git-xet | Hugging Face Xet repos |
-| one of hf / huggingface-cli / uvx / python3 + huggingface_hub | HF snapshot fallback + saved-login token |
-| curl or python3 | creator listing, API calls, JSON |
+| Tool|Unlocks|
+| ---|---|
+| git|everything|
+| git-lfs|LFS bytes + lfs fsck|
+| git-xet|Hugging Face Xet repos|
+| one of hf / huggingface-cli / uvx / python3 + huggingface_hub|HF snapshot fallback + saved-login token|
+| curl or python3|creator listing, API calls, JSON|
 
 Verification needs zero extra installs: `fsck` ships inside git, `lfs fsck`
 inside git-lfs. Each check is a per-run choice, not an install. `realpath`, `df`,
@@ -2174,10 +2191,10 @@ the single apply point.
 
 Two key families, two write timings — each label says which:
 
-| Family | Keys | Written |
-| --- | --- | --- |
-| routing (paths) | download_dir, slotN_dir, slotN_hosts, slotN_logdir, log_mode, log_dir | only at [Enter] on a directory screen, after every directory check passes |
-| preferences | default_<option> | the moment you choose "and SAVE as default" |
+| Family|Keys|Written|
+| ---|---|---|
+| routing (paths)|download_dir, slotN_dir, slotN_hosts, slotN_logdir, log_mode, log_dir|only at [Enter] on a directory screen, after every directory check passes|
+| preferences|default_<option>|the moment you choose "and SAVE as default"|
 
 A path can fail a check, so its write is deferred. A preference cannot fail a
 check, so there is nothing to defer for — it is written immediately and the label
@@ -2185,7 +2202,7 @@ says so. A preference save copies the routing lines verbatim from disk; it
 never writes an unvalidated path (the lesson of #29). Since v0.1.6 there is only
 one routing write path, so there is no second door to guard (#54).
 
-```
+```text
 # passiveclone configuration (machine-local state, not part of the script)
 # written by passiveclone build <build> at <timestamp>
 # you never need to edit this file by hand: every key is set from the menus
@@ -2286,20 +2303,19 @@ Without `flock` the write proceeds unlocked and says so.
 
 You never need to touch this file:
 
-directory config `[8]` shows it (path, numbered contents, key legend);
-download directory `[5]` resets download directories;
-log directory `[4]` resets the log and summary location;
-directory config `[9]` views and resets run-option defaults;
-hub `[8]` clone mode sets the fetch scope (archive / standard / shallow);
-verification checks `[2]` → `[7]` verification cache sets the cache, expiry and
-reuse limit;
-diagnostics `[3]` explains a refused save and re-checks it live.
+- directory config `[8]` shows it (path, numbered contents, key legend);
+- download directory `[5]` resets download directories;
+- log directory `[4]` resets the log and summary location;
+- directory config `[9]` views and resets run-option defaults;
+- hub `[8]` clone mode sets the fetch scope (archive / standard / shallow);
+- verification checks `[2]` → `[7]` verification cache sets the cache, expiry and
+  reuse limit;
+- diagnostics `[3]` explains a refused save and re-checks it live.
 
 It is machine-local state: never part of the script, never tracked in git, never
 shared. Do not sync it between machines. A per-root config file is parked (#51):
 the config is what tells the tool where the roots are, so a per-root file has a
 bootstrap problem, and a fan-out run's ownership of it is unresolved.
-
 <a id="guards"></a>
 ## Guards (all fail-closed, all before any path is built)
 
@@ -2457,6 +2473,8 @@ The lock is acquired when the directory config is applied (`[Enter]` on any
 directory screen) and held to exit, including while idling at the hub before and
 after a batch (#52, a stated known limit). Re-acquiring an already-held root lock
 is idempotent, which is what makes `[Enter]` safe to press repeatedly.
+Since v0.2.3 `release_root_lock` captures its fd on its own line, so releasing a
+lock no longer depends on the caller's `root` variable (#82).
 
 Since v0.1.9 exit-after-batch is the default (#67), so a finished run releases the
 lock immediately instead of holding it while you idle at the hub. Choosing
@@ -2486,9 +2504,10 @@ No category → that level is skipped entirely. Since v0.1.9 a category may cont
 `modelscope.cn`), so a custom `www.example.test` stays distinct from
 `example.test`; port mapped to `_` (`localhost_3000`), `modelscope.ai` →
 `modelscope.cn`, `hf.co` → `huggingface.co`. The same known-host canonicalization
-is used by the URL builder and credential helper. HF `datasets/` / `spaces/` and ModelScope `models/` / `datasets/`
-keep their prefix so same-named repos never collide. Clone-URL building and folder
-building are separate functions — ModelScope proves why: `models/O/N` clones from
+is used by the URL builder and credential helper. HF `datasets/` / `spaces/` and
+ModelScope `models/` / `datasets/` keep their prefix so same-named repos never
+collide. Clone-URL building and folder building are separate functions —
+ModelScope proves why: `models/O/N` clones from
 `https://www.modelscope.cn/O/N.git` but is filed under `modelscope.cn/models/O/N`.
 
 <a id="lists"></a>
@@ -2527,6 +2546,7 @@ Nested categories loosen a rule the [LEGACY alpha](#legacy-alpha) section
 records as deliberately tightened from srcdl. It is a deliberate partial
 loosening — `/` is now a separator — while the per-level character class is
 unchanged, and it shipped together with the hardened containment guard.
+
 <a id="help"></a>
 ## Help — logging in and getting a token
 
@@ -2539,16 +2559,16 @@ passiveclone, and it discovers the saved login on the next run. The
 AUTHENTICATION section at startup names the source it found, a 3-char prefix and
 the length — never the value.
 
-| Host | Log in / get a token | Discovered automatically |
-| --- | --- | --- |
-| GitHub | `gh auth login` | yes — `gh auth token`, then `~/.config/gh/hosts.yml` |
-| GitHub (no gh CLI) | create a personal access token, then `export GH_TOKEN=<token>` | yes (env) |
-| Hugging Face | `uvx hf auth login` | yes — library `get_token()`, token files, `stored_tokens` |
-| Hugging Face (env) | `export HF_TOKEN=<token>` | yes (env) |
-| GitLab | `export GITLAB_TOKEN=<token with read_repository>` | env only |
-| Codeberg / Gitea / Forgejo | `export CODEBERG_TOKEN=<access token>` (Settings → Applications) | env only |
-| Bitbucket | `export BITBUCKET_TOKEN=<repository access token or app password>` | env only |
-| Self-hosted | `export SELF_HOSTED_DOMAIN=<host> SELF_HOSTED_TYPE=gitea\|forgejo\|gitlab SELF_HOSTED_TOKEN=<token>` | env only |
+| Host|Log in / get a token|Discovered automatically|
+| ---|---|---|
+| GitHub|`gh auth login`|yes — `gh auth token`, then `~/.config/gh/hosts.yml`|
+| GitHub (no gh CLI)|create a personal access token, then `export GH_TOKEN=<token>`|yes (env)|
+| Hugging Face|`uvx hf auth login`|yes — library `get_token()`, token files, `stored_tokens`|
+| Hugging Face (env)|`export HF_TOKEN=<token>`|yes (env)|
+| GitLab|`export GITLAB_TOKEN=<token with read_repository>`|env only|
+| Codeberg / Gitea / Forgejo|`export CODEBERG_TOKEN=<access token>` (Settings → Applications)|env only|
+| Bitbucket|`export BITBUCKET_TOKEN=<repository access token or app password>`|env only|
+| Self-hosted|`export SELF_HOSTED_DOMAIN=<host> SELF_HOSTED_TYPE=gitea\|forgejo\|gitlab SELF_HOSTED_TOKEN=<token>`|env only|
 
 `gh auth token` prints the token gh saved — useful proof that the login exists.
 Gated Hugging Face models additionally need the licence accepted on the model
@@ -2573,16 +2593,16 @@ still env-only; extending discovery to them is future work.
 
 Log in outside passiveclone first, or export tokens:
 
-| Host | Login / token | Discovery |
-| --- | --- | --- |
-| GitHub | `gh auth login` | `GH_TOKEN` → `GITHUB_TOKEN` → `gh auth token` → `~/.config/gh/hosts.yml` |
-| GitHub without gh | `export GH_TOKEN=<token>` | env |
-| Hugging Face | `uvx hf auth login` | env → library `get_token()` → token files → `stored_tokens` |
-| Hugging Face env | `export HF_TOKEN=<token>` | env |
-| GitLab | `export GITLAB_TOKEN=<token with read_repository>` | env |
-| Codeberg / Gitea / Forgejo | `export CODEBERG_TOKEN=<access token>` | env |
-| Bitbucket | `export BITBUCKET_TOKEN=<repository access token or app password>` | env |
-| Self-hosted | `SELF_HOSTED_DOMAIN` / `SELF_HOSTED_TYPE` / `SELF_HOSTED_TOKEN` | env |
+| Host|Login / token|Discovery|
+| ---|---|---|
+| GitHub|`gh auth login`|`GH_TOKEN` → `GITHUB_TOKEN` → `gh auth token` → `~/.config/gh/hosts.yml`|
+| GitHub without gh|`export GH_TOKEN=<token>`|env|
+| Hugging Face|`uvx hf auth login`|env → library `get_token()` → token files → `stored_tokens`|
+| Hugging Face env|`export HF_TOKEN=<token>`|env|
+| GitLab|`export GITLAB_TOKEN=<token with read_repository>`|env|
+| Codeberg / Gitea / Forgejo|`export CODEBERG_TOKEN=<access token>`|env|
+| Bitbucket|`export BITBUCKET_TOKEN=<repository access token or app password>`|env|
+| Self-hosted|`SELF_HOSTED_DOMAIN` / `SELF_HOSTED_TYPE` / `SELF_HOSTED_TOKEN`|env|
 
 The saved HF login is discovered automatically. The saved GitHub login is now
 also discovered automatically (#76): before v0.1.9 passiveclone read only
@@ -2608,6 +2628,7 @@ runs after a repo and on interrupt/EXIT as defence in depth. Known hosts force
 HTTPS; custom hosts refuse plaintext `http://` when a token is configured, and
 non-HTTPS API calls never send auth headers. A token is verified once at startup
 (whoami); only its 3-char prefix and length are printed.
+
 Gated / approval-pending / 401 / 404 get a specific diagnosis, the exact fix
 hint, and zero retries.
 
@@ -2618,15 +2639,15 @@ One path segment after a known host = a profile. Expanded before any download,
 with per-creator counts on the review screen. Includes every repo your token can
 access (public + private), forks and archived repos included.
 
-| Host | Listing |
-| --- | --- |
-| GitHub [[1]](https://github.com) | users → orgs API, paginated; the token owner's own private repos via the authenticated user endpoint |
-| Hugging Face [[1]](https://huggingface.co) | bare profile = models + datasets + spaces; `datasets/<o>` / `spaces/<o>` = that type only; cursor paging |
-| GitLab [[1]](https://gitlab.com) | user projects → groups incl. subgroups; token owner via membership listing |
-| Codeberg / Gitea / Forgejo [[1]](https://codeberg.org) [[2]](https://gitea.io) [[3]](https://forgejo.org) | users → orgs API |
-| Bitbucket [[1]](https://bitbucket.org) | repositories API, follows `next` pages |
-| ModelScope [[1]](https://modelscope.ai) [[2]](https://modelscope.cn) | UNSUPPORTED — honest note, never a guess |
-| Custom hosts | Gitea shape, then GitLab shape, else UNSUPPORTED |
+| Host|Listing|
+| ---|---|
+| GitHub [[1]](https://github.com)|users → orgs API, paginated; the token owner's own private repos via the authenticated user endpoint|
+| Hugging Face [[1]](https://huggingface.co)|bare profile = models + datasets + spaces; `datasets/<o>` / `spaces/<o>` = that type only; cursor paging|
+| GitLab [[1]](https://gitlab.com)|user projects → groups incl. subgroups; token owner via membership listing|
+| Codeberg / Gitea / Forgejo [[1]](https://codeberg.org) [[2]](https://gitea.io) [[3]](https://forgejo.org)|users → orgs API|
+| Bitbucket [[1]](https://bitbucket.org)|repositories API, follows `next` pages|
+| ModelScope [[1]](https://modelscope.ai) [[2]](https://modelscope.cn)|UNSUPPORTED — honest note, never a guess|
+| Custom hosts|Gitea shape, then GitLab shape, else UNSUPPORTED|
 
 Hard page cap (~200); order-preserving dedupe; an HTTP 200 empty list is reported
 as a proven empty listing. Since v0.2.2 pagination follows `next`/cursor URLs only
@@ -2672,12 +2693,12 @@ npm/PyPI: parked.
 Four independent checks, all ON by default, each toggleable per run and each
 savable as a default:
 
-| Check | Runs | Proves | Cost |
-| --- | --- | --- | --- |
-| git fsck | `git fsck --no-dangling --full` | every object matches its own hash | seconds |
-| git lfs fsck | `git lfs fsck` | SHA-256 payloads match their OIDs | re-reads every stored binary |
-| submodule fsck | fsck per initialised submodule, recursive | gitlink objects | scales with submodule count |
-| live remote HEAD | one `ls-remote` | HEAD is a commit that exists upstream | one round-trip |
+| Check|Runs|Proves|Cost|
+| ---|---|---|---|
+| git fsck|`git fsck --no-dangling --full`|every object matches its own hash|seconds|
+| git lfs fsck|`git lfs fsck`|SHA-256 payloads match their OIDs|re-reads every stored binary|
+| submodule fsck|fsck per initialised submodule, recursive|gitlink objects|scales with submodule count|
+| live remote HEAD|one `ls-remote`|HEAD is a commit that exists upstream|one round-trip|
 
 Never toggleable: the pointer truth scan, and the local metadata assertions —
 shallow state, HEAD resolvable, commit count non-zero. Those are free, and they
@@ -2819,13 +2840,13 @@ CACHED VERIFICATION, never a fresh proof. A cached OK narrows the claim in time
 
 For a message-by-message lookup, see the [Error dictionary](#errors).
 
-| Exit | Meaning |
-| --- | --- |
-| 0 | everything archived and verified per the enabled checks |
-| 1 | anything BAD, PARTIAL or ENV-FAIL |
-| 2 | anything UNKNOWN, NETWORK-SKIP or NOT-ATTEMPTED (retry those) |
-| 3 | environment/usage refusal (tools, non-TTY, arguments, bad directory) |
-| 130 | interrupted — partial left on disk and announced; rerun to repair |
+| Exit|Meaning|
+| ---|---|
+| 0|everything archived and verified per the enabled checks|
+| 1|anything BAD, PARTIAL or ENV-FAIL|
+| 2|anything UNKNOWN, NETWORK-SKIP or NOT-ATTEMPTED (retry those)|
+| 3|environment/usage refusal (tools, non-TTY, arguments, bad directory)|
+| 130|interrupted — partial left on disk and announced; rerun to repair|
 
 The exit code is part of the report (v0.1.9, #65). A quit now carries the
 accumulated batch verdict: quitting after a BAD batch exits 1, after an
@@ -2864,7 +2885,8 @@ Since v0.2.0 the summary also carries a `clone_mode: <archive|standard|shallow>`
 line (#79). Like `after_batch:`, it is separate from the `settings:` line so the
 fetch scope is visible without parsing the menu state, and the eight-flag
 `settings:` line stays comparable with older logs. In standard/shallow mode an OK
-item's reason gains a mode-scope suffix (`… mode scope; not a full-history archive`) so a narrowed archive is never read as a full one.
+item's reason gains a mode-scope suffix (`… mode scope; not a full-history archive`)
+so a narrowed archive is never read as a full one.
 
 Since v0.2.1 the summary also carries a
 `verification_cache: <ON|OFF> expiry=<...> runs=<...> force_full=<...> reused=<n> fresh=<n> refused=<n>`
@@ -2888,6 +2910,7 @@ so byte and line counts are unchanged and only the sha256 differs.
 Since v0.1.9 the URL fields — item lines, the pre-flight block and the dead-link
 list — pass the redaction filter, so a rejected credential URL cannot leave its
 secret in a file that is kept forever (#69).
+
 <a id="design-rules"></a>
 ## Design rules (non-negotiable)
 
@@ -2896,10 +2919,13 @@ No personal identifiers, accounts or personal directories in tracked files.
 No version constant; versions live in git tags and this file.
 The script is standalone: it reads nothing from its own directory and writes
 nothing beside itself.
+
 Prompts are numbered; `q` always means quit; every submenu offers `[0]` back to
 its real caller. Emoji never appear inside table cells.
+
 One key, one action. Two keys that do the same thing are a defect unless the
 duplication is explicit (`[Enter]` labelled "same as [0]").
+
 New menu entries are appended, never inserted. Renumbering invalidates every
 `[n]` hint elsewhere; an additive entry costs nothing and a renumber costs a
 grep sweep and a risk (#56). v0.1.9's `[6]` settings and `[7]` help were appended
@@ -2907,160 +2933,208 @@ for exactly this reason, and v0.2.0's `[8]` clone mode and review `[9]` too.
 v0.2.1 nested the cache inside verification checks rather than adding a hub
 entry, so the hub did not move; only the verification screen's SAVE key moved
 7→8, and that renumber was swept (#56, #81).
+
 Every option list is vertical; groups inside a prompt are separated by a literal
 `---` line, never by a comment that prints nothing.
+
 Treat the user as if they know nothing. No answer may be "edit the file" or
 "delete the file". Every state must be reachable, explainable and reversible
 from the prompts alone.
+
 State you cannot see is state you cannot trust. A deferred write needs a
 visible pending marker, a truthful label, and a notice when it is discarded.
+
 A label is a promise. If a menu says "saved", the code must have saved it at
 that moment — or the label must name the moment it will. A label rename never
 renames a persisted key.
+
 A checklist must show the value the code actually uses. If a host is routed by a
 grouped slot, say so and refuse to create a shadow entry that would be ignored.
 The same rule covers case and whitespace: normalize at every entry point,
 including the config loader, or `GitHub.com` becomes a displayed path the code
 never uses (#73).
+
 Save preferences, never decisions. A preference is safe to reuse blindly;
 a decision is consent or a destructive act and must be re-taken every time.
+
 Two write timings, each labelled. A preference has nothing to validate, so
 it is written when you save it. A path must be validated and built first, so it
 is written only at `[Enter]` on a directory screen.
+
 One apply-and-write point. `finalize_routing` is the only path that applies
 routing and the only caller of `write_config`. Never add a partial copy of it for
 a "quick" jump; a partial copy has to re-implement or skip every rule the original
 owns, and that is where #28 and #29 came from.
+
 A preference save never writes routing. Routing lines are copied verbatim
 from disk, so an unvalidated path can never reach the file by a side door.
+
 Anything a menu can re-enter must be idempotent — including `[Enter]` pressed
 twice, and applying from a nested screen.
+
 Fail closed: an unreadable inventory is `-1` (UNKNOWN), never 0. An empty
 variable in a guard means "unknown, refuse", never "match everything".
+
 A prefix test is not a containment check. `[[ $target != "$root/repo/"* ]]`
 passes `$root/repo/../../…`. Require the prefix and walk the remaining
 components refusing `..`, `.` or empty. When a guard is only unreachable because
 another rule blocks its input, harden it in the same commit as the loosening
 that makes it reachable, and name what it was protecting (#66).
+
 Fail closed applies to persistence too: never write a routing that could
 not be validated and built, and provide no override.
+
 Never lie: pointer stubs = INCOMPLETE; skipped = SKIPPED; no local commits;
 environment failure ≠ corruption, worded in exactly one function.
+
 The exit code is part of the report. A quit carries the accumulated batch
 verdict, so the summary's `EXIT CODE:` and the process's `$?` agree. A verdict the
 process does not carry is a verdict nothing downstream reads (#65).
+
 Name what a cheap check does not see. The pointer scan asks "is this still a
 stub?"; old real bytes answer "no" and pass. Before trusting a cheap check with
 the expensive one turned off, state the failure shape it cannot detect (#70).
+
 A retry inspects what the last attempt left behind. Repeating the same
 command into the partial it just created produces a different error, and a
 generic classifier will call that proven failure. Change strategy, don't repeat
 (#71).
+
 Turning a preservation feature off is a destructive act. Warn at the moment
 of the choice, not only in the output afterwards (#72).
+
 A mode applies to new clones only; it never downgrades an existing archive.
 Shallow mode never truncates a full repo, and standard/shallow never delete
 archived PR/MR refs. Upgrades heal (archive unshallows a shallow repo); downgrades
 refuse. A lesser mode is a choice about what to fetch next, not a licence to
 destroy what a fuller mode already built (#79).
+
 Preservation keeps already-archived refs in the fetch. When standard/shallow
 mode meets a repo that carries PR/MR refs, the refspec rides along so `--prune`
 cannot delete them — the #72 hazard, closed for the modes that did not opt into
 the destructive prune (#79).
+
 A mode-scoped claim is still a claim. The verification header, the metadata
 line, the item reason and the summary all name the clone mode, so a shallow-mode
 OK is never read as a full-history archive. Materialization and verification are
 orthogonal to the mode: what changes is what is fetched, not whether truth is
 proven (#79).
+
 A reused verification record is a narrowed claim, never a fresh proof. CACHED
 VERIFICATION means "these exact bytes passed this check on that date". The record
 lives inside the repo's `.git/` so it dies with the object database and can never
 outlive the bytes it describes; a root-level ledger was rejected because it
 survives a `repo/` wipe and a re-clone landing the same HEAD would claim
 "verified" about unchecked bytes (#80).
+
 Reusing a check never refreshes its date. A fresh copy of an old proof is still
 an old proof; stamping today onto a check that did not run today would let the
 receipt refresh itself forever and the expiry would never fire. When only one
 check re-runs, only that check gets today's date (#80).
+
 Per-check keying: each reusable check is keyed on its own contents — fsck on
 refs + HEAD, lfs fsck on the LFS OID inventory, submodule fsck on the gitlink
 shas — so a change invalidates only the check it affects. New PR refs invalidate
 fsck (~1 s) but not lfs fsck (~49 min), because PR refs add git objects, not LFS
 payloads (#80).
+
 The cache is fail-closed: reuse is refused whenever anything is in doubt, and a
 missing `cksum` or an unreadable listing means an empty fingerprint and a fresh
 check. The always-on checks — the pointer scan, the HF stale-size check, the
 HEAD/commit-count/shallow assertions, the metadata and the live remote HEAD — are
 never cached (#80).
+
 CACHED VERIFICATION is not SKIPPED. A cached check ran and passed on an earlier
 date and is being reused because the repo is unchanged; a skipped check did not
 run at all. Both narrow the claim — cached in time, skipped in scope — and
 neither is a fresh pass. A check recorded SKIPPED is never reused (#80).
+
 A recoverable local state (a stale lock, an upstream non-pointer object) is
 documented with its manual remedy, not silently "fixed" and not a false success.
 Turning a check off narrows the claim, never inflates it.
+
 Never leak a token: redaction on captured streams and on prompt answers and
 displayed URLs, env-only tokens via a per-run credential helper (never in URLs,
 argv or `.git/config`), clean `origin` with scrub on interrupt/EXIT, credential
 URLs rejected, `GIT_TERMINAL_PROMPT=0`, never `set -x`. If the helper cannot be
 created, authenticated hosts fail closed (v0.2.2, audit C1).
+
 Transport and cache fail closed: known hosts force HTTPS, custom-host plaintext
 HTTP refuses a configured token, non-HTTPS API calls strip auth, pagination next
 URLs must be same-host HTTPS, malformed/missing-key/zero-or-future-dated cache
 records are refused, skipped-without-proof is written SKIPPED, and any non-OK run
 or failed record write removes a stale record (v0.2.2).
+
 Lock and config persistence are guarded paths: symlink/non-regular config, config
 lock and root lock paths are refused before and after open, config/cache writes
 stage in a same-directory temp file and install atomically, and root locks are
 sorted, rolled back on failure, and resumed fully after a wait (v0.2.2).
+
 Teach a command and implement its discovery in the same release. A tutorial
 naming `gh auth login` while the code reads only `GH_TOKEN` is a false promise
 (#76/#77).
+
 Smudge-off first clone on every host; HF updates `reset --mixed`, generic
 updates `reset --hard`; updated-vs-current decided by comparing commit hashes.
 Extra refs ride in the same fetch as heads, so `--prune` cannot delete and
 re-add them every run.
+
 Truth detector: pure bash, `git ls-files -s -z` into a temp file with the exit
 code checked; gitlinks and symlinks skipped; missing/unreadable count as
 pending; at most 64 bytes read per file.
+
 One source of truth per rule: recognition in one function; canonicalization in
 one function used by every entry point, including env-derived paths; host-list
 normalization in one function used by the prompt and the loader; the category
 rule in one function used by the typed prompt, the file parser and
 `ask_category_again`; the four verification flags, with the label derived from
 them; the ENV-FAIL wording in one function.
+
 One function owns the layout invariant (`ensure_layout`).
+
 Name every guard after the resource it protects, and assert the value it derives.
+
 A display rendering may differ from the identity only when it is derived at
 print time, maps back unambiguously, and the real path is always viewable;
 renderings are never parsed back (`~` on screen, absolute everywhere else). No
 label carries a trailing slash the canonical path does not have.
+
 A cached panel must be labelled as a snapshot, and any part that must agree
 with live markers (the directories panel) cannot be cached.
+
 Reference material is on demand; live state is not. The overview prints once at
 startup and then in diagnostics; every menu carries one live context line so the
 markers are never off-screen.
+
 A troubleshooting dictionary is documentation, not a verdict: benign rows say
 "not a failure, do not fix it", and anticipated rows are labelled not-yet-observed
 so the table never claims a run that did not happen.
+
 A history is held to the same rule as a verdict: every entry cites its source —
 a tag, a commit, a dated filename or a named document. Where the evidence is
 gone, write "no surviving record"; never fill a gap with a plausible paragraph.
 Where two sources disagree, show both and name the authoritative one. Identical
 size is not identical bytes. A spot-check is not a full check.
+
 A gate that counts its own documentation is not a gate. Anchor the patterns
 (`^# passiveclone$`, `^<!-- CHANGELOG:BEGIN -->$`) and state the count you
 actually expect, or the prose describing the check makes the check fail (#78).
+
 Renumbering a menu invalidates every `[n]` hint elsewhere; sweep them with a
 grep, not from memory.
+
 No Python heredocs; single-line `python3 -c` with argv only.
+
 Logging via `exec > >(tee ...)` with saved fds; TTY checks test the saved fd;
 one temp dir + EXIT trap; wait for tee at teardown.
+
 Never auto-delete an archive. The two exceptions are user-elected: the husk
 `[2] delete`, and removing a stale binary so it is re-materialized at the current
 version (#70).
+
 Assemble, then gate the assembled file — never the parts. `bash -n` plus
 occurrence counts, not line-anchored patterns.
+
 Gate every change: `bash -n`, a targeted check, one real run into a scratch
 directory; tag only gated milestones.
 
@@ -3083,7 +3157,9 @@ settings/help and GitHub-discovery change set (#65–#73, #75–#78). The rest a
 retargeted to 0.1.10. Nothing was dropped. v0.2.0 is a separate minor that shipped
 the three clone modes (#79); it did not absorb the 0.1.10 backlog, which stays
 targeted at 0.1.10. v0.2.1 is a separate minor that shipped the verification
-cache (#80); it too did not absorb the 0.1.10 backlog.
+cache (#80); it too did not absorb the 0.1.10 backlog. v0.2.2 is the
+security/reliability audit-hardening pass and v0.2.3 the one-line lock-release
+bugfix (#82); neither absorbed the 0.1.10 backlog.
 
 The UI reorganization (#81) is planned after features land: the menus are
 admittedly scattered, and v0.2.1's SAVE 7→8 move in `ask_verify` (the cache
@@ -3126,36 +3202,36 @@ proof, and the expiry would never fire).
 <a id="planned"></a>
 ## Planned features
 
-| Feature | Target | Notes |
-| --- | --- | --- |
-| Permanent gate harness file | 0.1.10 | #74 — build and commit `passiveclone-gate.sh`, add `!/passiveclone-gate.sh` to the allowlist `.gitignore`. The README has described it since v0.1.0; it was never committed |
-| Permanent derivation cells in the harness | 0.1.10 | #24 — fold the v0.1.2/v0.1.4/v0.1.5/v0.1.6/v0.1.9 check-script cells into the harness once it exists |
-| Mountedness proof + label requirement | 0.1.10 | #26 — prove a filesystem is mounted (findmnt), not just that the directory exists; refuse `/run/media/<user>` without a label. Needs a fallback decision for systems without findmnt |
-| Readable 5xx failure lines | 0.1.10 | #39 — summarise 502 on `model-00004-of-00048.safetensors` instead of a 1500-char signed URL. The filename lives in the query string, so it needs a parser and must not weaken redaction |
-| Clone progress bar | 0.1.10 | #21 — git's native % progress already streams. A custom bar must not touch the redaction pipeline — fail-closed wins |
-| LFS staging on the target filesystem | 0.1.10 | #45 |
-| Stale-lock classifier | 0.1.10 | #61 — recognise `index.lock` / "File exists" / "Another git process" as recoverable local state, print the exact remedy, never auto-delete |
-| unexpectedGitObject classifier | 0.1.10 | #62 — treat as a skipped-proof notice (like Xet) when fsck OK + HEAD==remote and no genuine corruption signature; never BAD. Note the ordering constraint: `verify_lfs_payloads` runs before `verify_metadata`, so the HEAD==remote proof is not yet known at that point — the classifier needs either a targeted `ls-remote` on the failure path or a restructure, and it must stay fail-closed when `fsck` or `remote_head` is off |
-| v0.1.8 wording fixes | 0.1.10 | #64 — "retargeted four" → five; byte-identity claimed from equal size alone; "every hash prefix" → six of 34 |
-| Discovery for GitLab / Codeberg / Bitbucket tokens | next | extend saved-login discovery beyond GitHub and HF (`glab auth token`, host config files) |
-| UI reorganization | next (#81) | the menus are admittedly scattered; regroup settings and screens after features land. v0.2.1's SAVE 7→8 move in `ask_verify` is an interim state recorded for that rework |
-| PR-ref-aware cache toggle | future enhancement | dropped in v0.2.1: per-check keying already invalidates fsck (~1 s) without touching lfs fsck (~49 min), because PR refs add git objects, not LFS payloads (#80) |
-| Tri-state after-batch preference | later | #67 — hub / exit / ask-each-time; the string-valued preference machinery now exists (v0.2.0 `default_clone_mode`), so it can be reused |
-| Bare / mirror clone mode | parked | a refs-only archive with no worktree; needs its own verification set and `lfs fetch --all`. A fourth mode, not a variant of shallow (#79) |
-| Per-root clone mode | parked | archive on the HDD, shallow on the laptop; the same fan-out conflict as #51 |
-| Legacy changelog expansion | shipped in v0.1.8 | #22 closed: ancestor pre-history, label decoder, and every alpha and beta milestone with its date and source. See [LEGACY — alpha](#legacy-alpha) and [LEGACY — beta](#legacy-beta) |
-| Independent summary routing | planned | #48 — decouple the summary directory from log routing without silently relocating existing single-mode summaries |
-| Per-root option defaults / per-root config | parked | #51 — fan-out ownership and the bootstrap constraint are unresolved |
-| Worktree hash tier | next | catch worktree-only bit-rot, and the same-size-different-content case the v0.1.9 size-truth refresh cannot see (#70); also the deeper fix for decay-since-date that a reused verification record cannot see (#80) |
-| HF crucial-file completeness | next | verify config/tokenizer presence |
-| Historical LFS revisions | next | opt-in past binary versions |
-| commit-graph / MIDX deep verify | next | deeper pack verification |
-| HF mirror / enterprise override | next | alternate endpoints |
-| Conditional git-xet gate | next | require git-xet only when an Xet repo is present. Note the ordering constraint: the tool gate runs before the input is parsed, so the requirement has to be deferred to per-item time or re-checked after parsing |
-| Self-hosted GitLab MR refs | next | extend extra refs beyond gitlab.com |
-| npm / PyPI routes | parked | package registries |
-| api_fetch stdin header | parked | auth header never touches disk (`curl --config -`) |
-| log_line redaction | parked | route direct log lines through the filter universally; the prompt/URL half shipped in v0.1.9 (#69) |
+| Feature|Target|Notes|
+| ---|---|---|
+| Permanent gate harness file|0.1.10|#74 — build and commit `passiveclone-gate.sh`, add `!/passiveclone-gate.sh` to the allowlist `.gitignore`. The README has described it since v0.1.0; it was never committed|
+| Permanent derivation cells in the harness|0.1.10|#24 — fold the v0.1.2/v0.1.4/v0.1.5/v0.1.6/v0.1.9 check-script cells into the harness once it exists|
+| Mountedness proof + label requirement|0.1.10|#26 — prove a filesystem is mounted (findmnt), not just that the directory exists; refuse `/run/media/<user>` without a label. Needs a fallback decision for systems without findmnt|
+| Readable 5xx failure lines|0.1.10|#39 — summarise 502 on `model-00004-of-00048.safetensors` instead of a 1500-char signed URL. The filename lives in the query string, so it needs a parser and must not weaken redaction|
+| Clone progress bar|0.1.10|#21 — git's native % progress already streams. A custom bar must not touch the redaction pipeline — fail-closed wins|
+| LFS staging on the target filesystem|0.1.10|#45|
+| Stale-lock classifier|0.1.10|#61 — recognise `index.lock` / "File exists" / "Another git process" as recoverable local state, print the exact remedy, never auto-delete|
+| unexpectedGitObject classifier|0.1.10|#62 — treat as a skipped-proof notice (like Xet) when fsck OK + HEAD==remote and no genuine corruption signature; never BAD. Note the ordering constraint: `verify_lfs_payloads` runs before `verify_metadata`, so the HEAD==remote proof is not yet known at that point — the classifier needs either a targeted `ls-remote` on the failure path or a restructure, and it must stay fail-closed when `fsck` or `remote_head` is off|
+| v0.1.8 wording fixes|0.1.10|#64 — "retargeted four" → five; byte-identity claimed from equal size alone; "every hash prefix" → six of 34|
+| Discovery for GitLab / Codeberg / Bitbucket tokens|next|extend saved-login discovery beyond GitHub and HF (`glab auth token`, host config files)|
+| UI reorganization|next (#81)|the menus are admittedly scattered; regroup settings and screens after features land. v0.2.1's SAVE 7→8 move in `ask_verify` is an interim state recorded for that rework|
+| PR-ref-aware cache toggle|future enhancement|dropped in v0.2.1: per-check keying already invalidates fsck (~1 s) without touching lfs fsck (~49 min), because PR refs add git objects, not LFS payloads (#80)|
+| Tri-state after-batch preference|later|#67 — hub / exit / ask-each-time; the string-valued preference machinery now exists (v0.2.0 `default_clone_mode`), so it can be reused|
+| Bare / mirror clone mode|parked|a refs-only archive with no worktree; needs its own verification set and `lfs fetch --all`. A fourth mode, not a variant of shallow (#79)|
+| Per-root clone mode|parked|archive on the HDD, shallow on the laptop; the same fan-out conflict as #51|
+| Legacy changelog expansion|shipped in v0.1.8|#22 closed: ancestor pre-history, label decoder, and every alpha and beta milestone with its date and source. See [LEGACY — alpha](#legacy-alpha) and [LEGACY — beta](#legacy-beta)|
+| Independent summary routing|planned|#48 — decouple the summary directory from log routing without silently relocating existing single-mode summaries|
+| Per-root option defaults / per-root config|parked|#51 — fan-out ownership and the bootstrap constraint are unresolved|
+| Worktree hash tier|next|catch worktree-only bit-rot, and the same-size-different-content case the v0.1.9 size-truth refresh cannot see (#70); also the deeper fix for decay-since-date that a reused verification record cannot see (#80)|
+| HF crucial-file completeness|next|verify config/tokenizer presence|
+| Historical LFS revisions|next|opt-in past binary versions|
+| commit-graph / MIDX deep verify|next|deeper pack verification|
+| HF mirror / enterprise override|next|alternate endpoints|
+| Conditional git-xet gate|next|require git-xet only when an Xet repo is present. Note the ordering constraint: the tool gate runs before the input is parsed, so the requirement has to be deferred to per-item time or re-checked after parsing|
+| Self-hosted GitLab MR refs|next|extend extra refs beyond gitlab.com|
+| npm / PyPI routes|parked|package registries|
+| api_fetch stdin header|parked|auth header never touches disk (`curl --config -`)|
+| log_line redaction|parked|route direct log lines through the filter universally; the prompt/URL half shipped in v0.1.9 (#69)|
 
 <a id="known-limits"></a>
 ## Known limits (stated, not hidden)
@@ -3166,13 +3242,17 @@ URL pasted at a prompt could be logged verbatim before rejection and printed in
 pre-flight/summary; the old claim that this was only a defence-in-depth gap was
 wrong. Direct `log_line` output outside those boundaries is still not universally
 routed through the filter; that broader item remains parked.
+
 `api_fetch` writes an auth header into a mode-0600 file inside the run temp
 directory, removed by the EXIT trap. A SIGKILL can leave it in `$TMPDIR`.
+
 A category literally named `q` cannot be typed, because `q` means quit.
+
 Renaming a category re-downloads the repo. There is no category
 auto-relocation (parked). Editing `[models]` to `[models/q4]` orphans the existing
 copy and downloads it again at the new path — hours of bandwidth on a
 multi-hundred-GB repo (#66).
+
 The HF stale-size refresh catches size mismatches, not
 same-size-different-content. A changed upstream binary whose declared size is
 identical to the old one is still invisible without the parked worktree hash
@@ -3180,93 +3260,117 @@ tier. Xet pointers carry no plain `size` line and are not covered by this tier.
 The refresh also relies on `git lfs ls-files -n`; a path that git-lfs quotes
 specially may be skipped, in which case the pointer scan and the enabled checks
 still run (#70).
+
 A reused verification record does not detect decay since its date (v0.2.1,
 #80). If a payload bit-rotted after the last real check, a reused record will not
 see it — that is the trade for the speed, and the expiry / reuse limit is how you
 bound it. The worktree hash tier (parked) is the deeper fix. Force-full this run
 ignores every record when you want a fresh proof now.
+
 The containment guard blocks traversal, not symlinks. It refuses `..`, `.`
 and empty components and requires the root prefix. It does not resolve a
 pre-placed symlink pointing outside the root; physical resolution is a deeper
 tier, not introduced by nested categories (#66).
+
 Exit-after-batch is the default since v0.1.9. The cheap "return to hub, flip
 `lfs fsck` off, rerun one repo" workflow requires choosing settings → continue.
 Continuing keeps the root lock held while idling (#52); exiting releases it
 sooner (#67).
+
 GitHub discovery reads the first `oauth_token` in gh's hosts file. With
 multiple hosts configured in `~/.config/gh/hosts.yml`, the fallback may pick a
 token for a different host. `gh auth token` is tried first and is host-aware;
 the file fallback exists for machines without the gh CLI (#76).
+
 Drive labels come from `stat -c %d`. Without GNU `stat` the label reads
 `drive unknown` rather than guessing.
+
 A standalone copy reports `build: unknown`; the release filename is the only
 version marker it carries.
+
 Both locks need `flock` (util-linux). Without it the root-lock menu would
 misreport contention, and preference writes proceed unlocked — two instances
 saving a default at the same moment can clobber each other. The log says when
 the config write is unlocked.
+
 The root lock is held while idling at the hub, before and after a batch (#52),
 so a second instance on the same root waits even when no download is running.
 Since v0.1.9 the default exits after a batch, which shortens that window.
+
 Deleting `.log/` mid-run loses that run's log. `tee` holds the file open;
 deleting it removes the name but keeps writing to an unlinked inode that vanishes
 at exit. Healing recreates `.log/` for the next run, not the current one.
+
 Worktree-only bit-rot is invisible today. `git fsck` hashes the object database,
 `lfs fsck` the LFS store, and the pointer scan reads only 64 bytes per checkout
 file. Catching it needs the parked hash tier.
+
 Self-hosted GitLab does not fetch MR refs (only gitlab.com does).
+
 The mount check proves existence, not mountedness. A leftover mount-point
 directory on the root filesystem would pass, and `/run/media/<user>` with no
 drive label derives itself, exists while a drive is mounted, and sits on tmpfs
 (RAM). Always name the label and a subfolder. Planned for 0.1.10.
+
 The local metadata assertions (HEAD unresolvable, commit count zero) still report
 BAD if the disk vanishes mid-verification, because they discard stderr and have
 nothing to classify; the per-target root gate (#42) prevents reaching them on a
 dead root.
+
 A stale git `index.lock` (#61) and `git lfs fsck … unexpectedGitObject` (#62)
 currently surface as BAD (fail-closed, never a false success) with the manual
 remedy in the [Error dictionary](#errors); the classifiers that would name them
 instead are planned for 0.1.10.
+
 All four verification checks can be off. The run then proves only that no
 stub is masquerading as a file. It is warned about on screen, in the log and in
 the summary, but it is allowed — the choice is yours, the claim is narrowed.
+
 Option defaults are global, not per-root. A fan-out run asks once, so
 per-root defaults would conflict; that is why they are parked.
+
 Shallow mode is not an archive. It keeps only the latest commit of the default
 branch; history, other branches and PR/MR refs are absent, and completing them
 later requires upstream to still exist. The claim is scoped per mode everywhere
 it appears, so a shallow OK is never read as a full archive (#79).
+
 Shallow mode saves git history, not model bytes. On HF the weights dominate and
 the LFS double-store (worktree + `.git/lfs/objects`) exists in every materialized
 clone, stock git included; depth 1 trims the git-history pack, which is small on
 HF. The mode earns its keep on code repos with heavy history, not as an HF size
 win (#79).
+
 Standard mode does not fetch PR/MR refs for new clones, but it preserves
 already-archived refs on update (the refspec rides along so `--prune` cannot
 delete them). The destructive prune only happens when you explicitly turn a
 toggle off in archive mode (#79, extending #72).
+
 Clone mode is global, not per-root. A fan-out run asks once, so per-root modes
 would conflict; that is why per-root clone mode is parked, alongside per-root
 option defaults (#51).
+
 A save regenerates the config file. Comments and unknown keys you added by
 hand are not preserved by a routing save; `load_config` counts them and warns.
 A defaults-only save copies the routing lines verbatim, so unknown keys
 survive that path. The warning distinguishes the two since v0.1.9 (#75).
+
 The config is machine-local. Syncing `~/.config` between machines carries
 paths that may not exist on the other machine.
+
 Since v0.1.6 the overview is not above every screen (#59). Free space, marker
 status and the full tool table are at diagnostics `[1]`; each menu carries only
 the one-line live routing context. Refreshing the overview re-runs the tool gate
 and can end the run with exit 3 if a tool has gone missing.
+
 The per-host checklist covers the six known hosts only. Self-hosted and any other
 git host are routed at custom host slots; the screen says so.
+
 The legacy history is only as complete as the surviving evidence. The alpha
 lineage is reconstructed from snapshot folders and a mined git repo, so two
 milestones carry two different dates (change-date vs snapshot-mtime) and both are
 shown; the beta left no `.git` at all, so its narrative comes from its own README
 and the design discussion is not recoverable. Every gap is labelled in the
 [LEGACY](#legacy-alpha) sections rather than filled in.
-
 <a id="gate-harness"></a>
 ## The gate harness, in depth
 
@@ -3281,20 +3385,20 @@ built. It is not evidence that the file exists in the checkout. Before v0.1.9
 this section said the file was tracked and the feature row said `active`; both
 were wrong, and #74 records that.
 
-What it is. A scratch-only test runner. It sources `passiveclone.sh` to load
+**What it is.** A scratch-only test runner. It sources `passiveclone.sh` to load
 the real functions — the script's `if [[ ${BASH_SOURCE[0]} == "$0" ]]` guard
 means sourcing does not run `main`, so no download, no prompts, no network.
 The harness then calls those functions directly against throwaway directories it
 creates, and prints `PASS` / `FAIL` per cell with a final summary and exit code.
 
-Why scratch-only is safe. Every directory it touches is created under a
+**Why scratch-only is safe.** Every directory it touches is created under a
 single throwaway base inside your own cache (`~/.cache/passiveclone-gate-<pid>`),
 and the whole base is deleted by an EXIT trap. It never reads, writes, or deletes
 any real archive, your `~/Downloads`, or any configured root. The destructive
 gate steps (deleting `repo/`, deleting markers) happen only to these scratch
 dirs. Your real archive is never touched by the harness.
 
-How to run it, once it exists.
+**How to run it, once it exists.**
 
 ```bash
 bash passiveclone-gate.sh
@@ -3303,21 +3407,25 @@ bash passiveclone-gate.sh
 It expects `passiveclone.sh` beside it (or set `PC=/path/to/passiveclone.sh`).
 It needs `git`, `flock`, and GNU `stat`/`id` for the ownership and lock cells.
 
-What it covers (automatable cells).
+**What it covers (automatable cells).**
 
 Static: `bash -n`; exactly one shebang occurrence anywhere in the file;
 exactly one `main "$@"`; no `set -x`.
+
 Deletion matrix, internal disk: intact layout idempotent; `repo/` deleted;
 `.log/` deleted; `.summary/` deleted; any two deleted; all three deleted (empty
 dir adopted); whole dir missing (created); root marker deleted but repo marker
 present (legacy re-stamp); both markers deleted with a full repo (refused);
 both markers deleted but passiveclone logs present (inferred, refused);
 foreign non-empty dir (refused).
+
 Guards: relative / traversal / `/` / `$HOME` / shallow / system paths refused;
 read-only dir refused by the ownership guard; `mount_point_of` derivation;
 unmounted-drive path refused and nothing created.
+
 Routing: `root_for_host` returns the slot root for an assigned host and the
 default for an unassigned one; `logdir_for_root` for default / single / perslot.
+
 Lock: a held lock makes `lock_root` report busy; after release it acquires.
 
 Added by the v0.1.2 gate (targeted checks): `mount_point_of` asserted for every
@@ -3481,16 +3589,31 @@ the lock fd; config and lock paths refuse symlinks/non-regular files before and
 after open, rechecked before install; same-dir `mktemp` mode 0600, `mv -fT`,
 temp cleanup on failure.
 
-README structure gate (anchored, so the gate does not count its own prose —
+Added by the v0.2.3 gate (#82): the static suite still expects 220 functions,
+each defined exactly once — the one-line split adds no function;
+`write_config` still exactly twice; `kind=$url_kind` = 0 and `type=$url_kind` = 2
+unchanged; `auth_url_for_host` still 0. A new static assertion proves the #41
+class is gone: `grep -c 'local root=\$1 fd='` = 0.
+New cells: `release_root_lock` called directly with no `root` variable in scope
+under `set -u` returns 0, closes the fd and unsets the map entry (pre-fix: the
+shell died with `root: unbound variable`); a caller holding a *different* `root`
+releases the argument's fd, not the caller's (pre-fix: wrong-fd lookup, the exact
+#41 mechanism). Unchanged and re-run: `release_all_root_locks` releasing every
+held root and clearing `active_roots`; acquire → busy → release → re-acquire;
+symlink/non-regular lock refusal (rc 2); stale-metadata truncation through the
+lock fd; sorted acquisition, contention rollback and wait-path resume.
+
+**README structure gate** (anchored, so the gate does not count its own prose —
 #78):
 
 ```bash
 grep -c '^# passiveclone$' README.md                 # 1
 grep -c '^<!-- CHANGELOG:BEGIN -->$' README.md       # 1
 grep -c '^<!-- CHANGELOG:END -->$' README.md         # 1
+grep -c '^<a id="v023"></a>$' README.md              # 1
 grep -c '^<a id="v022"></a>$' README.md              # 1
 grep -c '^<a id="v021"></a>$' README.md              # 1
-grep -c '^### v0\.' README.md                        # 17 with v0.2.2
+grep -c '^### v0\.' README.md                        # 18 with v0.2.3
 grep -c '^```' README.md                             # even
 ```
 
@@ -3506,7 +3629,7 @@ matched 2, both inside the prose saying "zero `<strong>`". Four of the seven
 assertions could never pass on the file that shipped. Anchor the patterns, and
 count `<strong>` as a real tag rather than a substring.
 
-What it does NOT cover (stay manual).
+**What it does NOT cover (stay manual).**
 
 Mounted-drive subfolder creation (needs a real mounted drive).
 Adopting your real multi-TB archive with zero bytes re-downloaded.
@@ -3524,6 +3647,11 @@ writes records, then a second run where only one repo changed — that one is fu
 checked and the rest reuse their records and say CACHED VERIFICATION; a reused
 record's date staying put; an expiry or reuse limit tripping and forcing a fresh
 check; force-full ignoring every record; and a deleted repo's record going with it.
+An authenticated private-repo clone through the per-run credential helper
+(v0.2.2, C1) — the helper's output was exercised locally, but a real server
+accepting it needs a real token and a real private repo.
+Real network pagination listing, and a real `.gitattributes` LFS/Xet repo
+pointer scan (v0.2.2, H3/H4 and M1).
 GitHub discovery on a machine logged in via `gh auth login` (#76) — the
 startup AUTH line must name the source; a private repo must clone.
 The three leak greps (run them after an authenticated run), including the
@@ -3538,12 +3666,13 @@ choices; the save-or-discard quit prompt; the post-failure ask; review `[1]` /
 flip/save loop; the per-prompt "and SAVE as default" choices; marker↔context-line
 consistency; and "Ctrl+C must never prompt".
 Two concurrent instances saving a preference at the same moment (needs two
-terminals and a real config).
+terminals and a real config), and multi-root lock contention across two
+terminals (v0.2.2, M4/M5).
 
 These are listed as `MANUAL` in the harness output so you know exactly what is
 left. The harness exit code is 0 only if every automatable cell passed.
 
-How to read the output. Each cell prints `PASS <name>` or `FAIL <name>`; on
+**How to read the output.** Each cell prints `PASS <name>` or `FAIL <name>`; on
 FAIL the captured function output is shown indented so you see the reason. The
 final line is `RESULT: pass=<n> fail=<n> manual=<n>`. A non-zero exit means at
 least one automatable cell failed — fix it and re-run before tagging.
@@ -3555,7 +3684,7 @@ For working on passiveclone itself (not needed to use it): a checkout holds
 `passiveclone.sh`, `README.md`, `.gitignore`, and `.git`. Tracked files: the three
 above, excluded by an allowlist `.gitignore`:
 
-```
+```gitignore
 /*
 !/passiveclone.sh
 !/README.md
@@ -3614,7 +3743,8 @@ grep -c 'safe_next_url' passiveclone.sh            # >0 (new in v0.2.2)
 grep -c 'release_root_lock' passiveclone.sh        # >0 (new in v0.2.2)
 grep -c 'release_all_root_locks' passiveclone.sh   # >0 (new in v0.2.2)
 grep -c 'auth_url_for_host' passiveclone.sh        # 0  (removed in v0.2.2)
-grep -cE '^[A-Za-z_][A-Za-z0-9_]*\(\)\{' passiveclone.sh   # 220 for v0.2.2
+grep -c 'local root=\$1 fd=' passiveclone.sh       # 0  (#41-class line, split in v0.2.3)
+grep -cE '^[A-Za-z_][A-Za-z0-9_]*\(\)\{' passiveclone.sh   # 220 for v0.2.3
 grep -oE '^[A-Za-z_][A-Za-z0-9_]*\(\)\{' passiveclone.sh | sort | uniq -d   # empty
 wc -c passiveclone.sh
 wc -l passiveclone.sh
@@ -3623,18 +3753,24 @@ tail -c 3 passiveclone.sh                          # fi, no trailing newline
 
 Parts 1–5 each end with a newline; part 6 does not add one.
 
-The v0.2.2 assembled sha256 is
-`0f425cedb423c0c67b6e38f924327513ba1716e2bcd8d34c16e7b8e0fe398773`, **222,004
-bytes**, **6,210 lines**, **220 functions** — measured from the gate copy
-before publication (not guessed, #68). The tagged v0.2.1 content measures
+The v0.2.3 assembled sha256 is
+`db0f3e85747d91dd6b84214c47408eb077c48b6cc398f4e3ffe0dea17831b74a`, **222,010
+bytes**, **6,211 lines**, **220 functions** — measured from the gate copy
+before publication (not guessed, #68). v0.2.3 is v0.2.2 plus the one-line
+`release_root_lock` split (#82): one line becomes two, so the file grows by
+exactly one line and six bytes and the function count is unchanged.
+
+The tagged v0.2.2 content measures
+`0f425cedb423c0c67b6e38f924327513ba1716e2bcd8d34c16e7b8e0fe398773`, 222,004
+bytes, 6,210 lines, 220 functions; v0.2.2 closed the security and reliability
+audit findings over v0.2.1. The tagged v0.2.1 content measures
 `0ee44dbf3041a58c420d3303b43f222fcfa776e613b7978c2a9be6b924ac1a33`, 208,039
-bytes, 5,827 lines, 214 functions; v0.2.2 builds on it and closes the security
-and reliability audit findings. The v0.2.0 assembled copy was measured at
+bytes, 5,827 lines, 214 functions. The v0.2.0 assembled copy was measured at
 189,874 bytes, 5,391 newlines, 201 functions,
 sha256 `417178d031d1019a8f96f061f09586c738a2ee2b5a50af6c71ceee2a3eb3dc60`; its
 entry records that the full gate was skipped by request. v0.2.0 was tagged on
 2026-12-25 (`7a88c42`). Hash the assembled copy before publishing, and if it
-differs from the published v0.2.2 hash, reconcile the script first and correct
+differs from the published v0.2.3 hash, reconcile the script first and correct
 these numbers.
 
 Historical base hashes, measured from the tags (#68):
@@ -3645,6 +3781,8 @@ v0.1.7         d8256775a546fad5605f1086b32d130ca2646b9ccd787e6517dd7206cfe35b16
 v0.1.8         d8256775a546fad5605f1086b32d130ca2646b9ccd787e6517dd7206cfe35b16
 README v0.1.8  f7b5b83b49d4fb09c42804bff1dff899e7cc6255bcfb2d6072f4d9b6a3a673ec
 v0.2.0         417178d031d1019a8f96f061f09586c738a2ee2b5a50af6c71ceee2a3eb3dc60
+v0.2.1         0ee44dbf3041a58c420d3303b43f222fcfa776e613b7978c2a9be6b924ac1a33
+v0.2.2         0f425cedb423c0c67b6e38f924327513ba1716e2bcd8d34c16e7b8e0fe398773
 ```
 
 v0.1.6, v0.1.7 and v0.1.8 are each 170,459 bytes / 4,811 newlines / 184
@@ -3679,7 +3817,7 @@ for f in canonical_path join_path display_path routing_mode active_tag \
           host_token_present path_is_lfs_managed mark_check_skipped \
           cache_record_invalidate safe_next_url release_root_lock \
           release_all_root_locks; do
-   printf '%-26s %s\n' "$f" "$(grep -c "^$f(){" passiveclone.sh)"
+    printf '%-26s %s\n' "$f" "$(grep -c "^$f(){" passiveclone.sh)"
 done
 ```
 
@@ -3687,7 +3825,7 @@ v0.2.2 defines 220 functions, each exactly once: 214 from v0.2.1 plus seven
 new, one removed (`auth_url_for_host`). The seven new functions are
 `host_token_present`, `path_is_lfs_managed`, `mark_check_skipped`,
 `cache_record_invalidate`, `safe_next_url`, `release_root_lock`, and
-`release_all_root_locks`.
+`release_all_root_locks`. v0.2.3 keeps 220 — the one-line split adds no function.
 
 A trailing newline on every fragment except the last prevents the `fi#!` seam
 entirely. If a duplicate is suspected, compare hashes before deleting anything:
@@ -3698,100 +3836,133 @@ entirely. If a duplicate is suspected, compare hashes before deleting anything:
 
 A Python verifier lost indentation, printed nothing, `""` became 0, and the
 script claimed success over a tree of stubs → pure bash + fail-closed `-1`.
+
 Process substitution swallows exit status → inventory to a temp file, exit
 checked. Same for `lfs ls-files | grep -c` → capture listing and exit separately.
+
 Inverting clone/materialize order invents fake local root commits.
+
 `xargs` parses quotes: an apostrophe in a URL killed it → parameter expansion only.
+
 Verdict functions are called `fn || v=$?`, never `v=$(fn)`.
+
 A variable assigned inside `$( )` cannot reach the parent — derive such flags
 in the main shell.
+
 In bash arithmetic an empty string equals 0 — validate before `-eq`.
+
 An empty variable in a `"$ROOT"/*` guard degenerates to `/*` — refuse when
 unbound. An unchecked marker write is a fail-open hole — check it.
+
 Name every guard after the resource it protects; re-check every expression
 built from a variable when its lifecycle changes.
+
 A guard placed before a branch can make that branch unreachable: filtering
 candidates through the full validator silently removed every missing removable
 path, so the advice meant for exactly those paths could never print.
+
 A concept can outlive its reason. "Code folder" was real when the archive lived
 beside the script; once the script became standalone it was only a constraint
 on the user. Ask what the guard actually protects before keeping it.
+
 Identity must live outside the thing the user is expected to delete. A
 marker inside `repo/` cannot prove ownership of a directory whose `repo/` was
 wiped. Put the authoritative marker at the root; heal the payload by construction.
+
 A PID is not a persistent identity. It dies with the process and is
 recycled. Persistent handles are names and paths; per-run uniqueness is the
 runid. Concurrency is solved by host routing plus a kernel lock, not by PID.
+
 A hardcoded prefix plus copied indices is a silent off-by-N. `IFS='/' read -r -a`
 keeps the leading empty field, so in `/run/media/<user>/<label>` the user and
 label are `c[3]` and `c[4]`. The `/media` branch looked identical and was right
 only because its format string consumed the `media` component. Derive indices
 from the array you actually built, and assert the derivation once per prefix —
 including the modern one.
+
 A fail-closed guard can disguise its own bug as an environment problem. The
 refusal said "unmounted drive" while the arithmetic was wrong, so the message
 blamed the machine. When a guard refuses, check the derived value it printed
 before believing its diagnosis.
+
 A correct write order is not enough if the state is invisible. Persistence
 was deferred to `[Enter]` for good reason, but nothing showed that a commit step
 existed, the label said "saved", and quitting discarded silently. The user read
 it as data loss. Show the pending state, name the moment, announce the discard.
+
 Idempotence is part of the contract for anything a menu can re-enter.
 `ensure_layout` was built idempotent and survived re-entry; `place_log` was not,
 and two menu options quietly depended on it — `mv` onto itself returned 1 and
 turned "confirm" into an infinite loop.
+
 A guard on downloads does not automatically guard the config. Review `[9]`
 wrote the config even when applying the change had failed: an accidental
 force-save. Fail-closed has to be stated for persistence explicitly, and an
 override that nobody asked for is a bug, not a feature.
+
 Two spellings of one path are two identities to a string comparison.
 Canonicalize at every entry point into a table, or dedupe and locking will
 disagree with the filesystem — a run can end up contending with its own lock.
+
 A line-anchored count is not a duplication check. `grep -c '^#'` returned 1
 on a file that was thirteen copies of the script, because every seam shebang sat
 mid-line (`fi#!/usr/bin/env bash`, no newline). Count occurrences anywhere, count
 function definitions, bound the size, and run `bash -n` on the assembled
 file. Checking the fragments proves nothing about the join.
+
 A binary switch can hide a 3000× cost difference. On a real 951 GB archive
 `git fsck` took 1 second and `git lfs fsck` took 49 minutes. One `full`/`quick`
 switch meant escaping the expensive check also threw away the cheap one. When
 two things under one toggle differ by orders of magnitude, the toggle is the
 bug — split it and show the costs side by side.
+
 Preferences and decisions are different kinds of state. A preference is
 safe to reuse blindly; a decision is consent or a destructive act. Letting
 "always delete" or "always continue past dead links" become a saved default
 would quietly eat the safety contract. Offer save only where reuse is harmless.
+
 Two write timings are fine if each label names its own. A path must be
 validated and built, so its write is deferred to `[Enter]`. A preference has
 nothing to validate, so it is written the moment you save it. The confusion in
 #27 was never the deferral — it was the label claiming "saved" before the write.
+
 A convenience writer that regenerates the whole file can smuggle unvalidated
 state. Saving one preference by re-emitting the in-memory routing table would
 have persisted paths that never passed a check — #29 again, through a new door.
 Copy the routing lines verbatim from disk and replace only your own keys.
+
 Word expansion happens before the builtin runs, so `local a=$1 b=$a` reads the
 OLD `a` — fatal under `set -u` (#41). Capture a cross-reference on its own line.
+
 Validating a path once is not a lifetime guarantee; removable media can vanish
 mid-run (#42). Re-check liveness before every target.
+
 A report writer that swallows its own mkdir failure loses the evidence of the
 failure it existed to record (#44). Verify the destination is writable, fall
 back, and announce the relocation.
+
 Hand-transcribing thousands of lines through chat is a lossy channel; `bash -n`
 catches parse errors, not semantic drift. Per-part and assembled hashes turn
 silent corruption into a loud, detectable mismatch.
+
 Tool availability is not stable across turns; a delivery plan that depends on a
 tool needs a fallback that does not (an anchor-asserted applier that gates its
 own output). When the tool is gone, say which parts were machine-derived and
 which were reconstructed instead of implying both were verified.
+
 Fragment/revision explosion is itself a defect — keep one canonical name per
 part; a revision replaces, never coexists.
+
 Renumbering a menu invalidates every `[n]` hint elsewhere; a stale key hint is a
 false label. Sweep them all with a grep, not from memory. Append new entries
 instead, and the sweep is unnecessary (v0.1.9).
+
 A cached panel must be labelled as a snapshot, and any part that must agree with
 live markers cannot be cached.
+
 A code fence inside a delivered file breaks a same-length outer fence; wrap the
 delivery in a longer fence than any inner one.
+
 A partial duplicate of an apply path is a bug factory (#54). `apply_log_routing`
 was a 15-line copy of `finalize_routing` that skipped root validation, healing
 and locking because "those already happened". Every rule the original owns had to
@@ -3800,114 +3971,137 @@ from the copy disagreeing with the original. Patching the copy fixed the
 instances; deleting the copy fixed the class. When a shortcut needs its own
 validation, ordering and idempotence, it is not a shortcut — it is a second
 implementation.
+
 A checklist that shows a value the code does not use is a false label (#55).
 `prompt_per_host` matched a slot only on an exact single-host string, so typing a
 path for a host inside a grouped slot appended a second slot — and
 `root_for_host` returns the first match, so the new path was silently ignored and
 a slot was burned. Show the grouped provenance and refuse the duplicate.
+
 Two keys for one action is a defect the user notices before you do (#56). The
 input menu had `[4] quit` and `[q] quit` and no way back; custom slots had
 `[Enter] back` and `[0] back`. One key per action, and if a convenience alias
 exists, label it as an alias.
+
 Reference material on every screen is a tax, not a feature (#59). The overview
 was ~75 lines above every menu, so each choice cost three screens of scroll —
 and nesting made it worse. Print it once at startup, put it on demand behind one
 key, and keep the live state to a single line that is always visible.
+
 A comment is not output. `# line break` inside a script prints nothing at all;
 a visible separator has to be a real line inside the quoted prompt string. Use
 `---` and the user can see the grouping in any terminal.
+
 A label rename is not a key rename (v0.1.7). `kind=` → `type=` changed two display
 strings and nothing else; the internal `url_kind` / `it_kind` identifiers and every
 config key stayed, so there is no migration and no behaviour change. A
 length-preserving rename keeps the byte and line counts, which makes the gate's
 size sanity check still meaningful — only the sha256 differs.
+
 A troubleshooting dictionary is documentation, not a verdict (v0.1.7). Benign
 rows say "not a failure, do not fix it" so the table cannot talk you into
 deleting a good archive; anticipated rows are labelled not-yet-observed so it
 never claims a run that did not happen. Recoverable local states (#61, #62) get
 a manual remedy now and a classifier later — fail-closed in the meantime, never
 a false success.
+
 One archive can carry two date semantics, and both are true (v0.1.8). The alpha
 lineage was reconstructed from snapshot folders, so `VERSION-MAP.txt` dates a tag
 by the snapshot's file mtime while the hand-written changelog dates it by when
 the change was made. For two milestones those differ by days. Neither is wrong;
 they measure different events. Show both, name which one is authoritative for
 the tag, and record the delta — silently picking one would erase real evidence.
+
 A cancelled project's README can be the only surviving history (v0.1.8). The
 beta rewrite left no `.git` at all: three files, one of them a 37 KB README that
 carries the whole narrative — and, inside it, the entire alpha changelog,
 relabeled and scrubbed. When the commits are gone, the document is the artifact.
 Read it as a primary source, and say plainly which parts of the story it cannot
 prove.
+
 Provenance must name its own scrubbing (v0.1.8). The beta README states exactly
 what it changed on the way through: alpha relabeling, fingerprint scrubbing
 (distro/WM → generic Linux, timezone offsets → date-only), markdown structure
 repair. That single sentence is what makes the copy trustworthy — a reader can
 tell distortion from damage. Any history that passes through a rewrite owes the
 same disclosure.
+
 A prefix test is not a containment check (v0.1.9). `[[ $target != "$root/repo/"* ]]`
 passes `$root/repo/../../…`. It was unreachable while the category regex forbade
 `/` and `.`, so it was not a live bug — but loosening that regex would have made
 it one. Harden the guard in the same commit as the loosening, and name what it
 was protecting (#66).
+
 A verdict the process does not carry is a verdict nobody reads (v0.1.9). The
 summary said `EXIT CODE: 1` while the process exited 0, because quit hardcoded
 `finish 0`. Anything scripting around `$?` read success. The exit code is part of
 the report, not a separate courtesy (#65).
+
 A cheap check that only looks for one failure shape can bless a different one
 (v0.1.9). The pointer scan asks "is this still a stub?" — old real bytes answer
 "no" and pass. When upstream changed the file, that is a stale archive reported
 complete. Ask what the cheap check does not see before trusting it with the
 expensive check turned off (#70).
+
 A retry must look at what the last attempt left behind (v0.1.9). Cloning again
 into the partial directory it just created fails "destination path already
 exists", and a generic classifier calls that BAD — a wifi blip recorded as a dead
 repo. Inspect the leftover and change strategy, don't repeat the same command
 (#71).
+
 Turning a preservation feature off is a destructive act (v0.1.9). Disabling PR
 refs makes the next `--prune` delete the archived refs, often the only surviving
 copy of closed-PR work. The log said so; the switch did not. Warn at the moment of
 the choice, not only in the output afterwards (#72).
+
 Exact matching is a silent fallback (v0.1.9). `GitHub.com` in a slot never
 matched `github.com`, so routing quietly used the default while the screen showed
 a path the code did not use — the #55 class again. Normalize at every entry point,
 including the config loader (#73).
+
 A gate that counts its own documentation is not a gate (v0.1.9). `^# passiveclone`
 also matched the config example; `CHANGELOG:BEGIN`, the version anchor and
 `<strong>` all appeared inside the prose describing the check. Four assertions
 could never pass on the file that shipped. Anchor the patterns, and state the
 count you actually expect (#78).
+
 Discovery, not documentation, is what makes a login work (v0.1.9). Telling
 users to run `gh auth login` would have been a false promise while the code read
 only `GH_TOKEN`. Teach the command and implement the discovery in the same
 release, or the tutorial is a lie (#76/#77).
+
 A published number is a claim, and claims get measured (v0.1.9). Three
 figures — byte count, function count, a base hash — were carried forward across
 three releases without being re-measured against the tags, and all three were
 wrong. "Recomputed at gate time" is not a pin. Measure the artifact you are
 describing, and when a published number disagrees with it, record both and name
 the authoritative one (#68).
+
 A described file is not a shipped file (v0.1.9). The README devoted a whole
 section to `passiveclone-gate.sh`, listed it as tracked, and marked the feature
 `active` — for a file that was never committed. Documentation of an intended tool
 must say it is intended, or a reader clones the repo and cannot find it (#74).
+
 A mode is a choice about what to fetch next, not a licence to destroy what a
 fuller mode already built (v0.2.0). Shallow mode meeting a full archive updates
 it with full history and never truncates it; standard/shallow never delete
 archived PR/MR refs. Upgrades heal (archive unshallows a shallow repo); downgrades
 refuse. The never-downgrade rule is what lets a lesser mode coexist with the
 archive contract instead of quietly eating it (#79).
+
 Preservation closes the #72 hazard for the modes that did not opt into the
 destructive prune (v0.2.0). When standard/shallow mode meets a repo that already
 carries PR/MR refs, the refspec rides along in the fetch so `--prune` cannot
 delete them. The destructive prune only happens when you explicitly turn a toggle
 off in archive mode — a deliberate, warned choice, not a side effect of picking a
 lesser mode (#79).
+
 A mode-scoped claim is still a claim (v0.2.0). The verification header, the
 metadata line, the item reason and the summary all name the clone mode, so a
 shallow-mode OK is never read as a full-history archive. Materialization and
 verification are orthogonal to the mode: what changes is what is fetched, not
 whether truth is proven. Turning the mode down is not turning proof down (#79).
+
 "Full clone" is a precise git term the default already satisfies (v0.2.0).
 "Full" describes completeness of what you fetch per ref — complete history,
 complete objects — not the total amount fetched. A stock `git clone` is already a
@@ -3917,23 +4111,27 @@ shallow or partial, which is false. Size is not the naming basis: the archive's
 extra bytes are extra refs, and on HF the familiar 2× is the LFS double-store
 (worktree + `.git/lfs/objects`) present in every materialized clone, stock git
 included — not PR refs and not a passiveclone defect.
+
 Shallow saves git history, not model bytes (v0.2.0). On HF the weights dominate
 and git history is mostly pointers, so `--depth 1` trims a small pack, not the
 payload. The mode earns its keep on code repos with heavy history and PR traffic;
 on HF it is a "current snapshot, no archaeology" choice. The screen says so, so
 the menu never promises a size win it cannot deliver (#79).
+
 A reused proof is a narrowed claim, not a fresh one (v0.2.1). CACHED
 VERIFICATION means "these exact bytes passed this check on that date" — not
 "just proved now". Reusing a check never refreshes its date: a fresh copy of an
 old proof is still an old proof, and stamping today onto a check that did not run
 today would let the receipt refresh itself forever, so the expiry you set would
 never fire. When only one check re-runs, only that check gets today's date (#80).
+
 A verification record must die with the bytes it describes (v0.2.1). The record
 lives inside the repo's `.git/`, so deleting the repo deletes the record and the
 next clone is fully checked. A root-level ledger was rejected: it survives a
 `repo/` wipe, and a re-clone landing the same HEAD would claim "verified" about
 bytes that were never checked. Identity that outlives its subject is a false
 claim (#80).
+
 Per-check keying is what makes a cache safe to share across checks (v0.2.1).
 Each reusable check is keyed on its own contents — fsck on refs + HEAD, lfs fsck
 on the LFS OID inventory, submodule fsck on the gitlink shas — so a change
@@ -3941,15 +4139,85 @@ invalidates only the check it affects. New PR refs add git objects, not LFS
 payloads, so they invalidate fsck (~1 s) but not lfs fsck (~49 min). A single
 "invalidate on any change" flag would throw away the expensive check's reuse for
 a cheap change — the #36 cost-asymmetry lesson, applied to caching (#80).
+
 CACHED VERIFICATION is not SKIPPED (v0.2.1). A cached check ran and passed on an
 earlier date and is being reused because the repo is unchanged; a skipped check
 did not run at all. Both narrow the claim — cached in time, skipped in scope —
 and neither is a fresh pass. A check that returned OK without proving (Xet,
 skipped submodules) is recorded SKIPPED and never reused, so "OK" never silently
 becomes a reusable proof it did not earn (#80).
+
+A helper that only works because its caller happens to scope a variable is
+latent, not correct (v0.2.3). `release_root_lock` read the caller's `root` through
+a same-line `local` cross-reference; the shipped path worked by accident because
+the sole caller's loop variable matched the argument. A direct call under
+`set -u` died, and a caller with a different `root` would have released the wrong
+fd. Capture a cross-reference on its own line, and add a direct-call regression
+cell so the next reintroduction fails the gate instead of shipping (#82, #41).
+
 <!-- CHANGELOG:BEGIN -->
 <a id="changelog"></a>
 ## Changelog
+
+<a id="v023"></a>
+### v0.2.3 — 2026-12-27 · release_root_lock same-line local fix (#41 class, #82)
+
+One-line bugfix over v0.2.2. `release_root_lock` declared
+`local root=$1 fd=${root_lock_fd[$root]:-}` on one line; bash expands all words of
+`local` before the builtin runs, so `$root` resolved to the caller's variable, not
+the `$1` just assigned. The shipped path worked only because the sole caller
+(`release_all_root_locks`) loops with a dynamically-scoped `root` equal to the
+argument. A direct call under `set -u` died with `root: unbound variable`, and a
+caller holding a different `root` would have released the wrong fd — the exact
+#41 mechanism, reintroduced in v0.2.2's new lock helper. The fd capture now sits
+on its own line.
+
+This is the same class v0.1.5 fixed in `save_default` (#41), and the same cure:
+put the cross-reference on its own line. It was found by an independent review of
+the v0.2.2 candidate, not by a user report — the shipped call path never crashed.
+
+Fixed
+#82 — the #41 same-line `local` cross-reference in `release_root_lock`. Two
+regression cells added: a direct call with no `root` in scope under `set -u`, and
+a caller holding a different `root`. A static assertion (`grep -c 'local root=\$1 fd='`
+= 0) now fails the gate if the pattern returns anywhere in the file.
+
+Kept
+Every menu, prompt and `[n]` hint; the thirteen preference keys and their
+validation branches; clone modes and never-downgrade; the single apply-and-write
+point; decisions never savable; the four independent checks and the
+never-toggleable pointer scan; all v0.2.2 hardening (credential helper, transport
+policy, fail-closed pagination/JSON, transactional cache, `.gitattributes`-aware
+pointer scan, safe re-smudge, guarded atomic config and sorted root locks).
+220 functions — the split adds none. No behaviour change on any shipped path.
+
+Docs
+Issue row #82; an Error-dictionary row in section H naming the pre-fix signature
+and pointing at the upgrade; the Concurrency lock section records that releasing
+a lock no longer depends on the caller's `root`; the Versioning sentence; the
+gate-harness v0.2.3 cells and the new static assertion; Development pins the
+measured v0.2.3 size/lines/hash and keeps v0.2.2 as historical; a v0.2.3
+correction note appended to the v0.2.2 entry, which is otherwise preserved as
+shipped; one lesson.
+
+Gate
+`bash -n` silent; one shebang anywhere; one `main "$@"`; zero `fi#!`; zero
+`set -x`; `write_config` exactly twice; `kind=$url_kind` = 0; `type=$url_kind` = 2;
+`auth_url_for_host` = 0; `local root=$1 fd=` = 0; 220 functions each defined once;
+`uniq -d` empty; ends at `fi` with no trailing newline. Targeted: the two new
+cells plus the v0.2.2 lock cells re-run unchanged (sorted acquisition, contention
+rollback, wait-path resume, stale-metadata truncation, symlink/non-regular
+refusal, acquire/busy/release). Manual: two-terminal contention on one root; one
+real scratch run; the three leak greps (#12). Tag only after the gate passes;
+`git push --atomic origin main v0.2.3`.
+
+Measured from the assembled copy at gate time (#68): sha256
+`db0f3e85747d91dd6b84214c47408eb077c48b6cc398f4e3ffe0dea17831b74a`, bytes
+222,010, lines 6,211, funcs 220. One line becomes two: +1 line, +6 bytes over
+v0.2.2's 222,004 / 6,210.
+
+Status
+Gated and published.
 
 <a id="v022"></a>
 ### v0.2.2 — 2026-12-27 · security and reliability audit hardening
@@ -3963,86 +4231,96 @@ honours `.gitattributes`; re-smudge backs up and restores real bytes; config and
 lock writes use guarded same-directory staging; root locks acquire in sorted
 order with rollback and full resume after a wait.
 
-#### Added
+Added
+**Per-run git credential helper (C1).** Inline URL credentials are gone.
+`git_rewrite_args` passes `-c credential.helper=` plus
+`-c credential.helper=<tmpfile>` (mode 0700, removed by the EXIT trap);
+`host_token_present` decides whether a host is authenticated from exported
+environment variables only. Clean URLs and `origin` stay token-free, and
+`scrub_remote_token` still scrubs a dirty URL on interrupt/EXIT. If the helper
+cannot be created, authenticated hosts fail closed with a warning instead of
+falling back to anonymous access.
 
-- **Per-run git credential helper (C1).** Inline URL credentials are gone.
-  `git_rewrite_args` passes `-c credential.helper=` plus
-  `-c credential.helper=<tmpfile>` (mode 0700, removed by the EXIT trap);
-  `host_token_present` decides whether a host is authenticated from exported
-  environment variables only. Clean URLs and `origin` stay token-free, and
-  `scrub_remote_token` still scrubs a dirty URL on interrupt/EXIT. If the helper
-  cannot be created, authenticated hosts fail closed with a warning instead of
-  falling back to anonymous access.
-- **Transport policy (H1).** Known hosts (`github.com`, `huggingface.co`,
-  `gitlab.com`, `codeberg.org`, `bitbucket.org`, `modelscope.cn`) force HTTPS and
-  canonicalize known `www.` aliases in both URL parsing and the credential
-  helper. Custom-host plaintext `http://` is refused when a token is configured;
-  anonymous `http://` remains available. Non-HTTPS `api_fetch` calls strip auth
-  headers. `url_authority` is derived from the normalized host and port; custom
-  `www.` hosts remain distinct from their bare host.
-- **`safe_next_url` and fail-closed pagination/JSON (H3/H4).** Pagination
-  `next`/cursor URLs must be absolute HTTPS on the expected host with the default
-  port and no credentials, whitespace or control characters. A partial page
-  failure, repeated cursor, malformed JSON, control character/newline in a parsed
-  field, or the 200-page cap returns UNKNOWN instead of a silent partial listing.
-  `json_field_lines` and `bitbucket_collect` reject newline/control injection.
-- **Transactional cache write and invalidation (C2/C3/H2/L1/L2).**
-  `cache_record_read` requires every expected key and rejects odd lines, zero
-  dates and future dates beyond the clock-skew allowance; `cache_record_write`
-  stages in a same-directory temp file and installs atomically, cleaning up on
-  failure; any create/stage/install failure or non-OK overall verdict removes a
-  stale existing record through `cache_record_invalidate`. `mark_check_skipped`
-  records an OK-without-proof check (Xet, skipped submodules) as SKIPPED, never
-  reusable. A reused check's date still never refreshes.
-- **`.gitattributes`-aware pointer scan (M1).** `path_is_lfs_managed` asks git
-  for the path's filter via `git check-attr -z filter`; only `lfs` and `xet`
-  paths count as potential pointers, and an attribute lookup error fails closed
-  toward counting the file as a pointer.
-- **Safe re-smudge (M2).** `strategy_resmudge` backs up an existing tracked file
-  before removing it and restores it if checkout fails (or reports the preserved
-  backup path if restore also fails); a newly-created partial file that never
-  existed before is removed on failure. Real bytes are never destroyed by a
-  failed replacement attempt.
-- **Submodule, refs and history fail-closed fixes.** Submodule local I/O errors
-  classify as ENV-FAIL instead of proven corruption; an unreadable extra ref
-  listing fails closed toward preservation/UNKNOWN; history-sync failures fail
-  closed rather than silently downgrading the claim.
-- **Lock/config hardening (M4/M5/L3/L4).** Root locks acquire in sorted order via
-  `release_root_lock` and `release_all_root_locks`, tracking open fds and
-  `active_roots`; contention rolls back every lock already taken, and the wait
-  path resumes full acquisition of all roots. Stale lock metadata is truncated
-  through the lock fd before new metadata is written. Config, config-lock and
-  root-lock paths refuse symlinks and non-regular files before and after open
-  and again before install. Config writes use same-directory
-  `mktemp` (`.config.tmp.XXXXXXXX`, mode 0600), `mv -fT`, cleanup on failure, and
-  preserve the single apply point.
-- **Seven new functions and one removal (214 → 220).** Added
-  `host_token_present`, `path_is_lfs_managed`, `mark_check_skipped`,
-  `cache_record_invalidate`, `safe_next_url`, `release_root_lock`,
-  `release_all_root_locks`; removed `auth_url_for_host`. No new preference keys
-  — still thirteen — and no new menu entries.
+**Transport policy (H1).** Known hosts (`github.com`, `huggingface.co`,
+`gitlab.com`, `codeberg.org`, `bitbucket.org`, `modelscope.cn`) force HTTPS and
+canonicalize known `www.` aliases in both URL parsing and the credential
+helper. Custom-host plaintext `http://` is refused when a token is configured;
+anonymous `http://` remains available. Non-HTTPS `api_fetch` calls strip auth
+headers. `url_authority` is derived from the normalized host and port; custom
+`www.` hosts remain distinct from their bare host.
 
-#### Changed
+**`safe_next_url` and fail-closed pagination/JSON (H3/H4).** Pagination
+`next`/cursor URLs must be absolute HTTPS on the expected host with the default
+port and no credentials, whitespace or control characters. A partial page
+failure, repeated cursor, malformed JSON, control character/newline in a parsed
+field, or the 200-page cap returns UNKNOWN instead of a silent partial listing.
+`json_field_lines` and `bitbucket_collect` reject newline/control injection.
 
-- `parse_source_url` canonicalizes known-host `www.` and HTTPS upgrades; custom
-  hosts keep their own authority. `url_authority` rebuilt from normalized
-  host/port prevents authority/credential confusion.
-- Both `reset --mixed`/`reset --hard` paths run through `git_rewrite_args` so the
-  helper isolation applies consistently.
-- `api_fetch` strips auth headers on non-HTTPS URLs; API listings fail closed on
-  malformed pages, repeated cursors and page-cap exhaustion.
-- Cache verification records now remove stale records on non-OK or write failure;
-  skipped-without-proof checks are recorded SKIPPED instead of OK; zero/future
-  dates are refused.
-- Pointer scanning uses attribute-filter results rather than assuming every
-  worktree file is a pointer; submodule local I/O and extra-ref/history-sync
-  failures are classified fail closed.
-- `finalize_routing` releases all root locks on every failure path; lock
-  metadata is truncated through the open fd; config/lock symlink guards are
-  rechecked before replace install.
+**Transactional cache write and invalidation (C2/C3/H2/L1/L2).**
+`cache_record_read` requires every expected key and rejects odd lines, zero
+dates and future dates beyond the clock-skew allowance; `cache_record_write`
+stages in a same-directory temp file and installs atomically, cleaning up on
+failure; any create/stage/install failure or non-OK overall verdict removes a
+stale existing record through `cache_record_invalidate`. `mark_check_skipped`
+records an OK-without-proof check (Xet, skipped submodules) as SKIPPED, never
+reusable. A reused check's date still never refreshes.
 
-#### Kept
+**`.gitattributes`-aware pointer scan (M1).** `path_is_lfs_managed` asks git
+for the path's filter via `git check-attr -z filter`; only `lfs` and `xet`
+paths count as potential pointers, and an attribute lookup error fails closed
+toward counting the file as a pointer.
 
+**Safe re-smudge (M2).** `strategy_resmudge` backs up an existing tracked file
+before removing it and restores it if checkout fails (or reports the preserved
+backup path if restore also fails); a newly-created partial file that never
+existed before is removed on failure. Real bytes are never destroyed by a
+failed replacement attempt.
+
+**Submodule, refs and history fail-closed fixes.** Submodule local I/O errors
+classify as ENV-FAIL instead of proven corruption; an unreadable extra ref
+listing fails closed toward preservation/UNKNOWN; history-sync failures fail
+closed rather than silently downgrading the claim.
+
+**Lock/config hardening (M4/M5/L3/L4).** Root locks acquire in sorted order via
+`release_root_lock` and `release_all_root_locks`, tracking open fds and
+`active_roots`; contention rolls back every lock already taken, and the wait
+path resumes full acquisition of all roots. Stale lock metadata is truncated
+through the lock fd before new metadata is written. Config, config-lock and
+root-lock paths refuse symlinks and non-regular files before and after open
+and again before install. Config writes use same-directory
+`mktemp` (`.config.tmp.XXXXXXXX`, mode 0600), `mv -fT`, cleanup on failure, and
+preserve the single apply point.
+
+**Seven new functions and one removal (214 → 220).** Added
+`host_token_present`, `path_is_lfs_managed`, `mark_check_skipped`,
+`cache_record_invalidate`, `safe_next_url`, `release_root_lock`,
+`release_all_root_locks`; removed `auth_url_for_host`. No new preference keys
+— still thirteen — and no new menu entries.
+
+Changed
+`parse_source_url` canonicalizes known-host `www.` and HTTPS upgrades; custom
+hosts keep their own authority. `url_authority` rebuilt from normalized
+host/port prevents authority/credential confusion.
+
+Both `reset --mixed`/`reset --hard` paths run through `git_rewrite_args` so the
+helper isolation applies consistently.
+
+`api_fetch` strips auth headers on non-HTTPS URLs; API listings fail closed on
+malformed pages, repeated cursors and page-cap exhaustion.
+
+Cache verification records now remove stale records on non-OK or write failure;
+skipped-without-proof checks are recorded SKIPPED instead of OK; zero/future
+dates are refused.
+
+Pointer scanning uses attribute-filter results rather than assuming every
+worktree file is a pointer; submodule local I/O and extra-ref/history-sync
+failures are classified fail closed.
+
+`finalize_routing` releases all root locks on every failure path; lock
+metadata is truncated through the open fd; config/lock symlink guards are
+rechecked before replace install.
+
+Kept
 Every menu, prompt and `[n]` hint unchanged; the thirteen preference keys and
 their validation branches unchanged; clone modes (archive / standard / shallow)
 and never-downgrade rules unchanged; single apply-and-write point unchanged;
@@ -4052,16 +4330,14 @@ created by a failed write or re-smudge. Four independent verification checks,
 the never-toggleable pointer scan, cached-verification labelling and the
 fail-closed cache contract preserved.
 
-#### Docs
-
+Docs
 Contract, security, cache, configuration, concurrency/lock, layout, verification,
 error-dictionary and function-count sections updated for v0.2.2. The README
 structure gate grows the v0.2.2 anchor and 17 changelog versions; Development
 pins the v0.2.2 measured size/lines/hash/functions and adds the new-function
 greps; historical v0.2.1 measurements are recorded from the tag.
 
-#### Gate
-
+Gate
 `bash -n` silent; one shebang anywhere; one `main "$@"`; zero `fi#!`; zero
 `set -x`; `write_config` exactly twice; `kind=$url_kind` = 0; `type=$url_kind` =
 2; `auth_url_for_host` = 0; 220 functions each defined once; `uniq -d` empty;
@@ -4083,10 +4359,21 @@ Measured from the assembled copy at gate time (#68): sha256
 `0f425cedb423c0c67b6e38f924327513ba1716e2bcd8d34c16e7b8e0fe398773`, bytes
 222,004, lines 6,210, funcs 220.
 
-#### Status
-
+Status
 Gated and published.
 
+**v0.2.3 correction (#82).** v0.2.2's `release_root_lock` carried a same-line
+`local` cross-reference (#41 class): `local root=$1 fd=${root_lock_fd[$root]:-}`.
+It was latent, not live — the sole caller's dynamically-scoped `root` matched the
+argument, so no shipped path crashed — but a direct call under `set -u` read an
+unbound `root`, and a caller with a different `root` would have released the wrong
+fd. Fixed in v0.2.3 by putting the fd capture on its own line, with direct-call
+and wrong-caller regression cells and a static assertion added to the gate. The
+entry above is preserved as shipped; the defect is recorded in the issue tracker
+and the Error dictionary rather than silently edited out. The "120 PASS" figure
+is the gate record as drafted; the harness itself is still not a committed file
+(#74), and an independent review of the published bytes re-verified the static
+gate plus ~158 targeted cells and found this one defect.
 <a id="v021"></a>
 ### v0.2.1 — 2026-12-26 · verification cache
 
@@ -4113,66 +4400,79 @@ never refreshes its date; when only one check re-runs today, only that check get
 today's date. A fresh copy of an old proof is still an old proof, so the expiry you
 set always bounds the claim.
 
-#### Added
+Added
 
-- **Verification cache (#80).** ON by default, savable. Per-check reuse keyed on
-  fingerprints: `git fsck` (refs + HEAD), `git lfs fsck` (the LFS OID inventory),
-  submodule fsck (the gitlink shas). A change invalidates only the check it
-  affects — new PR refs add git objects, not LFS payloads, so they invalidate
-  `fsck` (~1 s) but not `lfs fsck` (~49 min).
-- **Verification record.** `<repo>/.git/.passiveclone-verification`,
-  format-versioned (`format=1`), whitelist-parsed and never sourced (like the
-  config file), resolved via `git rev-parse --absolute-git-dir`. An unknown format
-  version, an unreadable record, or any odd line refuses reuse.
-- **Revalidation policy.** Optional record expiry (`indefinite` | `<n>d|h|m|s`,
-  built-in `indefinite`, loudly labelled) plus a reuse-count limit (`0` = no
-  limit). Both set → whichever trips first refuses the reuse. Month and year were
-  dropped so `m` unambiguously means minutes. There is no preset number.
-- **Thirteen new functions (201 → 214):** `cache_duration_valid`,
-  `cache_duration_secs`, `cache_expiry_label`, `cache_expiry_warning`,
-  `prompt_verify_cache`, `cache_fp`, `cache_capture_before`, `cache_record_path`,
-  `cache_collect`, `cache_record_read`, `cache_check_reusable`,
-  `cache_record_write`, `note_cached`.
-- **Three new preferences (10 → 13):** `default_verify_cache` (boolean, built-in
-  `true`), `default_cache_expiry` (`indefinite` | `<n>d|h|m|s`, built-in
-  `indefinite`), `default_cache_runs` (integer, built-in `0`). Each has its own
-  `load_config` validation branch; a missing key means built-in, so an older
-  config loads unchanged.
-- **`ask_verify [7]` verification cache submenu;** SAVE moved `[7]`→`[8]`. The hub
-  (1–8) and review (0–9) are unchanged; the cache nests inside verification
-  checks.
-- **Force-full this run** — ignore every record for this run only; a this-run
-  decision, never savable.
-- **`cksum` optional-tool probe** with `have_cksum` and an absent-note; without it
-  (or with an unreadable listing) the fingerprint is empty and every check runs
-  fresh.
-- **`it_cached` per-item array;** the summary gains a `verification_cache:` line
-  (settings + reused/fresh/refused counters) and a per-item CACHED VERIFICATION
-  block.
-- **Fail-closed refusal:** reuse is refused on no record, an unreadable record, an
-  unknown format version, a fingerprint mismatch, anything fetched into that
-  check's scope, materialization work this run, a changed device or clone mode, a
-  prior non-OK or SKIPPED verdict, a tripped age or reuse-count limit, cache off,
-  or force-full.
+**Verification cache (#80).** ON by default, savable. Per-check reuse keyed on
+fingerprints: `git fsck` (refs + HEAD), `git lfs fsck` (the LFS OID inventory),
+submodule fsck (the gitlink shas). A change invalidates only the check it
+affects — new PR refs add git objects, not LFS payloads, so they invalidate
+`fsck` (~1 s) but not `lfs fsck` (~49 min).
 
-#### Changed
+**Verification record.** `<repo>/.git/.passiveclone-verification`,
+format-versioned (`format=1`), whitelist-parsed and never sourced (like the
+config file), resolved via `git rev-parse --absolute-git-dir`. An unknown format
+version, an unreadable record, or any odd line refuses reuse.
 
-- `ask_verify` gains a cache status line and `[7]`; SAVE moves to `[8]`; the help
-  text `1-7`→`1-8`. The #56 grep sweep was done for the renumber.
-- `context_line` gains `| cache ON/OFF`; the banner gains "a reused record is
-  CACHED VERIFICATION, never a fresh proof"; the directories panel names the record
-  path; review gains a no-key `verification cache` row; `log_run_plan` and
-  `process_item` carry the cache fields.
-- `materialize_binaries` sets `cache_work=true` on any repair pass; `process_item`
-  calls `cache_capture_before` and appends the cached reason; `update_existing`
-  compares refs+gitlink fingerprints before/after the fetch; `verify_item` does
-  per-check reuse and writes the record only when the overall verdict is OK.
-- `write_defaults` / `write_config` / `show_config_file` gain three legend lines;
-  the defaults value column widens `%-9s`→`%-12s` (fits `indefinite`).
-- The contract gains the reused-proof amendment; CACHED VERIFICATION is
-  distinguished from SKIPPED (cached narrows the claim in time, skipped in scope).
+**Revalidation policy.** Optional record expiry (`indefinite` | `<n>d|h|m|s`,
+built-in `indefinite`, loudly labelled) plus a reuse-count limit (`0` = no
+limit). Both set → whichever trips first refuses the reuse. Month and year were
+dropped so `m` unambiguously means minutes. There is no preset number.
 
-#### Kept
+**Thirteen new functions (201 → 214):** `cache_duration_valid`,
+`cache_duration_secs`, `cache_expiry_label`, `cache_expiry_warning`,
+`prompt_verify_cache`, `cache_fp`, `cache_capture_before`, `cache_record_path`,
+`cache_collect`, `cache_record_read`, `cache_check_reusable`,
+`cache_record_write`, `note_cached`.
+
+**Three new preferences (10 → 13):** `default_verify_cache` (boolean, built-in
+`true`), `default_cache_expiry` (`indefinite` | `<n>d|h|m|s`, built-in
+`indefinite`), `default_cache_runs` (integer, built-in `0`). Each has its own
+`load_config` validation branch; a missing key means built-in, so an older
+config loads unchanged.
+
+**`ask_verify [7]` verification cache submenu;** SAVE moved `[7]`→`[8]`. The hub
+(1–8) and review (0–9) are unchanged; the cache nests inside verification
+checks.
+
+**Force-full this run** — ignore every record for this run only; a this-run
+decision, never savable.
+
+**`cksum` optional-tool probe** with `have_cksum` and an absent-note; without it
+(or with an unreadable listing) the fingerprint is empty and every check runs
+fresh.
+
+**`it_cached` per-item array;** the summary gains a `verification_cache:` line
+(settings + reused/fresh/refused counters) and a per-item CACHED VERIFICATION
+block.
+
+**Fail-closed refusal:** reuse is refused on no record, an unreadable record, an
+unknown format version, a fingerprint mismatch, anything fetched into that
+check's scope, materialization work this run, a changed device or clone mode, a
+prior non-OK or SKIPPED verdict, a tripped age or reuse-count limit, cache off,
+or force-full.
+
+Changed
+
+`ask_verify` gains a cache status line and `[7]`; SAVE moves to `[8]`; the help
+text `1-7`→`1-8`. The #56 grep sweep was done for the renumber.
+
+`context_line` gains `| cache ON/OFF`; the banner gains "a reused record is
+CACHED VERIFICATION, never a fresh proof"; the directories panel names the record
+path; review gains a no-key `verification cache` row; `log_run_plan` and
+`process_item` carry the cache fields.
+
+`materialize_binaries` sets `cache_work=true` on any repair pass; `process_item`
+calls `cache_capture_before` and appends the cached reason; `update_existing`
+compares refs+gitlink fingerprints before/after the fetch; `verify_item` does
+per-check reuse and writes the record only when the overall verdict is OK.
+
+`write_defaults` / `write_config` / `show_config_file` gain three legend lines;
+the defaults value column widens `%-9s`→`%-12s` (fits `indefinite`).
+
+The contract gains the reused-proof amendment; CACHED VERIFICATION is
+distinguished from SKIPPED (cached narrows the claim in time, skipped in scope).
+
+Kept
 
 Every download behaviour, guard, verdict rule, redaction rule and read-only list.
 The single apply-and-write point — the cache submenu writes only preferences
@@ -4184,7 +4484,7 @@ assertions, the metadata and the live remote HEAD comparison — are never cache
 No config key renamed; a missing key means built-in, so an older config loads
 unchanged.
 
-#### Docs
+Docs
 
 Contract amendment (a reused proof is a narrowed claim); new
 [Verification cache](#verify-cache) section + toc entry; Configuration's 13 keys;
@@ -4199,7 +4499,7 @@ PR-ref toggle is recorded as a future enhancement (per-check keying already does
 the job). The record-path rationale is recorded in this entry and in the
 issue/future table (the root-level ledger rejected).
 
-#### Gate
+Gate
 
 `bash -n` silent; one shebang anywhere; one `main "$@"`; zero `fi#!`; zero `set -x`;
 `write_config` exactly twice; `kind=$url_kind` 0; `type=$url_kind` 2;
@@ -4219,12 +4519,12 @@ gate passes; `git push --atomic origin main v0.2.1`.
 Measured at gate time (fill from the assembled copy's gate output, do not guess —
 #68): sha256 `<paste>`, bytes `<paste>`, lines `<paste>`, funcs 214.
 
-> **v0.2.1 measurement note.** The placeholders above were left when v0.2.1 was
-> tagged. Measured from the tagged content on 2026-12-27: sha256
-> `0ee44dbf3041a58c420d3303b43f222fcfa776e613b7978c2a9be6b924ac1a33`, bytes
-> 208,039, lines 5,827, funcs 214.
+**v0.2.1 measurement note.** The placeholders above were left when v0.2.1 was
+tagged. Measured from the tagged content on 2026-12-27: sha256
+`0ee44dbf3041a58c420d3303b43f222fcfa776e613b7978c2a9be6b924ac1a33`, bytes
+208,039, lines 5,827, funcs 214.
 
-#### Status
+Status
 
 Gated and published.
 
@@ -4251,48 +4551,55 @@ Materialization and verification run in every mode. The shallow assertion is
 mode-aware, and the summary carries a `clone_mode:` line, so a narrowed claim is
 never read as a full archive.
 
-#### Added
+Added
 
-- **Clone mode preference (#79).** `default_clone_mode`, the 10th key, string-valued
-  `archive|standard|shallow`, built-in `archive`. A new validation branch (not the
-  boolean machinery), a wider defaults display column, hub `[8]` and review `[9]`
-  appended so no existing `[n]` hint moved, `(active)` markers, one save-timing
-  sentence, and a warning at the moment standard or shallow is chosen.
-- **archive mode:** unchanged v0.1.9 behaviour — smudge-off first clone, full history,
-  all branches + tags + PR/MR refs, local branch mirrors, materialization, four
-  checks.
-- **standard mode:** stock git clone ref scope — full history, all branches + tags, one
-  checkout; no PR/MR refs, no local branch mirrors.
-- **shallow mode:** `--depth 1` of the default branch only, still materialized and
-  verified, labelled NOT an archive; the screen states that on HF the weights
-  dominate, so shallow saves git history, not model bytes.
-- **`extra_refs_present()`:** detects already-archived PR/MR refs so standard/shallow
-  mode keeps them in the fetch (preservation), fail-closed toward preservation when
-  the ref listing is unreadable.
+**Clone mode preference (#79).** `default_clone_mode`, the 10th key, string-valued
+`archive|standard|shallow`, built-in `archive`. A new validation branch (not the
+boolean machinery), a wider defaults display column, hub `[8]` and review `[9]`
+appended so no existing `[n]` hint moved, `(active)` markers, one save-timing
+sentence, and a warning at the moment standard or shallow is chosen.
 
-#### Changed
+**archive mode:** unchanged v0.1.9 behaviour — smudge-off first clone, full history,
+all branches + tags + PR/MR refs, local branch mirrors, materialization, four
+checks.
 
-- Modes apply to NEW clones only; an existing repo is never downgraded. shallow mode
-  meeting a full archive updates it with full history, never truncates; archive mode
-  still heals a shallow repo via the unshallow repair.
-- Verification is mode-aware: the shallow assertion is expected in shallow mode and
-  BAD in archive/standard; the metadata line, the item reason and a new `clone_mode:`
-  summary line scope the claim per mode. Materialization and the pointer scan stay on
-  in every mode — real bytes and proof are never optional by mode.
-- The banner guarantees line is per-mode; the context line and run plan carry clone
-  mode; the review table gains row `9` (clone mode), matching menu key `[9]`.
-- `update_existing` words the shallow rollover honestly (the previous tip is not in
-  the new shallow history) instead of calling it a fake-root; the gc line names the
-  rollover.
+**standard mode:** stock git clone ref scope — full history, all branches + tags, one
+checkout; no PR/MR refs, no local branch mirrors.
 
-#### Kept
+**shallow mode:** `--depth 1` of the default branch only, still materialized and
+verified, labelled NOT an archive; the screen states that on HF the weights
+dominate, so shallow saves git history, not model bytes.
+
+**`extra_refs_present()`:** detects already-archived PR/MR refs so standard/shallow
+mode keeps them in the fetch (preservation), fail-closed toward preservation when
+the ref listing is unreadable.
+
+Changed
+
+Modes apply to NEW clones only; an existing repo is never downgraded. shallow mode
+meeting a full archive updates it with full history, never truncates; archive mode
+still heals a shallow repo via the unshallow repair.
+
+Verification is mode-aware: the shallow assertion is expected in shallow mode and
+BAD in archive/standard; the metadata line, the item reason and a new `clone_mode:`
+summary line scope the claim per mode. Materialization and the pointer scan stay on
+in every mode — real bytes and proof are never optional by mode.
+
+The banner guarantees line is per-mode; the context line and run plan carry clone
+mode; the review table gains row `9` (clone mode), matching menu key `[9]`.
+
+`update_existing` words the shallow rollover honestly (the previous tip is not in
+the new shallow history) instead of calling it a fake-root; the gc line names the
+rollover.
+
+Kept
 
 Every archive-mode behaviour, guard, verdict rule, redaction rule and read-only
 list. The single apply-and-write point; decisions never savable; the four
 independent checks and the never-toggleable pointer scan. No config key renamed; a
 missing key means built-in, so an older config loads unchanged.
 
-#### Gate
+Gate
 
 `bash -n` silent; one shebang anywhere; one `main "$@"`; zero `fi#!`; zero `set -x`;
 `write_config` exactly twice; `kind=$url_kind` 0; `type=$url_kind` 2; 201 functions
@@ -4308,13 +4615,13 @@ Measured at gate time (fill from the assembled copy's gate output, do not guess 
 #68): sha256 `417178d031d1019a8f96f061f09586c738a2ee2b5a50af6c71ceee2a3eb3dc60`,
 bytes 189,874, lines 5,391, funcs 201.
 
-> **v0.2.1 measurement note.** The v0.2.0 release gate was skipped by request, so
-> these three figures were `<paste>` placeholders when v0.2.0 was tagged
-> (2026-12-25, `7a88c42`). They are filled here from the tagged v0.2.0 content,
-> measured 2026-12-26. The "at gate time" wording is preserved as drafted; the
-> measurement actually happened post-release.
+**v0.2.1 measurement note.** The v0.2.0 release gate was skipped by request, so
+these three figures were `<paste>` placeholders when v0.2.0 was tagged
+(2026-12-25, `7a88c42`). They are filled here from the tagged v0.2.0 content,
+measured 2026-12-26. The "at gate time" wording is preserved as drafted; the
+measurement actually happened post-release.
 
-#### Status
+Status
 
 Gated and published.
 
@@ -4339,99 +4646,122 @@ until the assembled script passes the gate. The machine-derived candidate measur
 `00efe176e600918affc60bfbf9c90c3a3ea780b29a542b0f75d7aa1449d6e64d`.
 The assembled copy has not been hash-verified in this draft.
 
-#### Added
+Added
 
-- **Nested categories `[main/subfolder]` (#66).** `/` separates up to 4 levels;
-  each level is non-empty and uses `A–Z a–z 0–9 _ -`; total length remains ≤ 64.
-  Empty levels (`a//b`, `/a`, `a/`), `.` or `..` levels, dots and any other
-  character are refused — refusing is the fail-closed choice, so an empty level is
-  never silently collapsed. The rule lives in one function (`category_valid`), used
-  by the typed prompt, the file-header parser and `ask_category_again`, so the three
-  cannot diverge. The prompt and the Lists section both warn that renaming a
-  category re-downloads the repo: there is no relocation.
-- **Structural containment guard (#66).** The escapes-root check is no longer a
-  prefix test alone. `target_within_root` refuses an empty root, requires the
-  `$root/repo/` prefix, and walks the remaining components refusing `..`, `.` or
-  empty. It ships in the same commit as the category loosening it protects: the old
-  test was unreachable only because the category regex forbade `/` and `.`.
-- **Settings submenu (hub `[6]`) (#67).** After a batch, choose continue-to-hub or
-  exit-after-batch, with this-run and save-as-default variants. Exit is the new
-  default; continue restores the v0.1.5–v0.1.8 behaviour and can be saved. New
-  boolean preference `default_exit_after_batch` (the 9th), built-in `true`. It drops
-  into the existing boolean machinery — no new key family, no new validation
-  branch, no wider display column. A tri-state (hub / exit / ask each time) is noted
-  as a later enhancement.
-- **Help submenu (hub `[7]`) with a token tutorial (#77).** `gh auth login`,
-  `uvx hf auth login`, GitLab / Codeberg / Bitbucket / self-hosted tokens, and how to
-  verify a login worked. The README gains a matching [Help](#help) section, so the
-  guidance exists both inside the tool and in the document.
-- **GitHub token discovery (#76).** `GH_TOKEN` → `GITHUB_TOKEN` → `gh auth token` →
-  `~/.config/gh/hosts.yml`, exported so clone and API use it. Source, 3-char prefix
-  and length are logged; the value never is. Before this, GitHub read `GH_TOKEN`
-  only, so a `gh auth login` login — which writes gh's own config and the keyring and
-  registers a credential helper passiveclone disables — was invisible and GitHub ran
-  anonymously.
-- **Prune warning at the toggle (#72).** Every OFF choice on the HF / GitHub /
-  GitLab ref screens, this-run or saved, warns that the next update fetches heads
-  only with `--prune`, which deletes the PR/MR refs an earlier run archived. For a
-  closed PR whose fork is gone that ref may be the only surviving copy.
-- Issue rows #64–#78; the Help section; this changelog entry; retarget annotations
-  in every prior entry whose plan moved again.
+**Nested categories `[main/subfolder]` (#66).** `/` separates up to 4 levels;
+each level is non-empty and uses `A–Z a–z 0–9 _ -`; total length remains ≤ 64.
+Empty levels (`a//b`, `/a`, `a/`), `.` or `..` levels, dots and any other
+character are refused — refusing is the fail-closed choice, so an empty level is
+never silently collapsed. The rule lives in one function (`category_valid`), used
+by the typed prompt, the file-header parser and `ask_category_again`, so the three
+cannot diverge. The prompt and the Lists section both warn that renaming a
+category re-downloads the repo: there is no relocation.
 
-#### Changed
+**Structural containment guard (#66).** The escapes-root check is no longer a
+prefix test alone. `target_within_root` refuses an empty root, requires the
+`$root/repo/` prefix, and walks the remaining components refusing `..`, `.` or
+empty. It ships in the same commit as the category loosening it protects: the old
+test was unreachable only because the category regex forbade `/` and `.`.
 
-- `finish`: a quit carries the batch verdict (#65). A requested code of 0 exits
-  with the accumulated `run_exit`; quitting before any batch still exits 0 because
-  nothing was attempted. EOF (3) and interrupt (130) keep their own non-zero codes,
-  so they are never a false success either.
-- `end_batch` exits after a batch when the preference says so (#67), else returns
-  to the hub. The review screen gains a no-key `after batch` row so the behaviour is
-  visible in what you confirm.
-- Prompt answers and displayed URLs pass redaction (#69). `ask` logs the answered
-  line through `redact_secrets`; credential URLs are redacted in `parse_source_url`
-  refusals, the pre-flight table, the summary item lines, the dead-link list and the
-  target banner. The old claim that this was only a defence-in-depth gap was wrong:
-  a pasted `user:token@host` URL was logged verbatim before it was rejected.
-- HF updates refresh stale-size binaries (#70). After `reset --mixed`, each LFS
-  file's worktree size is compared against the size declared by the pointer in the
-  index; a mismatch is refreshed so materialization fetches the current bytes. The
-  pointer scan asks only "is this still a stub?" — old real bytes answer "no" and
-  passed, so with `lfs fsck` off a changed upstream binary was reported complete
-  while the archive held the previous version.
-- Clone retry inspects the partial it left (#71). A readable git repo switches to
-  the update path; a non-repo husk stops as NETWORK-SKIP with husk guidance. Before,
-  the retry cloned into the non-empty directory it had just created, hit
-  `destination path already exists`, and the generic classifier called that BAD — a
-  wifi blip recorded as a proven failure.
-- Custom-slot hosts are normalized (#73) — lowercased, spaces removed, empty
-  entries dropped, duplicates collapsed — at entry and on config load. A host
-  already routed elsewhere is refused at entry, naming that slot, instead of added
-  as an entry the first-match rule would ignore.
-- Three small truth fixes (#75). The review's input-source row shows the source
-  actually chosen instead of the static `single / paste / file`; an empty list file
-  returns to the input menu instead of ending the run (paste mode already behaved
-  that way); the unknown-key warning distinguishes a routing save, which regenerates
-  the file, from a defaults-only save, which copies routing lines verbatim.
-- Hub numbering is additive: `[1]`–`[5]` unchanged, `[6]` settings, `[7]` help.
-  No `[n]` hint moved, so no stale-hint sweep was needed (the #56 lesson).
+**Settings submenu (hub `[6]`) (#67).** After a batch, choose continue-to-hub or
+exit-after-batch, with this-run and save-as-default variants. Exit is the new
+default; continue restores the v0.1.5–v0.1.8 behaviour and can be saved. New
+boolean preference `default_exit_after_batch` (the 9th), built-in `true`. It drops
+into the existing boolean machinery — no new key family, no new validation
+branch, no wider display column. A tri-state (hub / exit / ask each time) is noted
+as a later enhancement.
 
-#### Fixed
+**Help submenu (hub `[7]`) with a token tutorial (#77).** `gh auth login`,
+`uvx hf auth login`, GitLab / Codeberg / Bitbucket / self-hosted tokens, and how to
+verify a login worked. The README gains a matching [Help](#help) section, so the
+guidance exists both inside the tool and in the document.
 
-- #65 — the exit code lied on quit. A real 17-target run wrote
-  `TOTALS: OK=15 BAD=2` and `EXIT CODE: 1` into the summary, then printed
-  `finished with exit code 0`. The summary was truthful; `$?` was not.
-- #66 — a category could not contain `/`, so nested subfolders were impossible.
-- #67 — no choice of what happens after a batch.
-- #69 — a pasted credential URL leaked into the log and the report.
-- #70 — an HF update could keep the previous version's binary and report OK.
-- #71 — a network blip during clone was labelled BAD on the retry.
-- #72 — turning extra refs off pruned archived PR/MR refs with no warning.
-- #73 — a capital letter in a custom slot silently broke routing.
-- #75 — three false or inconsistent labels.
-- #76 — `gh auth login` was invisible; GitHub ran anonymously.
-- #77 — no in-tool guidance for obtaining a token.
+**GitHub token discovery (#76).** `GH_TOKEN` → `GITHUB_TOKEN` → `gh auth token` →
+`~/.config/gh/hosts.yml`, exported so clone and API use it. Source, 3-char prefix
+and length are logged; the value never is. Before this, GitHub read `GH_TOKEN`
+only, so a `gh auth login` login — which writes gh's own config and the keyring and
+registers a credential helper passiveclone disables — was invisible and GitHub ran
+anonymously.
 
-#### Kept
+**Prune warning at the toggle (#72).** Every OFF choice on the HF / GitHub /
+GitLab ref screens, this-run or saved, warns that the next update fetches heads
+only with `--prune`, which deletes the PR/MR refs an earlier run archived. For a
+closed PR whose fork is gone that ref may be the only surviving copy.
+
+Issue rows #64–#78; the Help section; this changelog entry; retarget annotations
+in every prior entry whose plan moved again.
+
+Changed
+
+`finish`: a quit carries the batch verdict (#65). A requested code of 0 exits
+with the accumulated `run_exit`; quitting before any batch still exits 0 because
+nothing was attempted. EOF (3) and interrupt (130) keep their own non-zero codes,
+so they are never a false success either.
+
+`end_batch` exits after a batch when the preference says so (#67), else returns
+to the hub. The review screen gains a no-key `after batch` row so the behaviour is
+visible in what you confirm.
+
+Prompt answers and displayed URLs pass redaction (#69). `ask` logs the answered
+line through `redact_secrets`; credential URLs are redacted in `parse_source_url`
+refusals, the pre-flight table, the summary item lines, the dead-link list and the
+target banner. The old claim that this was only a defence-in-depth gap was wrong:
+a pasted `user:token@host` URL was logged verbatim before it was rejected.
+
+HF updates refresh stale-size binaries (#70). After `reset --mixed`, each LFS
+file's worktree size is compared against the size declared by the pointer in the
+index; a mismatch is refreshed so materialization fetches the current bytes. The
+pointer scan asks only "is this still a stub?" — old real bytes answer "no" and
+passed, so with `lfs fsck` off a changed upstream binary was reported complete
+while the archive held the previous version.
+
+Clone retry inspects the partial it left (#71). A readable git repo switches to
+the update path; a non-repo husk stops as NETWORK-SKIP with husk guidance. Before,
+the retry cloned into the non-empty directory it had just created, hit
+`destination path already exists`, and the generic classifier called that BAD — a
+wifi blip recorded as a proven failure.
+
+Custom-slot hosts are normalized (#73) — lowercased, spaces removed, empty
+entries dropped, duplicates collapsed — at entry and on config load. A host
+already routed elsewhere is refused at entry, naming that slot, instead of added
+as an entry the first-match rule would ignore.
+
+Three small truth fixes (#75). The review's input-source row shows the source
+actually chosen instead of the static `single / paste / file`; an empty list file
+returns to the input menu instead of ending the run (paste mode already behaved
+that way); the unknown-key warning distinguishes a routing save, which regenerates
+the file, from a defaults-only save, which copies routing lines verbatim.
+
+Hub numbering is additive: `[1]`–`[5]` unchanged, `[6]` settings, `[7]` help.
+No `[n]` hint moved, so no stale-hint sweep was needed (the #56 lesson).
+
+Fixed
+
+#65 — the exit code lied on quit. A real 17-target run wrote
+`TOTALS: OK=15 BAD=2` and `EXIT CODE: 1` into the summary, then printed
+`finished with exit code 0`. The summary was truthful; `$?` was not.
+
+#66 — a category could not contain `/`, so nested subfolders were impossible.
+
+#67 — no choice of what happens after a batch.
+
+#69 — a pasted credential URL leaked into the log and the report.
+
+#70 — an HF update could keep the previous version's binary and report OK.
+
+#71 — a network blip during clone was labelled BAD on the retry.
+
+#72 — turning extra refs off pruned archived PR/MR refs with no warning.
+
+#73 — a capital letter in a custom slot silently broke routing.
+
+#75 — three false or inconsistent labels.
+
+#76 — `gh auth login` was invisible; GitHub ran anonymously.
+
+#77 — no in-tool guidance for obtaining a token.
+
+Kept
 
 Every download behaviour not named above: smudge-off first clone on every host,
 full-history fetch, unshallow repair, discovered default branch, local branch
@@ -4445,52 +4775,59 @@ apply-and-write point (`finalize_routing`, one `write_config` call site) — the
 submenus write only preferences or nothing, never routing. No auto-delete except the
 user-elected husk delete and re-materialization of a stale file.
 
-#### Deferred
+Deferred
 
-- #64 (the three v0.1.8 wording errors) → 0.1.10. It was not in this change set, so
-  the affected phrases stay in the v0.1.8 entry and the LEGACY sections with a marker
-  pointing at the issue, rather than being silently rewritten.
-- #21 / #24 / #26 / #39 / #45 / #61 / #62 retargeted from 0.1.9 to 0.1.10 — this
-  release shipped the nested-category, honest-exit, settings/help and
-  GitHub-discovery change set instead, and nothing was dropped.
-- #48 independent summary routing (planned); #51 per-root config (parked).
-- New future work recorded: building and committing the permanent gate harness
-  (#74/#24), a tri-state after-batch preference (#67), and saved-login discovery for
-  GitLab / Codeberg / Bitbucket (#76).
+#64 (the three v0.1.8 wording errors) → 0.1.10. It was not in this change set, so
+the affected phrases stay in the v0.1.8 entry and the LEGACY sections with a marker
+pointing at the issue, rather than being silently rewritten.
 
-#### Docs
+#21 / #24 / #26 / #39 / #45 / #61 / #62 retargeted from 0.1.9 to 0.1.10 — this
+release shipped the nested-category, honest-exit, settings/help and
+GitHub-discovery change set instead, and nothing was dropped.
 
-- #68 corrects three published numbers. The tags measure v0.1.6, v0.1.7 and
-  v0.1.8 at 170,459 bytes / 4,811 newlines / 184 functions, and the v0.1.6 base
-  hash is `183f7f164bc5e729cd84b0b92419a8ea392d57b046bc6bd9c342316be0f8172e`, not
-  `6f99af8f…`. Both readings are recorded and the tag-measured values are named
-  authoritative; there is no surviving record of what artifact produced the
-  published figures. The README's own v0.1.8 hash
-  (`f7b5b83b49d4fb09c42804bff1dff899e7cc6255bcfb2d6072f4d9b6a3a673ec`, 244,830 bytes,
-  3,956 newlines) was never pinned before and is now.
-- #74 corrects the tracked-file claim. The repo tracks exactly three files —
-  `passiveclone.sh`, `README.md`, `.gitignore` — and the allowlist would not permit a
-  fourth. `passiveclone-gate.sh` was never committed; per-release checks ran as
-  scratch scripts. The feature row no longer says `active`, the Development section
-  lists three files, and the in-depth section says plainly that it specifies an
-  intended tool.
-- #78 corrects the README structure gate. The patterns are anchored
-  (`^# passiveclone$`, `^<!-- CHANGELOG:BEGIN -->$`, `^<a id="v019"></a>$`) and
-  `<strong>` is counted as a real tag. Measured on v0.1.8: the unanchored
-  `^# passiveclone` matched 2 (the config example comment inside a fence),
-  `CHANGELOG:BEGIN` / `END` matched 3 each, the v018 anchor matched 3, and `<strong>`
-  matched 2 — all from the prose describing the check.
-- New [Help](#help) section + toc entry. Lists and Prompt 4 rewritten for nested
-  categories including the re-download hazard. Configuration documents the 9th
-  preference key and the load-time host normalization. Authentication rewritten
-  around the GitHub discovery chain. Verification gains the stale-size refresh and
-  its residual. Verdicts gains the quit-verdict rule and the retry-inspection rule.
-  Summary gains the `after_batch:` line. Known limits corrected for #69 and extended
-  for #70, #66, #67 and #76. Design rules and Lessons extended.
-- Retarget chains extended in v0.1.4, v0.1.5, v0.1.6, v0.1.7 and v0.1.8; the planned
-  tables and the Parked section moved to 0.1.10.
+#48 independent summary routing (planned); #51 per-root config (parked).
 
-#### Gate
+New future work recorded: building and committing the permanent gate harness
+(#74/#24), a tri-state after-batch preference (#67), and saved-login discovery for
+GitLab / Codeberg / Bitbucket (#76).
+
+Docs
+
+#68 corrects three published numbers. The tags measure v0.1.6, v0.1.7 and
+v0.1.8 at 170,459 bytes / 4,811 newlines / 184 functions, and the v0.1.6 base
+hash is `183f7f164bc5e729cd84b0b92419a8ea392d57b046bc6bd9c342316be0f8172e`, not
+`6f99af8f…`. Both readings are recorded and the tag-measured values are named
+authoritative; there is no surviving record of what artifact produced the
+published figures. The README's own v0.1.8 hash
+(`f7b5b83b49d4fb09c42804bff1dff899e7cc6255bcfb2d6072f4d9b6a3a673ec`, 244,830 bytes,
+3,956 newlines) was never pinned before and is now.
+
+#74 corrects the tracked-file claim. The repo tracks exactly three files —
+`passiveclone.sh`, `README.md`, `.gitignore` — and the allowlist would not permit a
+fourth. `passiveclone-gate.sh` was never committed; per-release checks ran as
+scratch scripts. The feature row no longer says `active`, the Development section
+lists three files, and the in-depth section says plainly that it specifies an
+intended tool.
+
+#78 corrects the README structure gate. The patterns are anchored
+(`^# passiveclone$`, `^<!-- CHANGELOG:BEGIN -->$`, `^<a id="v019"></a>$`) and
+`<strong>` is counted as a real tag. Measured on v0.1.8: the unanchored
+`^# passiveclone` matched 2 (the config example comment inside a fence),
+`CHANGELOG:BEGIN` / `END` matched 3 each, the v018 anchor matched 3, and `<strong>`
+matched 2 — all from the prose describing the check.
+
+New [Help](#help) section + toc entry. Lists and Prompt 4 rewritten for nested
+categories including the re-download hazard. Configuration documents the 9th
+preference key and the load-time host normalization. Authentication rewritten
+around the GitHub discovery chain. Verification gains the stale-size refresh and
+its residual. Verdicts gains the quit-verdict rule and the retry-inspection rule.
+Summary gains the `after_batch:` line. Known limits corrected for #69 and extended
+for #70, #66, #67 and #76. Design rules and Lessons extended.
+
+Retarget chains extended in v0.1.4, v0.1.5, v0.1.6, v0.1.7 and v0.1.8; the planned
+tables and the Parked section moved to 0.1.10.
+
+Gate
 
 Skipped by request for this draft. Do not tag.
 
@@ -4520,16 +4857,17 @@ retry (#71); flipping a ref switch off and re-running (#72); GitHub discovery on
 machine logged in via `gh auth login`, including a private repo (#76); a
 mounted-drive run; and the three leak greps including the full-token grep (#12).
 
-#### Status
+Status
 
 Candidate draft; gate skipped by request; not tagged.
 
-> **v0.2.0 correction.** This entry was written as a candidate draft and its gate
-> record is preserved as drafted. The tag `v0.1.9` was subsequently pushed
-> (2026-12-24, `c7e2543`) with the one-line message "v0.1.9 - nested categories,
-> honest exits, settings + help, and GitHub login discovery". The "do not tag"
-> instruction and the "not tagged" status above describe the state at drafting
-> time, not the current remote.
+**v0.2.0 correction.** This entry was written as a candidate draft and its gate
+record is preserved as drafted. The tag `v0.1.9` was subsequently pushed
+(2026-12-24, `c7e2543`) with the one-line message "v0.1.9 - nested categories,
+honest exits, settings + help, and GitHub login discovery". The "do not tag"
+instruction and the "not tagged" status above describe the state at drafting
+time, not the current remote.
+
 <a id="v018"></a>
 ### v0.1.8 — 2026-12-21 · the legacy history, written out in full
 
@@ -4538,24 +4876,24 @@ project's own past: the two terse LEGACY paragraphs become a sourced history.
 #22 ("Legacy changelog is terse") has been open since v0.1.0 and retargeted four
 times; it closes here.
 
-> **v0.1.9 correction (#64, still open).** "retargeted four" above undercounts: the
-> chain is five retargets after the initial park (0.1.1 → 0.1.3 → 0.1.5 → 0.1.6 →
-> 0.1.7 → 0.1.8). v0.1.4's "Deferred to 0.1.5" restates the same target and is not a
-> sixth. The phrase is left as shipped and recorded as an issue rather than silently
-> edited; the fix is targeted at 0.1.10. Two sibling wording errors are recorded the
-> same way: byte-identity claimed from equal size alone (below, and in
-> [LEGACY — alpha](#legacy-alpha)), and "every hash prefix" in
-> [LEGACY — label decoder](#legacy-decoder) when six of 34 were checked.
+**v0.1.9 correction (#64, still open).** "retargeted four" above undercounts: the
+chain is five retargets after the initial park (0.1.1 → 0.1.3 → 0.1.5 → 0.1.6 →
+0.1.7 → 0.1.8). v0.1.4's "Deferred to 0.1.5" restates the same target and is not a
+sixth. The phrase is left as shipped and recorded as an issue rather than silently
+edited; the fix is targeted at 0.1.10. Two sibling wording errors are recorded the
+same way: byte-identity claimed from equal size alone (below, and in
+[LEGACY — alpha](#legacy-alpha)), and "every hash prefix" in
+[LEGACY — label decoder](#legacy-decoder) when six of 34 were checked.
 
 **Documentation only.** `passiveclone.sh` is byte-identical to v0.1.7 — the same
 170,459 bytes, the same 4,811 newlines, the same sha256
 `d8256775a546fad5605f1086b32d130ca2646b9ccd787e6517dd7206cfe35b16`. No behaviour, no
 menu, no key and no verdict changed.
 
-> **v0.1.9 correction (#68).** This entry originally published 170,464 bytes. The
-> tag measures 170,459. Both readings are recorded; the tag is authoritative. The
-> byte-identity claim itself was verified in v0.1.9 by comparing the two tagged
-> files directly, not inferred from equal size.
+**v0.1.9 correction (#68).** This entry originally published 170,464 bytes. The
+tag measures 170,459. Both readings are recorded; the tag is authoritative. The
+byte-identity claim itself was verified in v0.1.9 by comparing the two tagged
+files directly, not inferred from equal size.
 
 The evidence is the offline srcdl archive: seven documents (the pre-release
 CHANGELOG and README, the private backup's `VERSION-MAP.txt` and
@@ -4564,63 +4902,72 @@ rewrite's README) plus a full `ls -laR` of that archive. Every claim cites one o
 them. Where they disagree, both readings are shown; where they are silent, the
 gap is labelled instead of filled.
 
-#### Added
+Added
 
-- **LEGACY — pre-history (#22).** The three ancestor tools that existed before
-  the monolith, none of which this README ever mentioned: `git-clone-bulk-hf`
-  (`git-clone-bulk-v4.sh`, 1,910 B), `hf-dl/models.sh` (277 B), and
-  `git-clone-bulk-hf-gh-npmjs-pypi` (`clone-v1.sh` → `clone-v22.sh`, 2,886 →
-  11,187 B). Their dates come from the tools' own log filenames
-  (`git-clone-bulk-v4-batch1_20261007-061010.log`,
-  `rsync-avcP-hf-dl_20261009-183949.log`), which is stronger evidence than a
-  directory mtime.
-- **LEGACY — label decoder.** One table mapping snapshot folder ↔ mined tag ↔
-  canonical archive tag ↔ ancient version string, plus the decode rule that
-  makes the folder names readable: a folder named "before X" / "fixing X"
-  describes the change that lands in the NEXT snapshot; "after X" folders
-  confirm it. Without that rule every folder label reads as an off-by-one.
-- **LEGACY — alpha, per version.** All 35 canonical tags (`v0.0.1`–`v0.0.35`)
-  with date, mined alias, source folder and what changed, grouped into the three
-  eras, followed by the public `v0.1.0` release with its
-  Added/Changed/Fixed/Removed/Privacy/Kept sections. Era III is no longer a
-  single sentence: the revamp's fifteen features and the layout change's ten
-  decisions are written out.
-- **LEGACY — beta, expanded.** The cancelled rewrite's contract, design rules,
-  parked list, skipped-by-decision list and its nine lessons, taken from its own
-  37,797-byte README — the only surviving narrative, because that folder contains
-  no `.git` at all (three files: `clone.sh`, `.gitignore`, `README.md`).
-- **Provenance and recorded conflicts.** A note naming each source document,
-  what was scrubbed on the way through, and the places where the sources
-  disagree or fall silent:
-  - `v0.0.14` / `v0.0.15` carry two date semantics — `VERSION-MAP.txt` dates
-    a tag by its snapshot's file mtime (11-05, 11-07) while the hand-written
-    changelog and the Era I table date it by when the change was made (11-01,
-    11-05). Both are shown.
-  - `v0.0.31` and `v0.0.35` differ the same way: the map says 11-20 and 11-22,
-    the Era III table says 11-21 and 11-23. The public changelog itself declares
-    `VERSION-MAP.txt` authoritative, so the map wins and the delta is recorded.
-  - the `v0.0.6` prose references folder 05's label and admits the ordering
-    change is not visible in the filtered diff. That admission is kept verbatim
-    rather than replaced with an invented sorting change.
-  - the release shrink 705,215 → 507,919 bytes (−197,296) is measured, not
-    attributed: privacy scrubbing and feature changes both happened, and no
-    surviving diff splits the two.
-- Three facts established from the archive listing alone, now recorded: the
-  final monolith's assembly is arithmetically provable (the eight staging
-  fragments sum to exactly 705,208 B; the assembled file is 705,215 B = 705,208
-  + 7 joining newlines — eight parts, seven separators, no trailing newline, the
-  same convention passiveclone still uses); the fourteen `srcdl` snapshot
-  folders are ~7 distinct states, because the before/after pairs are
-  byte-identical in size (6=7=188,165; 8=9=302,166; 10=11=300,196;
-  12=13=521,748); and `timer.sh` disappears at the 2026-11-22 revamp — present
-  through folder 11, absent from folder 12.
+**LEGACY — pre-history (#22).** The three ancestor tools that existed before
+the monolith, none of which this README ever mentioned: `git-clone-bulk-hf`
+(`git-clone-bulk-v4.sh`, 1,910 B), `hf-dl/models.sh` (277 B), and
+`git-clone-bulk-hf-gh-npmjs-pypi` (`clone-v1.sh` → `clone-v22.sh`, 2,886 →
+11,187 B). Their dates come from the tools' own log filenames
+(`git-clone-bulk-v4-batch1_20261007-061010.log`,
+`rsync-avcP-hf-dl_20261009-183949.log`), which is stronger evidence than a
+directory mtime.
 
-> **v0.1.9 correction (#64, still open).** "byte-identical in size" above claims
-> more than size can prove. The alpha changelog itself declares those pairs staging
-> snapshots, and the matching sizes corroborate that rather than prove it. The
-> phrase is left as shipped and recorded as an issue; the fix is targeted at 0.1.10.
+**LEGACY — label decoder.** One table mapping snapshot folder ↔ mined tag ↔
+canonical archive tag ↔ ancient version string, plus the decode rule that
+makes the folder names readable: a folder named "before X" / "fixing X"
+describes the change that lands in the NEXT snapshot; "after X" folders
+confirm it. Without that rule every folder label reads as an off-by-one.
 
-#### Changed
+**LEGACY — alpha, per version.** All 35 canonical tags (`v0.0.1`–`v0.0.35`)
+with date, mined alias, source folder and what changed, grouped into the three
+eras, followed by the public `v0.1.0` release with its
+Added/Changed/Fixed/Removed/Privacy/Kept sections. Era III is no longer a
+single sentence: the revamp's fifteen features and the layout change's ten
+decisions are written out.
+
+**LEGACY — beta, expanded.** The cancelled rewrite's contract, design rules,
+parked list, skipped-by-decision list and its nine lessons, taken from its own
+37,797-byte README — the only surviving narrative, because that folder contains
+no `.git` at all (three files: `clone.sh`, `.gitignore`, `README.md`).
+
+**Provenance and recorded conflicts.** A note naming each source document,
+what was scrubbed on the way through, and the places where the sources
+disagree or fall silent:
+
+`v0.0.14` / `v0.0.15` carry two date semantics — `VERSION-MAP.txt` dates
+a tag by its snapshot's file mtime (11-05, 11-07) while the hand-written
+changelog and the Era I table date it by when the change was made (11-01,
+11-05). Both are shown.
+
+`v0.0.31` and `v0.0.35` differ the same way: the map says 11-20 and 11-22,
+the Era III table says 11-21 and 11-23. The public changelog itself declares
+`VERSION-MAP.txt` authoritative, so the map wins and the delta is recorded.
+
+the `v0.0.6` prose references folder 05's label and admits the ordering
+change is not visible in the filtered diff. That admission is kept verbatim
+rather than replaced with an invented sorting change.
+
+the release shrink 705,215 → 507,919 bytes (−197,296) is measured, not
+attributed: privacy scrubbing and feature changes both happened, and no
+surviving diff splits the two.
+
+Three facts established from the archive listing alone, now recorded: the
+final monolith's assembly is arithmetically provable (the eight staging
+fragments sum to exactly 705,208 B; the assembled file is 705,215 B = 705,208
++ 7 joining newlines — eight parts, seven separators, no trailing newline, the
+same convention passiveclone still uses); the fourteen `srcdl` snapshot
+folders are ~7 distinct states, because the before/after pairs are
+byte-identical in size (6=7=188,165; 8=9=302,166; 10=11=300,196;
+12=13=521,748); and `timer.sh` disappears at the 2026-11-22 revamp — present
+through folder 11, absent from folder 12.
+
+**v0.1.9 correction (#64, still open).** "byte-identical in size" above claims
+more than size can prove. The alpha changelog itself declares those pairs staging
+snapshots, and the matching sizes corroborate that rather than prove it. The
+phrase is left as shipped and recorded as an issue; the fix is targeted at 0.1.10.
+
+Changed
 
 Nothing in the script. In this README: #22 moves from planned to fixed in
 v0.1.8; three feature rows added (legacy history expansion, legacy label
@@ -4633,12 +4980,12 @@ Every personal path and drive label in the quoted material is rendered
 `<user>` / `<label>`, per the standing rule that no personal identifiers or
 personal directories enter tracked files.
 
-#### Fixed
+Fixed
 
 Nothing in code. #22 was a documentation gap, and the sections above close it.
 #61 and #62 remain open — they are runtime classifier changes, not documents.
 
-#### Kept
+Kept
 
 Everything else byte-for-byte v0.1.7: every download behaviour, guard, verdict
 rule, redaction rule and read-only list; the four independent verification
@@ -4647,11 +4994,11 @@ dictionary and the `type=` log label; decisions never savable; lock timing;
 the single apply-and-write point (`finalize_routing`, one `write_config` call
 site). All 184 functions, each defined exactly once.
 
-> **v0.1.9 correction (#68).** This entry originally published "All 168 functions".
-> The tag defines 184, each exactly once. Both readings are recorded; the tag is
-> authoritative.
+**v0.1.9 correction (#68).** This entry originally published "All 168 functions".
+The tag defines 184, each exactly once. Both readings are recorded; the tag is
+authoritative.
 
-#### Deferred
+Deferred
 
 #21/#24/#26/#39/#45/#61/#62 retargeted from 0.1.8 to 0.1.9, then to 0.1.10 in
 v0.1.9 — v0.1.9 shipped the nested-category, honest-exit, settings/help and
@@ -4660,7 +5007,7 @@ item from the original list that landed in v0.1.8.
 
 #48 independent summary routing (planned); #51 per-root config (parked).
 
-#### Docs
+Docs
 
 Four LEGACY sections (pre-history, label decoder, alpha, beta) replacing the two
 terse paragraphs; toc entries and anchors; issue #22 closed; three feature rows;
@@ -4669,7 +5016,7 @@ three lessons — one archive can carry two date semantics and both are true; a
 cancelled project's README can be the only surviving history; provenance must
 name its own scrubbing.
 
-#### Gate
+Gate
 
 A documentation gate plus an unchanged-script proof. `sha256sum passiveclone.sh`
 must equal v0.1.7's; `wc -c` = 170459 and `wc -l` = 4811; `bash -n` silent; the
@@ -4680,20 +5027,20 @@ zero `"routing menu"`, zero `apply_log_routing`, zero `prompt_log_location`, zer
 `type=\$url_kind` = 2); 184 functions each once. The v0.1.6 54 targeted cells
 still pass — no behaviour changed. README structure: one `^# passiveclone`, one
 `CHANGELOG:BEGIN`, one `CHANGELOG:END`, one `<a id="v018"></a>`, an even count of
-`^``` `, table rows intact on single lines, zero `<strong>`, and a line count that
+`^```` , table rows intact on single lines, zero `<strong>`, and a line count that
 grew rather than shrank. Every legacy claim must cite a tag, a commit, a dated
 filename or a named document; every gap must be labelled. Tag only after the gate
 passes; `git push --atomic origin main v0.1.8`.
 
-> **v0.1.9 corrections.** #68: the byte and function figures above are the
-> tag-measured values (170459 / 184), not the originally published 170464 / 168.
-> #78: the structure patterns as written here are unanchored and count this very
-> prose — `^# passiveclone` also matches the config example, and
-> `CHANGELOG:BEGIN`, the version anchor and `<strong>` all appear in the gate
-> description. Four of the seven assertions could never pass on the file that
-> shipped. v0.1.9 anchors them; see [The gate harness](#gate-harness).
+**v0.1.9 corrections.** #68: the byte and function figures above are the
+tag-measured values (170459 / 184), not the originally published 170464 / 168.
+#78: the structure patterns as written here are unanchored and count this very
+prose — `^# passiveclone` also matches the config example, and
+`CHANGELOG:BEGIN`, the version anchor and `<strong>` all appear in the gate
+description. Four of the seven assertions could never pass on the file that
+shipped. v0.1.9 anchors them; see [The gate harness](#gate-harness).
 
-#### Status
+Status
 
 Gated and published.
 
@@ -4715,52 +5062,54 @@ The only code change is the length-preserving log-label rename `kind=` → `type
 (2 sites). No download behaviour changed. No config key changed, so no migration
 is needed.
 
-#### Added
+Added
 
-- **Error dictionary (#63).** A message→cause→action lookup grouped by stage
-  (startup/environment, paths/routing, config, network/auth, clone/update,
-  materialization/LFS/Xet, verification, locks/husks, logging/interrupt,
-  packaging). Each row carries a Seen tag: observed (and where fixed),
-  anticipated (not yet seen), or benign-by-design. Benign rows say "not a
-  failure, do not fix it" so the table cannot talk you into deleting a good
-  archive; anticipated rows are labelled not-yet-observed so it never claims a
-  run that did not happen. Cross-linked from [Verdicts](#verdicts) and
-  [Repair guidance](#repair); toc entry added.
-- The dictionary documents #61 (stale `index.lock`: confirm no git process,
-  `rm` only that `.git/index.lock`, rerun single URL; never delete the repo) and
-  #62 (`unexpectedGitObject`: not corruption — fsck OK + HEAD==remote prove
-  it is upstream's own tree; do NOT re-download). Issue rows #61, #62, #63 added.
+**Error dictionary (#63).** A message→cause→action lookup grouped by stage
+(startup/environment, paths/routing, config, network/auth, clone/update,
+materialization/LFS/Xet, verification, locks/husks, logging/interrupt,
+packaging). Each row carries a Seen tag: observed (and where fixed),
+anticipated (not yet seen), or benign-by-design. Benign rows say "not a
+failure, do not fix it" so the table cannot talk you into deleting a good
+archive; anticipated rows are labelled not-yet-observed so it never claims a
+run that did not happen. Cross-linked from [Verdicts](#verdicts) and
+[Repair guidance](#repair); toc entry added.
 
-#### Changed
+The dictionary documents #61 (stale `index.lock`: confirm no git process,
+`rm` only that `.git/index.lock`, rerun single URL; never delete the repo) and
+#62 (`unexpectedGitObject`: not corruption — fsck OK + HEAD==remote prove
+it is upstream's own tree; do NOT re-download). Issue rows #61, #62, #63 added.
 
-- The per-item log label `kind=` is now `type=` in `add_item` and `process_item`
-  (2 sites). Internal `url_kind` / `it_kind` and every config key are unchanged; a
-  label rename never renames a key. The rename is length-preserving (4→4 chars,
-  2 occurrences), so the byte and line counts are unchanged from v0.1.6
-  (170,459 bytes / 4,811 newlines); the sha256 differs and is
-  `d8256775a546fad5605f1086b32d130ca2646b9ccd787e6517dd7206cfe35b16`. The v0.1.6 base
-  is `183f7f164bc5e729cd84b0b92419a8ea392d57b046bc6bd9c342316be0f8172e`.
-- The summary `settings:` line keeps the internal flag names (`github_pull=`,
-  `gitlab_mr=`); only the per-item log label changed. A log must stay comparable
-  across versions.
+Changed
 
-> **v0.1.9 correction (#68).** This entry originally published 170,464 bytes and a
-> v0.1.6 base of `6f99af8f1c7894d1e6177a051b57c6359596feb6c594e8c8c8d7be6cfa570f70`,
-> with the sha256 "recomputed at gate time" rather than pinned. Measured from the
-> tags: 170,459 bytes, and the v0.1.6 base is `183f7f16…`. The v0.1.6→v0.1.7 diff was
-> verified in v0.1.9 to be exactly the two label lines, so the length-preserving
-> claim is true; only the published figures were wrong. Both readings are recorded
-> and the tag-measured values are authoritative. "Recomputed at gate time" is not a
-> pin — v0.1.9 pins the hashes.
+The per-item log label `kind=` is now `type=` in `add_item` and `process_item`
+(2 sites). Internal `url_kind` / `it_kind` and every config key are unchanged; a
+label rename never renames a key. The rename is length-preserving (4→4 chars,
+2 occurrences), so the byte and line counts are unchanged from v0.1.6
+(170,459 bytes / 4,811 newlines); the sha256 differs and is
+`d8256775a546fad5605f1086b32d130ca2646b9ccd787e6517dd7206cfe35b16`. The v0.1.6 base
+is `183f7f164bc5e729cd84b0b92419a8ea392d57b046bc6bd9c342316be0f8172e`.
 
-#### Fixed
+The summary `settings:` line keeps the internal flag names (`github_pull=`,
+`gitlab_mr=`); only the per-item log label changed. A log must stay comparable
+across versions.
+
+**v0.1.9 correction (#68).** This entry originally published 170,464 bytes and a
+v0.1.6 base of `6f99af8f1c7894d1e6177a051b57c6359596feb6c594e8c8c8d7be6cfa570f70`,
+with the sha256 "recomputed at gate time" rather than pinned. Measured from the
+tags: 170,459 bytes, and the v0.1.6 base is `183f7f16…`. The v0.1.6→v0.1.7 diff was
+verified in v0.1.9 to be exactly the two label lines, so the length-preserving
+claim is true; only the published figures were wrong. Both readings are recorded
+and the tag-measured values are authoritative. "Recomputed at gate time" is not a
+pin — v0.1.9 pins the hashes.
+
+Fixed
 
 Nothing new. #61 and #62 remain open — they are documented in the dictionary
 with their manual remedy; the classifier changes that would name them instead
 of BAD are planned for 0.1.8. Until then they surface as BAD (fail-closed,
 never a false success).
 
-#### Kept
+Kept
 
 Everything else byte-for-byte v0.1.6 except the two label strings: every
 download behaviour, guard, verdict rule, redaction rule and read-only list; the
@@ -4769,18 +5118,20 @@ local assertions; decisions never savable; lock timing (acquired when the
 directory config is applied, idempotent re-acquire, held to exit, #52); the
 single apply-and-write point (`finalize_routing`, one `write_config` call site).
 
-#### Deferred / parked
+Deferred / parked
 
-- #61 / #62 classifiers → 0.1.8.
-- #21/#22/#24/#26/#39/#45 retargeted from 0.1.7 to 0.1.8 — this release shipped the
-  dictionary and the label rename instead, and nothing was dropped.
-  (Retargeted again to 0.1.9 in v0.1.8, which shipped the legacy history
-  expansion and closed #22; then to 0.1.10 in v0.1.9, which shipped the
-  nested-category, honest-exit, settings/help and GitHub-discovery change set.
-  #61/#62 are still open.)
-- #48 independent summary routing (planned); #51 per-root config (parked).
+#61 / #62 classifiers → 0.1.8.
 
-#### Docs
+#21/#22/#24/#26/#39/#45 retargeted from 0.1.7 to 0.1.8 — this release shipped the
+dictionary and the label rename instead, and nothing was dropped.
+(Retargeted again to 0.1.9 in v0.1.8, which shipped the legacy history
+expansion and closed #22; then to 0.1.10 in v0.1.9, which shipped the
+nested-category, honest-exit, settings/help and GitHub-discovery change set.
+#61/#62 are still open.)
+
+#48 independent summary routing (planned); #51 per-root config (parked).
+
+Docs
 
 Error dictionary section + toc entry + cross-links; issue rows #61–#63; feature
 rows (Error dictionary, `type=` label); planned rows for the #61/#62 classifiers;
@@ -4788,7 +5139,7 @@ Development hash note (recompute after the rename) and the new greps; gate-harne
 v0.1.7 note; two lessons (a label rename is not a key rename; a troubleshooting
 dictionary is documentation, not a verdict).
 
-#### Gate
+Gate
 
 `bash -n`; occurrence counts (one shebang anywhere, one `main "$@"`, zero `fi#!`,
 zero `set -x`, zero `opt_verify`, zero `ask_run_options`, zero `prompt_routing`,
@@ -4803,10 +5154,10 @@ unexpectedGitObject case matches the dictionary remedy; the three leak greps
 including the full-token grep (#12). Tag only after the gate passes;
 `git push --atomic origin main v0.1.7`.
 
-> **v0.1.9 correction (#68).** The figures above are the tag-measured values
-> (170,459 bytes, 184 functions), not the originally published 170,464 / 168.
+**v0.1.9 correction (#68).** The figures above are the tag-measured values
+(170,459 bytes, 184 functions), not the originally published 170,464 / 168.
 
-#### Status
+Status
 
 Gated and published.
 
@@ -4824,109 +5175,133 @@ No download behaviour changed. Cloning, updating, materialization, the four
 verification checks, the pointer scan, guards, verdicts and redaction are
 byte-for-byte v0.1.5. No config key changed, so no migration is needed.
 
-#### Added
+Added
 
-- **Diagnostics submenu (#57).** Hub `[5]`, review `[8]`: `[1]` show the overview
-  (cached hosts and tools, live directories panel), `[2]` refresh it, `[3]` why did
-  the last directory check fail? Refresh is labelled with its real side effects —
-  it re-runs the mandatory tool gate (a vanished tool ends the run, exit 3) and
-  re-registers the LFS/Xet filters, which on some builds writes global git config.
-  `[2]` now prints the refreshed snapshot instead of only saying "re-probed".
-- **Git references submenu.** Hub `[4]`, review `[4]`. One screen listing
-  `[1] Hugging Face - PR refs (pull request references)`,
-  `[2] GitHub - PR refs (pull request references)`,
-  `[3] GitLab - MR refs (merge request references)`, each with ON/OFF and
-  provenance. Each opens its own screen with `[0] back to git references`.
-- **Per-host checklist (#60).** `prompt_per_host` is a picker, not a gauntlet:
-  `[x]`/`[ ]` per known host with its current path and marker, `[1]`–`[6]` to open
-  one host. Before, reaching the sixth host meant pressing Enter five times.
-- **Clear a host.** The host screen gains `[2] clear it — use the default directory`.
-  Without it a host once routed could never return to the default.
-- **Grouped-host refusal (#55).** A host inside a multi-host slot is shown as
-  `(grouped in slot N)` and pressing it refuses to create a second slot, naming
-  the slot and pointing at custom host slots.
-- **Nested directory config.** `[1] download directory` and `[2] log directory`
-  open real submenus; `[8]` config file and `[9]` view/reset run-option defaults
-  stay at the parent. `[0]` names its real caller.
-- **`[Enter]` apply on every directory screen.** Directory config, download
-  directory, per-host directories, a single host, custom host slots and log
-  directory all offer the same `[Enter] apply this directory config`. It calls the
-  same `finalize_routing`, is idempotent, prints `DIRECTORY CONFIG CONFIRMED` and
-  unwinds to whoever opened directory config (`routing_apply_done`,
-  `apply_from_menu`, `routing_confirmed_block`).
-- **One live context line per menu (`context_line`).** `roots: default … | slots N | log <mode>`
-  with its marker, so the state that must agree with the markers is
-  never off-screen.
-- **`defaults` failure stage (#58).** `save_default` and `reset_all_defaults`
-  record it on a failed write, so diagnostics is no longer blind to a preference
-  that could not be persisted. The value stays this-run-only and the saved mirror
-  is untouched.
-- **`[0]` return from review (#53),** with an explicit discard notice in the label
-  and in the log: the prepared batch is discarded and nothing was downloaded.
-- **`---` group separators** inside prompts (24 of them), and every option list
-  vertical.
+**Diagnostics submenu (#57).** Hub `[5]`, review `[8]`: `[1]` show the overview
+(cached hosts and tools, live directories panel), `[2]` refresh it, `[3]` why did
+the last directory check fail? Refresh is labelled with its real side effects —
+it re-runs the mandatory tool gate (a vanished tool ends the run, exit 3) and
+re-registers the LFS/Xet filters, which on some builds writes global git config.
+`[2]` now prints the refreshed snapshot instead of only saying "re-probed".
 
-#### Changed
+**Git references submenu.** Hub `[4]`, review `[4]`. One screen listing
+`[1] Hugging Face - PR refs (pull request references)`,
+`[2] GitHub - PR refs (pull request references)`,
+`[3] GitLab - MR refs (merge request references)`, each with ON/OFF and
+provenance. Each opens its own screen with `[0] back to git references`.
 
-- Hub renumbered: `[Enter]`, `[1]` directory config, `[2]` verification,
-  `[3]` submodules, `[4]` git references, `---`, `[5]` diagnostics, `[q]`.
-- Review renumbered and its path block renamed to `📂 DOWNLOAD PREVIEW`:
-  `[1]`–`[4]` as the hub, `---`, `[5]` category, `[6]` input source, `[7]`
-  view/reset run-option defaults, `---`, `[8]` diagnostics, `[0]` return, `[q]`.
-  The settings table's row numbers now match the menu keys; the log row has no
-  key and points at `[1]` → `[2]`.
-- Input source (#56) renamed to `📥 INPUT SOURCE — what should passiveclone download?`;
-  the duplicate `[4] quit` is gone; `[0]` returns to the real caller via a
-  back-label argument; `[Enter]` is explicitly labelled as having no action.
-- Log screen flattened. Modes and reset on one screen: `[1]` default,
-  `[2]` single, `[3]` perslot, `[4]` reset, `[0]` back, `[q]`. It prints the
-  current mode with its marker and the deduplicated destinations for the routing
-  as it stands right now.
-- Overview on demand (#59). The full hosts/tools/directories overview prints
-  once at startup — it is the mandatory tool gate's evidence — and then in
-  diagnostics. It was ~75 lines above every menu, so each choice cost about three
-  screens of scroll, worse with nesting.
-- `explain_last_failure` renamed to "why did the last directory check fail?"
-  and given a how-to-use block stating its scope: directory checks and config
-  writes, not individual repositories.
-- Custom slots and the defaults view lose their duplicate `[Enter] back` /
-  `[0] back` pair; `[Enter]` either applies or is labelled "same as [0]".
-- Labels: hosts panel and ref screens say PR refs / MR refs; no directory
-  label carries a trailing slash, so a directory is spelled one way everywhere.
-  Every stale `[n]` hint swept — quit confirmation, finalize refusal, config
-  view, routing display, overview snapshot line, diagnosis.
+**Per-host checklist (#60).** `prompt_per_host` is a picker, not a gauntlet:
+`[x]`/`[ ]` per known host with its current path and marker, `[1]`–`[6]` to open
+one host. Before, reaching the sixth host meant pressing Enter five times.
 
-#### Removed
+**Clear a host.** The host screen gains `[2] clear it — use the default directory`.
+Without it a host once routed could never return to the default.
 
-- **`apply_log_routing` (#54).** A ~15-line partial copy of `finalize_routing`
-  that re-checked only log directories and skipped root validation, healing and
-  locking. It existed so review `[9]` could apply a log change immediately, and it
-  caused both #28 (moving the log onto itself) and #29 (writing the config after a
-  failed apply). v0.1.2 patched both instances; deleting the copy fixes the class.
-  `finalize_routing` is now the only apply-and-write path and `write_config` has
-  exactly one call site. The memory-rollback code goes with it, because nothing is
-  applied until finalize, which never writes on failure.
-- Review `[9]` log-location jump. Log routing is changed at directory config
-  `[2]` and is pending like every other routing change, applied at `[Enter]`.
-- The flat Download/Log groups in the directory menu, superseded by submenus.
+**Grouped-host refusal (#55).** A host inside a multi-host slot is shown as
+`(grouped in slot N)` and pressing it refuses to create a second slot, naming
+the slot and pointing at custom host slots.
 
-#### Fixed
+**Nested directory config.** `[1] download directory` and `[2] log directory`
+open real submenus; `[8]` config file and `[9]` view/reset run-option defaults
+stay at the parent. `[0]` names its real caller.
 
-- #53 — review had no return-to-main-menu, and leaving it discarded the
-  prepared batch with no notice.
-- #55 — typing a path for a host already inside a multi-host slot appended a
-  second slot; `root_for_host` returns the first match, so the new path was
-  silently ignored and one of the ten slots was burned.
-- #56 — duplicate action keys: `[4] quit` and `[q] quit` in the input menu with
-  no way back; `[Enter] back` and `[0] back` in custom slots and the defaults view.
-- #57 — diagnostics actions sat among settings, and refresh was unlabelled
-  despite re-running the tool gate and re-registering filters.
-- #58 — a failed preference write recorded no stage, so the diagnosis screen
-  could not explain it; and its name promised any "attempt".
-- #60 — the per-host screen asked all six hosts in sequence and offered no way
-  to clear one.
+**`[Enter]` apply on every directory screen.** Directory config, download
+directory, per-host directories, a single host, custom host slots and log
+directory all offer the same `[Enter] apply this directory config`. It calls the
+same `finalize_routing`, is idempotent, prints `DIRECTORY CONFIG CONFIRMED` and
+unwinds to whoever opened directory config (`routing_apply_done`,
+`apply_from_menu`, `routing_confirmed_block`).
 
-#### Kept
+**One live context line per menu (`context_line`).** `roots: default … | slots N | log <mode>`
+with its marker, so the state that must agree with the markers is
+never off-screen.
+
+**`defaults` failure stage (#58).** `save_default` and `reset_all_defaults`
+record it on a failed write, so diagnostics is no longer blind to a preference
+that could not be persisted. The value stays this-run-only and the saved mirror
+is untouched.
+
+**`[0]` return from review (#53),** with an explicit discard notice in the label
+and in the log: the prepared batch is discarded and nothing was downloaded.
+
+**`---` group separators** inside prompts (24 of them), and every option list
+vertical.
+
+Changed
+
+Hub renumbered: `[Enter]`, `[1]` directory config, `[2]` verification,
+`[3]` submodules, `[4]` git references, `---`, `[5]` diagnostics, `[q]`.
+
+Review renumbered and its path block renamed to `📂 DOWNLOAD PREVIEW`:
+`[1]`–`[4]` as the hub, `---`, `[5]` category, `[6]` input source, `[7]`
+view/reset run-option defaults, `---`, `[8]` diagnostics, `[0]` return, `[q]`.
+The settings table's row numbers now match the menu keys; the log row has no
+key and points at `[1]` → `[2]`.
+
+Input source (#56) renamed to `📥 INPUT SOURCE — what should passiveclone download?`;
+the duplicate `[4] quit` is gone; `[0]` returns to the real caller via a
+back-label argument; `[Enter]` is explicitly labelled as having no action.
+
+Log screen flattened. Modes and reset on one screen: `[1]` default,
+`[2]` single, `[3]` perslot, `[4]` reset, `[0]` back, `[q]`. It prints the
+current mode with its marker and the deduplicated destinations for the routing
+as it stands right now.
+
+Overview on demand (#59). The full hosts/tools/directories overview prints
+once at startup — it is the mandatory tool gate's evidence — and then in
+diagnostics. It was ~75 lines above every menu, so each choice cost about three
+screens of scroll, worse with nesting.
+
+`explain_last_failure` renamed to "why did the last directory check fail?"
+and given a how-to-use block stating its scope: directory checks and config
+writes, not individual repositories.
+
+Custom slots and the defaults view lose their duplicate `[Enter] back` /
+`[0] back` pair; `[Enter]` either applies or is labelled "same as [0]".
+
+Labels: hosts panel and ref screens say PR refs / MR refs; no directory
+label carries a trailing slash, so a directory is spelled one way everywhere.
+Every stale `[n]` hint swept — quit confirmation, finalize refusal, config
+view, routing display, overview snapshot line, diagnosis.
+
+Removed
+
+**`apply_log_routing` (#54).** A ~15-line partial copy of `finalize_routing`
+that re-checked only log directories and skipped root validation, healing and
+locking. It existed so review `[9]` could apply a log change immediately, and it
+caused both #28 (moving the log onto itself) and #29 (writing the config after a
+failed apply). v0.1.2 patched both instances; deleting the copy fixes the class.
+`finalize_routing` is now the only apply-and-write path and `write_config` has
+exactly one call site. The memory-rollback code goes with it, because nothing is
+applied until finalize, which never writes on failure.
+
+Review `[9]` log-location jump. Log routing is changed at directory config
+`[2]` and is pending like every other routing change, applied at `[Enter]`.
+
+The flat Download/Log groups in the directory menu, superseded by submenus.
+
+Fixed
+
+#53 — review had no return-to-main-menu, and leaving it discarded the
+prepared batch with no notice.
+
+#55 — typing a path for a host already inside a multi-host slot appended a
+second slot; `root_for_host` returns the first match, so the new path was
+silently ignored and one of the ten slots was burned.
+
+#56 — duplicate action keys: `[4] quit` and `[q] quit` in the input menu with
+no way back; `[Enter] back` and `[0] back` in custom slots and the defaults view.
+
+#57 — diagnostics actions sat among settings, and refresh was unlabelled
+despite re-running the tool gate and re-registering filters.
+
+#58 — a failed preference write recorded no stage, so the diagnosis screen
+could not explain it; and its name promised any "attempt".
+
+#60 — the per-host screen asked all six hosts in sequence and offered no way
+to clear one.
+
+Kept
 
 Every download behaviour, guard, verdict rule, redaction rule and read-only list.
 Finalize order unchanged: validate → heal → lock → place logs → persist. The four
@@ -4940,11 +5315,11 @@ All eight preference keys and every routing key are unchanged. The menu says
 summary still prints `github_pull=`. A label rename never renames a key, and a log
 must stay comparable across versions.
 
-> **v0.1.9 note.** The ninth preference, `default_exit_after_batch`, is added in
-> v0.1.9. It does not rename or migrate any v0.1.6 key; a missing key means
-> built-in, so an older config loads unchanged.
+**v0.1.9 note.** The ninth preference, `default_exit_after_batch`, is added in
+v0.1.9. It does not rename or migrate any v0.1.6 key; a missing key means
+built-in, so an older config loads unchanged.
 
-#### Docs
+Docs
 
 Issue rows #53–#60. #21/#22/#24/#26/#39/#45 retargeted from 0.1.6 to 0.1.7 — this
 release shipped a UI-only change set instead, and nothing was dropped. (Retargeted
@@ -4962,7 +5337,7 @@ apply-and-write point, reference material on demand while live state stays
 visible). Five lessons added. Gate harness gains the v0.1.6 cells; Development
 gains the new greps, the published hash and the enlarged function list.
 
-#### Gate
+Gate
 
 `bash -n` on the assembled file; occurrence counts (one shebang anywhere, one
 `main "$@"`, zero `fi#!`, zero `set -x`, zero `opt_verify`, zero `ask_run_options`,
@@ -4993,13 +5368,13 @@ Ctrl+C mid-download must not prompt; one real scratch clone plus an up-to-date
 rerun; a mounted-drive run; the three leak greps including the full-token grep
 (#12). Tag only after the gate passes; `git push --atomic origin main v0.1.6`.
 
-> **v0.1.9 correction (#68).** This entry originally published 168 functions,
-> 170,464 bytes and the base hash `6f99af8f…`. Measured from the tag: 184 functions,
-> 170,459 bytes, and the hash above. Both readings are recorded; the tag is
-> authoritative. There is no surviving record of what artifact produced the
-> published figures.
+**v0.1.9 correction (#68).** This entry originally published 168 functions,
+170,464 bytes and the base hash `6f99af8f…`. Measured from the tag: 184 functions,
+170,459 bytes, and the hash above. Both readings are recorded; the tag is
+authoritative. There is no surviving record of what artifact produced the
+published figures.
 
-#### Status
+Status
 
 Gated and published.
 <a id="v015"></a>
@@ -5015,95 +5390,115 @@ overhaul is planned for 0.1.6.
 No download behaviour changed. Cloning, updating, materialization, the four
 verification checks, guards and redaction are untouched.
 
-#### Added
+Added
 
-- **Hub main menu (#46).** The tool opens on one menu: `[Enter]` starts a batch,
-  `[1]` directory config, `[2]`–`[6]` the run-option screens, `[7]` refresh the
-  overview, `[8]` why did the last attempt fail?, `[q]` quit. After a batch it
-  returns to the hub instead of exiting, so a second batch in the same run is
-  one keystroke away.
-- **Cached overview.** Hosts and tools are probed once and cached, labelled
-  "overview snapshot checked at HH:MM"; `[7]` re-probes. The directories panel
-  renders live on every screen so its markers always match the menu. The whole
-  overview stays above every screen. (Changed in v0.1.6: printed once at startup
-  and then on demand in diagnostics — #59.)
-- **Directory config (#47)** replaces the routing prompt, split into a Download
-  group (`[1]` single, `[2]` per-host, `[3]` custom slots, `[4]` change default
-  for this run only, `[5]` reset) and a Log group (`[6]` log location, `[7]`
-  reset log), then `[8]` show config, `[9]` defaults, `[0]` back, `[q]` quit.
-  (Nested into real submenus in v0.1.6.)
-- **`(active)`** on the mode option that matches the current shape (#50),
-  derived by `routing_mode`: no slots → [1]; any slot with two or more hosts →
-  [3]; otherwise → [2]. `(this run only, will not be saved)` on `[4]`. Value
-  toggles keep ON/OFF + provenance; pure actions get nothing.
-- **One save-timing sentence per submenu (#49);** `<root>` placeholder labels;
-  `display_path` renders `~` on screen while canonical absolute paths stay in
-  code, config, locks and logs.
-- **`[0]` back in every submenu,** naming its real destination (hub, review, or
-  directory config) via a back-label argument.
-- **New verdict ENV-FAIL (4, exit 1) and status NOT-ATTEMPTED (exit 2).**
-  `failure_reason()` is the single place that words "environment, not corruption".
-- **`classify_local_io` (#43):** local EIO/EACCES/ENOENT/stale/read-only/
-  disconnected signatures → ENV-FAIL, consulted after access and before network,
-  excluding ssh `Permission denied (publickey/password)`.
-- **`root_alive` + per-target liveness (#42):** the root is re-checked before
-  every target (exists, dir, writable, mount point present, same device as
-  recorded at apply); a dead root stops the batch and marks the rest
-  NOT-ATTEMPTED.
-- **`write_report` writability check + state-dir fallback + relocation notice
-  (#44);** the body is staged to a temp file and copied, and mirrors are
-  writability-checked.
-- **Per-batch summary files:** `summary-<runid>-batch2.txt`, … so a second batch
-  never overwrites the first (`batch_seq`, `end_batch`).
-- **`log_run_plan`** emits the same RUN PLAN line without the old ask-everything
-  pass; `ensure_routing_applied` keeps the single write point.
+**Hub main menu (#46).** The tool opens on one menu: `[Enter]` starts a batch,
+`[1]` directory config, `[2]`–`[6]` the run-option screens, `[7]` refresh the
+overview, `[8]` why did the last attempt fail?, `[q]` quit. After a batch it
+returns to the hub instead of exiting, so a second batch in the same run is
+one keystroke away.
 
-> **v0.1.9 note.** The hub gains `[6]` settings and `[7]` help, appended after the
-> existing entries so no `[n]` hint moves. The post-batch behaviour becomes a
-> setting: exit is the new default, and continue restores the v0.1.5 hub return.
-> `end_batch` still writes the per-batch summary and accumulates `run_exit`; when
-> the preference says exit it calls `finish "$code"` instead of returning.
+**Cached overview.** Hosts and tools are probed once and cached, labelled
+"overview snapshot checked at HH:MM"; `[7]` re-probes. The directories panel
+renders live on every screen so its markers always match the menu. The whole
+overview stays above every screen. (Changed in v0.1.6: printed once at startup
+and then on demand in diagnostics — #59.)
 
-> **v0.2.0 note.** The hub gains `[8]` clone mode (archive / standard / shallow),
-> appended after `[7]` help so no `[n]` hint moves; review gains `[9]`. The
-> post-batch setting is unchanged.
+**Directory config (#47)** replaces the routing prompt, split into a Download
+group (`[1]` single, `[2]` per-host, `[3]` custom slots, `[4]` change default
+for this run only, `[5]` reset) and a Log group (`[6]` log location, `[7]`
+reset log), then `[8]` show config, `[9]` defaults, `[0]` back, `[q]` quit.
+(Nested into real submenus in v0.1.6.)
 
-#### Changed
+**`(active)`** on the mode option that matches the current shape (#50),
+derived by `routing_mode`: no slots → [1]; any slot with two or more hosts →
+[3]; otherwise → [2]. `(this run only, will not be saved)` on `[4]`. Value
+toggles keep ON/OFF + provenance; pure actions get nothing.
 
-- `ask_run_options` removed; the hub reaches each option screen individually.
-- `prompt_routing` renamed `prompt_directory_config`; the menu renumbered and
-  every stale `[n]` hint swept (config view, diagnosis, pending notice, quit
-  confirmation, finish, and the config-file header comment now say "directory
-  config menu").
-- Review shows the overview on entry; `[1]` is directory config; jumps return to
-  review; `[Enter]` re-applies pending directory config before starting; row 1
-  and expected paths render `~`.
-- `combine_verdict` severity is BAD > ENV-FAIL > UNKNOWN > NETWORK > OK.
-- Clone/update retry loops break on ENV-FAIL; materialization aborts on ENV-FAIL
-  with no retry and no fallback; a submodule ENV-FAIL aborts the item.
-- `main` opens the hub; the overview is built once via brace-group capture (the
-  mechanism that lets `check_tools` set its globals while its output is cached).
-- `run_batch`/`run_single` end with `end_batch` (return to hub) rather than
-  `finish`; empty/page/no-viable paths return to the menu instead of exiting.
+**One save-timing sentence per submenu (#49);** `<root>` placeholder labels;
+`display_path` renders `~` on screen while canonical absolute paths stay in
+code, config, locks and logs.
 
-#### Fixed
+**`[0]` back in every submenu,** naming its real destination (hub, review, or
+directory config) via a back-label argument.
 
-- **#41** — `save_default` captured `prev` in a same-line `local`
-  cross-reference. Bash expands all words before the builtin runs, so `set -u`
-  read an unbound `n` and killed the shell on SAVE; rollback would also restore
-  the wrong key. `prev` is now on its own line; rollback restores the correct
-  key and the this-run value is kept.
-- **#42** — the root was validated once at routing and never re-checked. After
-  the drive vanished, more targets were attempted against a dead path and
-  labelled BAD. Per-target liveness stops the batch; the rest are NOT-ATTEMPTED.
-- **#43** — local EIO/EACCES/ENOENT were classified BAD. A vanished disk is an
-  environment failure, not proven corruption; now ENV-FAIL, no retry.
-- **#44** — `write_report` swallowed its own mkdir failure and redirected into a
-  path that no longer existed, losing the summary; it only fell back when
-  `summary_file` was empty, not when it became unwritable. Now it verifies the
-  destination, falls back to the state dir, and announces the relocation.
+**New verdict ENV-FAIL (4, exit 1) and status NOT-ATTEMPTED (exit 2).**
+`failure_reason()` is the single place that words "environment, not corruption".
 
-#### Kept
+**`classify_local_io` (#43):** local EIO/EACCES/ENOENT/stale/read-only/
+disconnected signatures → ENV-FAIL, consulted after access and before network,
+excluding ssh `Permission denied (publickey/password)`.
+
+**`root_alive` + per-target liveness (#42):** the root is re-checked before
+every target (exists, dir, writable, mount point present, same device as
+recorded at apply); a dead root stops the batch and marks the rest
+NOT-ATTEMPTED.
+
+**`write_report` writability check + state-dir fallback + relocation notice
+(#44);** the body is staged to a temp file and copied, and mirrors are
+writability-checked.
+
+**Per-batch summary files:** `summary-<runid>-batch2.txt`, … so a second batch
+never overwrites the first (`batch_seq`, `end_batch`).
+
+**`log_run_plan`** emits the same RUN PLAN line without the old ask-everything
+pass; `ensure_routing_applied` keeps the single write point.
+
+**v0.1.9 note.** The hub gains `[6]` settings and `[7]` help, appended after the
+existing entries so no `[n]` hint moves. The post-batch behaviour becomes a
+setting: exit is the new default, and continue restores the v0.1.5 hub return.
+`end_batch` still writes the per-batch summary and accumulates `run_exit`; when
+the preference says exit it calls `finish "$code"` instead of returning.
+
+**v0.2.0 note.** The hub gains `[8]` clone mode (archive / standard / shallow),
+appended after `[7]` help so no `[n]` hint moves; review gains `[9]`. The
+post-batch setting is unchanged.
+
+Changed
+
+`ask_run_options` removed; the hub reaches each option screen individually.
+
+`prompt_routing` renamed `prompt_directory_config`; the menu renumbered and
+every stale `[n]` hint swept (config view, diagnosis, pending notice, quit
+confirmation, finish, and the config-file header comment now say "directory
+config menu").
+
+Review shows the overview on entry; `[1]` is directory config; jumps return to
+review; `[Enter]` re-applies pending directory config before starting; row 1
+and expected paths render `~`.
+
+`combine_verdict` severity is BAD > ENV-FAIL > UNKNOWN > NETWORK > OK.
+
+Clone/update retry loops break on ENV-FAIL; materialization aborts on ENV-FAIL
+with no retry and no fallback; a submodule ENV-FAIL aborts the item.
+
+`main` opens the hub; the overview is built once via brace-group capture (the
+mechanism that lets `check_tools` set its globals while its output is cached).
+
+`run_batch`/`run_single` end with `end_batch` (return to hub) rather than
+`finish`; empty/page/no-viable paths return to the menu instead of exiting.
+
+Fixed
+
+**#41** — `save_default` captured `prev` in a same-line `local`
+cross-reference. Bash expands all words before the builtin runs, so `set -u`
+read an unbound `n` and killed the shell on SAVE; rollback would also restore
+the wrong key. `prev` is now on its own line; rollback restores the correct
+key and the this-run value is kept.
+
+**#42** — the root was validated once at routing and never re-checked. After
+the drive vanished, more targets were attempted against a dead path and
+labelled BAD. Per-target liveness stops the batch; the rest are NOT-ATTEMPTED.
+
+**#43** — local EIO/EACCES/ENOENT were classified BAD. A vanished disk is an
+environment failure, not proven corruption; now ENV-FAIL, no retry.
+
+**#44** — `write_report` swallowed its own mkdir failure and redirected into a
+path that no longer existed, losing the summary; it only fell back when
+`summary_file` was empty, not when it became unwritable. Now it verifies the
+destination, falls back to the state dir, and announces the relocation.
+
+Kept
 
 Every download behaviour, guard, redaction rule and read-only list. Finalize
 order unchanged: validate → heal → lock → place logs → persist. Routing is
@@ -5114,23 +5509,27 @@ Decisions never savable: husk delete, pre-flight continue, review confirm,
 lock choice, quit confirmation. Lock timing: acquired at directory-config
 `[Enter]`, idempotent re-acquire, held to exit.
 
-#### Deferred / parked / known limit
+Deferred / parked / known limit
 
-- #48 independent summary routing (planned): giving the summary its own keys
-  would silently relocate summaries for `log_mode=single` users on first run.
-- #51 per-root config (parked): bootstrap paradox, fan-out ownership, a root
-  wipe erasing preferences, and machine-local paths on an external drive.
-- #52 (known limit): the root lock is held while idling at the hub.
-- #21/#22/#24/#26/#39 retargeted to 0.1.6; #45 stays 0.1.6. (Retargeted again to
-  0.1.7 in v0.1.6, which shipped a UI-only change set; then 0.1.8 in v0.1.7; then
-  0.1.9 in v0.1.8, which shipped the legacy history and closed #22; then 0.1.10 in
-  v0.1.9, which shipped the nested-category, honest-exit, settings/help and
-  GitHub-discovery change set instead.)
-- Stated limit: the local metadata assertions still report BAD if the disk
-  vanishes mid-verification (they discard stderr); the #42 gate prevents
-  reaching them on a dead root.
+#48 independent summary routing (planned): giving the summary its own keys
+would silently relocate summaries for `log_mode=single` users on first run.
 
-#### Docs
+#51 per-root config (parked): bootstrap paradox, fan-out ownership, a root
+wipe erasing preferences, and machine-local paths on an external drive.
+
+#52 (known limit): the root lock is held while idling at the hub.
+
+#21/#22/#24/#26/#39 retargeted to 0.1.6; #45 stays 0.1.6. (Retargeted again to
+0.1.7 in v0.1.6, which shipped a UI-only change set; then 0.1.8 in v0.1.7; then
+0.1.9 in v0.1.8, which shipped the legacy history and closed #22; then 0.1.10 in
+v0.1.9, which shipped the nested-category, honest-exit, settings/help and
+GitHub-discovery change set instead.)
+
+Stated limit: the local metadata assertions still report BAD if the disk
+vanishes mid-verification (they discard stderr); the #42 gate prevents
+reaching them on a dead root.
+
+Docs
 
 Issue rows #41–#52; retargets to 0.1.6. Prompt preview and Prompt 1 rewritten for
 the hub + directory config; Prompt 2 and Prompt 5 updated; verdict/exit table
@@ -5138,7 +5537,7 @@ gains ENV-FAIL and NOT-ATTEMPTED; Configuration updated for the new numbers and
 header; gate-harness gains the v0.1.5 cells; Development assembly now five parts
 with the new greps; new design rules and lessons.
 
-#### Gate
+Gate
 
 `bash -n`; occurrence counts (one shebang anywhere, one `main "$@"`, zero `fi#!`,
 zero `set -x`, zero `opt_verify`, zero `ask_run_options`, zero `prompt_routing`,
@@ -5155,7 +5554,7 @@ mounted-drive run; `q` with and without pending changes; Ctrl+C mid-download
 must not prompt; the three leak greps including the full-token grep (#12). Tag
 only after the gate passes; `git push --atomic origin main v0.1.5`.
 
-#### Status
+Status
 
 Gated and published.
 
@@ -5176,109 +5575,132 @@ always" (#35).
 No download behaviour changed. Cloning, updating, materialization, verdicts,
 guards and redaction are untouched.
 
-#### Added
+Added
 
-- **Four independent verification checks, all ON by default:** `opt_fsck`
-  (`git fsck --no-dangling --full`), `opt_lfs_fsck` (`git lfs fsck`),
-  `opt_submodule_fsck` (recursive submodule fsck), `opt_remote_head` (one live
-  `ls-remote`). One looping screen shows each check's state, its provenance and
-  its cost side by side, so the trade is visible where the decision is made.
-  `[1]`–`[4]` flip a check for this run, `[5]` all ON, `[6]` all OFF, `[7]` save
-  the current four as the default, `[Enter]` accept.
-- **Derived verification label:** `full (4/4)`, `quick (0/4)`, `custom (n/4)`.
-  Computed from the four flags by `verify_label`, never stored — the flags are the
-  single source of truth and an old log still explains itself.
-- **Local metadata assertions split out and made unconditional.** Shallow state,
-  HEAD resolvable and commit count are free and are where a SHALLOW archive is
-  caught, so they always run. Only the network comparison is toggleable; with
-  `remote_head` off, verification makes zero network calls.
-- **Saved run-option defaults — eight preference keys** (`default_fsck`,
-  `default_lfs_fsck`, `default_submodule_fsck`, `default_remote_head`,
-  `default_submodules`, `default_hf_pr_refs`, `default_github_pull_refs`,
-  `default_gitlab_mr_refs`) resolved in three layers: built-in → saved → this-run.
-  Each prompt shows which layer the current value came from: `[saved default]`,
-  `[built-in default]` or `[this run only]`.
-- **"and SAVE as default" on every applicable prompt.** `[1]`/`[2]` remain
-  this-run-only; `[3]`/`[4]` choose and persist in one keystroke. The three ref
-  switches are already per-host, so "pull refs off for GitHub" needs no new
-  scoping — just save it.
-- **Defaults view and reset at routing `[9]`** (`show_defaults`, `prompt_defaults`):
-  all eight preferences with their layer and a plain-language description, plus
-  reset-all-to-built-in. No file editing is ever required.
-- **`write_defaults`** — copies the routing lines verbatim from disk and
-  replaces only `default_*` lines, so a preference save can never persist a path
-  that did not pass validation (the lesson of #29, applied to a new door).
-- **Config write lock** (`config_lock_acquire` / `config_lock_release`) — a brief
-  `flock` on `~/.config/passiveclone/.config.lock` around read-modify-write, with a
-  10-second wait, so two concurrent instances saving preferences cannot erase each
-  other. Without `flock` the write proceeds unlocked and the log says so.
-- **`save_default` with rollback** — on a failed write the previous saved value is
-  restored in the mirror and the value stays this-run-only, so a marker never
-  claims `[saved default]` for something that is not on disk.
-- **`join_path`, and `canonical_path` moved to the top of the script** so the
-  env-derived paths (`builtin_download_dir`, `config_dir`, `state_root`, the temp
-  base) are canonicalized at assignment (#37).
-- **All-off warning, three times:** on the verification screen, in `verify_item`,
-  and as a `POINTER PROOF ONLY` line in the summary naming what was not examined.
-- **Granular SKIPPED:** each disabled check is named individually in
-  `SKIPPED, NOT VERIFIED`, distinct from the Xet case, which is a different reason
-  for the same word.
-- **`classify_network` learns git-lfs's 5xx wording:** `from HTTP 5xx`,
-  `fatal error: server error`, `failed to fetch some objects` (#38).
+**Four independent verification checks, all ON by default:** `opt_fsck`
+(`git fsck --no-dangling --full`), `opt_lfs_fsck` (`git lfs fsck`),
+`opt_submodule_fsck` (recursive submodule fsck), `opt_remote_head` (one live
+`ls-remote`). One looping screen shows each check's state, its provenance and
+its cost side by side, so the trade is visible where the decision is made.
+`[1]`–`[4]` flip a check for this run, `[5]` all ON, `[6]` all OFF, `[7]` save
+the current four as the default, `[Enter]` accept.
 
-> **v0.1.9 note.** A ninth preference, `default_exit_after_batch`, is added in
-> v0.1.9. The eight keys above are unchanged; a missing key means built-in, so an
-> older config loads unchanged. The new key controls whether the process exits
-> after a batch or returns to the hub.
+**Derived verification label:** `full (4/4)`, `quick (0/4)`, `custom (n/4)`.
+Computed from the four flags by `verify_label`, never stored — the flags are the
+single source of truth and an old log still explains itself.
 
-> **v0.2.0 note.** A tenth preference, `default_clone_mode`, is added in v0.2.0 —
-> the first string-valued one (`archive|standard|shallow`, built-in `archive`),
-> with its own validation branch and a wider display column. The eight keys above
-> and the ninth are unchanged; a missing key means built-in, so an older config
-> loads unchanged.
+**Local metadata assertions split out and made unconditional.** Shallow state,
+HEAD resolvable and commit count are free and are where a SHALLOW archive is
+caught, so they always run. Only the network comparison is toggleable; with
+`remote_head` off, verification makes zero network calls.
 
-#### Changed
+**Saved run-option defaults — eight preference keys** (`default_fsck`,
+`default_lfs_fsck`, `default_submodule_fsck`, `default_remote_head`,
+`default_submodules`, `default_hf_pr_refs`, `default_github_pull_refs`,
+`default_gitlab_mr_refs`) resolved in three layers: built-in → saved → this-run.
+Each prompt shows which layer the current value came from: `[saved default]`,
+`[built-in default]` or `[this run only]`.
 
-- `opt_verify` removed entirely. The four flags are the only verification
-  state; nothing reads a mode string any more.
-- The submodules and three extra-ref prompts gain `[3]`/`[4]` save variants and
-  display their provenance marker next to the current value.
-- The run plan, `process_item`'s run-options line and the summary `settings:` line
-  carry the derived label plus all eight flags, and a line stating whether the
-  values came from saved defaults or were built-in/this-run.
-- Review row 2 shows the derived label. When any check is off, a per-flag line
-  follows the table; when all four are off, an explicit warning does. `[2]` opens
-  the same four-check screen.
-- `write_config` also takes the config lock and re-emits the `default_*` block, so
-  a routing save cannot drop the preferences.
-- `load_config` parses `default_*` against the whitelist with `true|false`
-  validation. A bad value is ignored with a warning and the built-in is used; a
-  missing key means built-in, so an older config loads unchanged.
-- `routing_marker` now keys off `saved_download_dir` emptiness rather than
-  `config_present`, so a defaults-only config file does not mislabel the built-in
-  root as `[NOT SAVED]`.
-- `show_routing`, the directories panel and `show_config_file` all report whether
-  run-option defaults are saved, and document the `default_*` family.
-- `init_logging` and `adopt_orphan_paths` use the canonical env-derived roots.
+**"and SAVE as default" on every applicable prompt.** `[1]`/`[2]` remain
+this-run-only; `[3]`/`[4]` choose and persist in one keystroke. The three ref
+switches are already per-host, so "pull refs off for GitHub" needs no new
+scoping — just save it.
 
-#### Fixed
+**Defaults view and reset at routing `[9]`** (`show_defaults`, `prompt_defaults`):
+all eight preferences with their layer and a plain-language description, plus
+reset-all-to-built-in. No file editing is ever required.
 
-- **#36 — verification granularity.** One switch for four checks whose costs
-  differ by three orders of magnitude. Split; each is independently toggleable
-  and savable, and the cheap history proof survives turning off the expensive
-  payload re-hash.
-- **#35 — no way to remember a run option.** Eight preferences now persist, with
-  visible provenance, an immediate truthful write, a view and a reset.
-- **#37 — env-derived paths were joined raw.** A trailing slash in `HOME`,
-  `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `TMPDIR` still produced `//` after #25.
-  Canonicalized at assignment, completing the single-source-of-truth rule.
-- **#38 — a CDN outage was mislabelled.** git-lfs prints
-  `Fatal error: Server error … from HTTP 502`; none of the old patterns matched,
-  so a 5xx that defeated every materialization strategy would have been reported
-  BAD rather than NETWORK-SKIP. Fail-closed, so never a false success — but a
-  wrong diagnosis that blamed the archive instead of the server.
+**`write_defaults`** — copies the routing lines verbatim from disk and
+replaces only `default_*` lines, so a preference save can never persist a path
+that did not pass validation (the lesson of #29, applied to a new door).
 
-#### Kept
+**Config write lock** (`config_lock_acquire` / `config_lock_release`) — a brief
+`flock` on `~/.config/passiveclone/.config.lock` around read-modify-write, with a
+10-second wait, so two concurrent instances saving preferences cannot erase each
+other. Without `flock` the write proceeds unlocked and the log says so.
+
+**`save_default` with rollback** — on a failed write the previous saved value is
+restored in the mirror and the value stays this-run-only, so a marker never
+claims `[saved default]` for something that is not on disk.
+
+**`join_path`, and `canonical_path` moved to the top of the script** so the
+env-derived paths (`builtin_download_dir`, `config_dir`, `state_root`, the temp
+base) are canonicalized at assignment (#37).
+
+**All-off warning, three times:** on the verification screen, in `verify_item`,
+and as a `POINTER PROOF ONLY` line in the summary naming what was not examined.
+
+**Granular SKIPPED:** each disabled check is named individually in
+`SKIPPED, NOT VERIFIED`, distinct from the Xet case, which is a different reason
+for the same word.
+
+**`classify_network` learns git-lfs's 5xx wording:** `from HTTP 5xx`,
+`fatal error: server error`, `failed to fetch some objects` (#38).
+
+**v0.1.9 note.** A ninth preference, `default_exit_after_batch`, is added in
+v0.1.9. The eight keys above are unchanged; a missing key means built-in, so an
+older config loads unchanged. The new key controls whether the process exits
+after a batch or returns to the hub.
+
+**v0.2.0 note.** A tenth preference, `default_clone_mode`, is added in v0.2.0 —
+the first string-valued one (`archive|standard|shallow`, built-in `archive`),
+with its own validation branch and a wider display column. The eight keys above
+and the ninth are unchanged; a missing key means built-in, so an older config
+loads unchanged.
+
+Changed
+
+`opt_verify` removed entirely. The four flags are the only verification
+state; nothing reads a mode string any more.
+
+The submodules and three extra-ref prompts gain `[3]`/`[4]` save variants and
+display their provenance marker next to the current value.
+
+The run plan, `process_item`'s run-options line and the summary `settings:` line
+carry the derived label plus all eight flags, and a line stating whether the
+values came from saved defaults or were built-in/this-run.
+
+Review row 2 shows the derived label. When any check is off, a per-flag line
+follows the table; when all four are off, an explicit warning does. `[2]` opens
+the same four-check screen.
+
+`write_config` also takes the config lock and re-emits the `default_*` block, so
+a routing save cannot drop the preferences.
+
+`load_config` parses `default_*` against the whitelist with `true|false`
+validation. A bad value is ignored with a warning and the built-in is used; a
+missing key means built-in, so an older config loads unchanged.
+
+`routing_marker` now keys off `saved_download_dir` emptiness rather than
+`config_present`, so a defaults-only config file does not mislabel the built-in
+root as `[NOT SAVED]`.
+
+`show_routing`, the directories panel and `show_config_file` all report whether
+run-option defaults are saved, and document the `default_*` family.
+
+`init_logging` and `adopt_orphan_paths` use the canonical env-derived roots.
+
+Fixed
+
+**#36 — verification granularity.** One switch for four checks whose costs
+differ by three orders of magnitude. Split; each is independently toggleable
+and savable, and the cheap history proof survives turning off the expensive
+payload re-hash.
+
+**#35 — no way to remember a run option.** Eight preferences now persist, with
+visible provenance, an immediate truthful write, a view and a reset.
+
+**#37 — env-derived paths were joined raw.** A trailing slash in `HOME`,
+`XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `TMPDIR` still produced `//` after #25.
+Canonicalized at assignment, completing the single-source-of-truth rule.
+
+**#38 — a CDN outage was mislabelled.** git-lfs prints
+`Fatal error: Server error … from HTTP 502`; none of the old patterns matched,
+so a 5xx that defeated every materialization strategy would have been reported
+BAD rather than NETWORK-SKIP. Fail-closed, so never a false success — but a
+wrong diagnosis that blamed the archive instead of the server.
+
+Kept
 
 Every download behaviour: smudge-off first clone on every host, full-history
 fetch, unshallow repair, discovered default branch, HF `--mixed` vs generic
@@ -5292,7 +5714,7 @@ redaction rule, read-only list, `q`-quits-everywhere behaviour,
 emoji-never-in-cells rule, and no-auto-delete except the user-elected husk delete.
 Decisions are still never savable.
 
-#### Won't do
+Won't do
 
 Saving a decision as a default. "Always delete the husk", "always continue
 past refused links", "always start without review" would each put an asterisk
@@ -5300,7 +5722,7 @@ on a rule that is currently clean. Preferences only (#35). Per-root option
 defaults remain parked, not rejected: a fan-out run asks the questions once but
 may write to several roots, so whose defaults win is unresolved.
 
-#### Docs
+Docs
 
 Issue rows #35–#38 added; #21, #22, #24, #26 and #39 retargeted to 0.1.5.
 Prompt preview and Prompt 2 rewritten for the four-check screen and the
@@ -5313,7 +5735,7 @@ extended; five lessons added. Known limits: all-four-off is allowed but loud;
 defaults are global, not per-root; both locks need `flock`. Development gains the
 mandatory assembly-verification step.
 
-#### Gate
+Gate
 
 `bash -n`; occurrence counts (one shebang anywhere, one `main "$@"`, zero `fi#!`,
 one definition per key function, no `opt_verify` remaining); byte/line sanity; the
@@ -5333,13 +5755,13 @@ without pending routing changes; Ctrl+C mid-download must not prompt; one clone
 plus an up-to-date rerun with `lfs_fsck` off then on; the three leak greps. Tag
 only after the gate passes; `git push --atomic origin main v0.1.4`.
 
-#### Deferred to 0.1.5 (retargeted to 0.1.6 in v0.1.5, then 0.1.7 in v0.1.6, then 0.1.8 in v0.1.7, then 0.1.9 in v0.1.8 — except #22, which v0.1.8 shipped; then 0.1.10 in v0.1.9, which shipped the nested-category, honest-exit, settings/help and GitHub-discovery change set instead)
+Deferred to 0.1.5 (retargeted to 0.1.6 in v0.1.5, then 0.1.7 in v0.1.6, then 0.1.8 in v0.1.7, then 0.1.9 in v0.1.8 — except #22, which v0.1.8 shipped; then 0.1.10 in v0.1.9, which shipped the nested-category, honest-exit, settings/help and GitHub-discovery change set instead)
 
 Mountedness proof + `/run/media` label requirement (#26), permanent derivation
 and v0.1.4 cells in `passiveclone-gate.sh` (#24), readable 5xx failure lines
 (#39), the clone progress bar (#21) and the legacy changelog expansion (#22).
 
-#### Status
+Status
 
 Gated and published.
 
@@ -5349,21 +5771,22 @@ Gated and published.
 A packaging fix, not a feature release. v0.1.2's published file could not run.
 This release ships the intended v0.1.2 content as one copy, unchanged.
 
-#### Fixed
+Fixed
 
-- **#40** — the published artifact was the whole script concatenated ~13 times
-  (1.8 MB instead of ~100 KB). The seams read `fi#!/usr/bin/env bash` with no
-  newline between copies. In bash a `#` only starts a comment when it begins a
-  word, so `fi#!/usr/bin/env` was a single ordinary word, not the reserved word
-  `fi`; the `if` never closed and `bash -n` failed with
-  `syntax error: unexpected end of file`. The file was not merely bloated — it
-  would not parse.
-- The gate had been run on the fragments, not the assembled file. Worse, the
-  static check as written was fooled: `grep -c '^#'` returned 1 on the broken
-  file, because every seam shebang sat mid-line. `grep -c 'main "\$@"'` returned
-  13 and `bash -n` failed outright — either would have caught it.
+**#40** — the published artifact was the whole script concatenated ~13 times
+(1.8 MB instead of ~100 KB). The seams read `fi#!/usr/bin/env bash` with no
+newline between copies. In bash a `#` only starts a comment when it begins a
+word, so `fi#!/usr/bin/env` was a single ordinary word, not the reserved word
+`fi`; the `if` never closed and `bash -n` failed with
+`syntax error: unexpected end of file`. The file was not merely bloated — it
+would not parse.
 
-#### Changed
+The gate had been run on the fragments, not the assembled file. Worse, the
+static check as written was fooled: `grep -c '^#'` returned 1 on the broken
+file, because every seam shebang sat mid-line. `grep -c 'main "\$@"'` returned
+13 and `bash -n` failed outright — either would have caught it.
+
+Changed
 
 Nothing in the code. The script is byte-for-byte the intended v0.1.2 content:
 routing state markers, `[7]` config view, `[8]` failure diagnosis,
@@ -5377,12 +5800,12 @@ local tag on a normal fetch, so everyone who already downloaded would keep the
 broken copy in silence. A new tag is the only option that signals the change.
 The no-retag rule is intact; this is a corrective release, not an exception.
 
-#### Kept
+Kept
 
 Every behaviour, guard, verdict and log line of v0.1.2. No feature was added,
 removed or altered by this release.
 
-#### Docs
+Docs
 
 Issue #40 records the concatenation, the `fi#!` seam, why the file could not
 parse, and why the line-anchored count missed it. A warning was added to the
@@ -5391,7 +5814,7 @@ gains the mandatory assembly verification step: assemble, `bash -n`, count
 occurrences anywhere, count function definitions, bound the size — in that order,
 before any tag. One lesson added: a line-anchored count is not a duplication check.
 
-#### Gate
+Gate
 
 `bash -n` on the assembled file; one shebang occurrence counted anywhere; one
 `main "$@"`; zero `fi#!` seams; one definition of each key function; byte/line
@@ -5401,7 +5824,7 @@ sanity against the expected single-copy size; the v0.1.2 targeted cells
 the three leak greps. Tag only after the gate passes;
 `git push --atomic origin main v0.1.3`.
 
-#### Deferred
+Deferred
 
 The feature set originally planned for 0.1.3 (saved run-option defaults and the
 verification split) moved to v0.1.4; the cosmetic and documentation items
@@ -5409,16 +5832,17 @@ moved to 0.1.5. Nothing was dropped. The still-open items from those later
 plans were retargeted again through 0.1.6, 0.1.7, 0.1.8 and 0.1.9; #22 shipped
 in v0.1.8, and the remainder retargeted to 0.1.10 in v0.1.9.
 
-#### Status
+Status
 
 Gated and published.
+
 <a id="v012"></a>
 ### v0.1.2 — 2026-12-16 · the config you can see
 
-> ⚠️ The file published under this tag was malformed — the whole script
-> concatenated ~13 times, which would not parse (#40). The code described below
-> is correct, but download v0.1.3 or later to get it in runnable form. The
-> tag was deliberately left in place rather than moved.
+⚠️ The file published under this tag was malformed — the whole script
+concatenated ~13 times, which would not parse (#40). The code described below
+is correct, but download v0.1.3 or later to get it in runnable form. The
+tag was deliberately left in place rather than moved.
 
 v0.1.1 fixed the mount-point arithmetic. This release fixes what that bug
 exposed: the saved configuration was invisible, the menu promised "saved" before
@@ -5429,83 +5853,99 @@ The governing principle added here: treat the user as if they know nothing. No
 answer may be "edit the file" or "delete the file"; every state must be reachable,
 explainable and reversible from the prompts alone.
 
-#### Added
+Added
 
-- **Routing state markers.** Every line of the routing display now carries
-  `[saved]`, `[NOT SAVED]`, `[this run only]` or `[built-in default]`, computed
-  against a mirror of what is actually on disk (`remember_saved_routing`,
-  `routing_marker`, `slot_saved`). The header names the config path, or says it
-  does not exist yet and where it will be created. An unsaved-changes warning
-  appears whenever something is pending.
-- **`[7]` show the saved config file.** Prints the path, the numbered contents,
-  and a plain-language legend for every key; with no file it explains that
-  nothing has been saved yet and that `[Enter]` creates it. It also states that
-  the file is machine-local and that other users never see your paths.
-- **`[8]` why did the last attempt fail?** `finalize_routing` now records the
-  failing stage (`validate` / `layout` / `lock` / `logdir` / `config`) and root.
-  `[8]` prints them and re-runs the same read-only checks live — it creates
-  nothing. If the cause was fixed in the meantime it reports that the root passes
-  now and to press `[Enter]`. The diagnosis doubles as a re-check button.
-- **Save-or-discard on quit.** `q` asks first only when routing changes are
-  unsaved: `[Enter]` quit without saving, `[1]` save first then quit, `[2]` go
-  back to what you were doing, `[q]` quit without saving. `[1]` runs the full
-  check-and-build sequence before writing. If it fails, the reason is announced
-  and a second ask offers `[1]` return to the routing menu or `[Enter]` / `[q]` quit
-  anyway. A one-shot guard makes any nested `q` quit immediately, so the
-  confirmation can never recurse. Ctrl+C and EOF are never delayed by a prompt.
-- **Discard notice on every exit.** `finish` and the summary footer state when
-  unsaved routing changes were discarded and name the config file that was not
-  written.
-- **Config provenance header.** `write_config` writes a comment block: what wrote
-  it, the build id, the timestamp, a legend for every key, the machine-local
-  notice, and the fact that a save regenerates the file. `load_config` already
-  ignored `#` lines, so this is backward compatible.
-- **Drop warnings.** `load_config` counts comment lines and unknown keys and warns
-  that a save will not preserve them, instead of destroying them silently.
-- **`canonical_path` + `normalize_routing`.** Textual canonicalization (collapse
-  `//`, strip trailing `/`) applied at the two points where the table becomes
-  real: the end of `load_config` and the start of `finalize_routing` (and
-  `apply_log_routing` — removed in v0.1.6, #54). It deliberately does not resolve
-  `.` or `..`, so traversal still reaches the validator and is refused.
-- **`pending_notice`** after every mutating routing choice, stating that the
-  change is pending and what saves or discards it.
+**Routing state markers.** Every line of the routing display now carries
+`[saved]`, `[NOT SAVED]`, `[this run only]` or `[built-in default]`, computed
+against a mirror of what is actually on disk (`remember_saved_routing`,
+`routing_marker`, `slot_saved`). The header names the config path, or says it
+does not exist yet and where it will be created. An unsaved-changes warning
+appears whenever something is pending.
 
-#### Changed
+**`[7]` show the saved config file.** Prints the path, the numbered contents,
+and a plain-language legend for every key; with no file it explains that
+nothing has been saved yet and that `[Enter]` creates it. It also states that
+the file is machine-local and that other users never see your paths.
 
-- **Truthful labels.** `[1]` / `[2]` now read "saved when you press `[Enter]`",
-  `[4]` reads "never saved", `[6]` reads "reset to the built-in default", and
-  `[Enter]` names the whole sequence including SAVE.
-- `prompt_routing` no longer clears the pending flag on entry, so arriving from
-  review `[1]` preserves an unsaved change instead of silently reclassifying it.
-- `[4]` sets an explicit session-only flag, so "this run only" is distinguishable
-  from "saved" in the display instead of looking identical.
-- Review row 1 shows `[NOT SAVED]` when routing changes are pending.
-- `place_log` reports whether it moved the log, re-attached it where it already
-  was, or relocated it from a previous root (naming that root, because earlier log
-  lines point there).
+**`[8]` why did the last attempt fail?** `finalize_routing` now records the
+failing stage (`validate` / `layout` / `lock` / `logdir` / `config`) and root.
+`[8]` prints them and re-runs the same read-only checks live — it creates
+nothing. If the cause was fixed in the meantime it reports that the root passes
+now and to press `[Enter]`. The diagnosis doubles as a re-check button.
 
-#### Fixed
+**Save-or-discard on quit.** `q` asks first only when routing changes are
+unsaved: `[Enter]` quit without saving, `[1]` save first then quit, `[2]` go
+back to what you were doing, `[q]` quit without saving. `[1]` runs the full
+check-and-build sequence before writing. If it fails, the reason is announced
+and a second ask offers `[1]` return to the routing menu or `[Enter]` / `[q]` quit
+anyway. A one-shot guard makes any nested `q` quit immediately, so the
+confirmation can never recurse. Ctrl+C and EOF are never delayed by a prompt.
 
-- **#28** — `place_log` was not idempotent. It moved the log onto itself on
-  re-entry; GNU `mv` refuses that with exit 1, so review `[1]` → `[Enter]` looped
-  back to the routing menu forever and review `[9]` always printed "log location
-  not applied". A same-path guard makes re-entry a reported no-op.
-- **#29** — review `[9]` persisted a change that had failed to apply. It called
-  `write_config` regardless of `apply_log_routing`'s result — an accidental
-  force-save. It now writes only on success and restores the previous log mode
-  and directory in memory on failure. A failed `write_config` leaves the
-  pending flag set, so the quit prompt still knows something is unsaved.
-  (The whole second apply path was removed in v0.1.6 — #54.)
-- **#25** — one directory typed two ways became two roots. Paths were stored as
-  typed, so `/x` and `/x/` were distinct to `unique_roots`, and two `flock` opens
-  of the same lock file contend even inside one process — the run would be shown
-  its own PID as the owner. Canonicalization makes it one root and one lock.
-- **#27 / #33** — invisible state and silent discard. Covered by the markers,
-  labels, quit prompt and discard notice above.
-- **#30** — the config was anonymous and lossy. No header, no provenance, and
-  hand-added comments vanished on the next save with no warning.
+**Discard notice on every exit.** `finish` and the summary footer state when
+unsaved routing changes were discarded and name the config file that was not
+written.
 
-#### Won't do
+**Config provenance header.** `write_config` writes a comment block: what wrote
+it, the build id, the timestamp, a legend for every key, the machine-local
+notice, and the fact that a save regenerates the file. `load_config` already
+ignored `#` lines, so this is backward compatible.
+
+**Drop warnings.** `load_config` counts comment lines and unknown keys and warns
+that a save will not preserve them, instead of destroying them silently.
+
+**`canonical_path` + `normalize_routing`.** Textual canonicalization (collapse
+`//`, strip trailing `/`) applied at the two points where the table becomes
+real: the end of `load_config` and the start of `finalize_routing` (and
+`apply_log_routing` — removed in v0.1.6, #54). It deliberately does not resolve
+`.` or `..`, so traversal still reaches the validator and is refused.
+
+**`pending_notice`** after every mutating routing choice, stating that the
+change is pending and what saves or discards it.
+
+Changed
+
+**Truthful labels.** `[1]` / `[2]` now read "saved when you press `[Enter]`",
+`[4]` reads "never saved", `[6]` reads "reset to the built-in default", and
+`[Enter]` names the whole sequence including SAVE.
+
+`prompt_routing` no longer clears the pending flag on entry, so arriving from
+review `[1]` preserves an unsaved change instead of silently reclassifying it.
+
+`[4]` sets an explicit session-only flag, so "this run only" is distinguishable
+from "saved" in the display instead of looking identical.
+
+Review row 1 shows `[NOT SAVED]` when routing changes are pending.
+
+`place_log` reports whether it moved the log, re-attached it where it already
+was, or relocated it from a previous root (naming that root, because earlier log
+lines point there).
+
+Fixed
+
+**#28** — `place_log` was not idempotent. It moved the log onto itself on
+re-entry; GNU `mv` refuses that with exit 1, so review `[1]` → `[Enter]` looped
+back to the routing menu forever and review `[9]` always printed "log location
+not applied". A same-path guard makes re-entry a reported no-op.
+
+**#29** — review `[9]` persisted a change that had failed to apply. It called
+`write_config` regardless of `apply_log_routing`'s result — an accidental
+force-save. It now writes only on success and restores the previous log mode
+and directory in memory on failure. A failed `write_config` leaves the
+pending flag set, so the quit prompt still knows something is unsaved.
+(The whole second apply path was removed in v0.1.6 — #54.)
+
+**#25** — one directory typed two ways became two roots. Paths were stored as
+typed, so `/x` and `/x/` were distinct to `unique_roots`, and two `flock` opens
+of the same lock file contend even inside one process — the run would be shown
+its own PID as the owner. Canonicalization makes it one root and one lock.
+
+**#27 / #33** — invisible state and silent discard. Covered by the markers,
+labels, quit prompt and discard notice above.
+
+**#30** — the config was anonymous and lossy. No header, no provenance, and
+hand-added comments vanished on the next save with no warning.
+
+Won't do
 
 **#34** — an explicit "save anyway" for a routing that fails validation.
 Considered and rejected. It would put an asterisk on the one rule that is
@@ -5516,7 +5956,7 @@ mount it and press `[Enter]`, and by `[6]`, which resets from the menu. Removing
 #29's accidental force-save and refusing to add a deliberate one is one coherent
 decision.
 
-#### Kept
+Kept
 
 Every download behaviour, verdict, guard order, redaction rule and log line
 outside the routing/config area. The finalize order is unchanged:
@@ -5527,7 +5967,7 @@ can now be saved as defaults — preferences only, never decisions.) No
 auto-deletion except the user-elected husk delete; read-only lists; `q` means quit
 everywhere; emoji never inside table cells; nothing written beside the script.
 
-#### Docs
+Docs
 
 Issue rows #23–#34 added; #21/#22 retargeted to 0.1.3 (later moved to 0.1.5).
 Status section simplified. Prompt preview and Prompt 1 rewritten for the new
@@ -5537,7 +5977,7 @@ Six lessons added, including the off-by-N and the accidental force-save. Known
 limits: mountedness-vs-existence and tmpfs, config regeneration, machine-local
 config. The trailing-slash limit is removed because it is fixed.
 
-#### Gate
+Gate
 
 `bash -n`; static checks (single shebang, single `main "$@"`, no `set -x`); the
 scratch harness; targeted cells for `mount_point_of` across all prefixes,
@@ -5554,7 +5994,7 @@ plus an up-to-date rerun; the three leak greps.
 The gate was run on the fragments, not on the assembled file — which is how the
 malformed artifact shipped (#40). v0.1.3 makes assembly verification mandatory.
 
-#### Deferred
+Deferred
 
 Mountedness proof + `/run/media` label requirement (#26), permanent derivation
 cells in `passiveclone-gate.sh` (#24), the clone progress bar (#21) and the legacy
@@ -5563,7 +6003,7 @@ v0.1.8. The still-open items were retargeted again through 0.1.6, 0.1.7, 0.1.8 a
 0.1.9, then to 0.1.10 in v0.1.9. #24 now also depends on #74: the permanent harness
 file itself was never committed, so building it precedes folding cells into it.
 
-#### Status
+Status
 
 Code gated; published artifact malformed — use v0.1.3 or later.
 
@@ -5575,38 +6015,41 @@ A one-line bugfix release. On a systemd desktop, external drives mount under
 wrong, so the two-disk workflow (GitHub on the internal disk, Hugging Face on the
 external drive) was refused at the routing prompt even with the drive mounted.
 
-#### Fixed
+Fixed
 
-- `mount_point_of` derived `/run/media/run/media` for every `/run/media` path.
-  The branch hardcoded the `/run/media/` prefix but reused the array indices of
-  the `/media` branch. `IFS='/' read -r -a c` keeps the leading empty field, so
-  for `/run/media/<user>/<label>/<sub>` the elements are
-  `c[0]="" c[1]=run c[2]=media c[3]=<user> c[4]=<label> c[5]=<sub>`: the printed
-  mount point was built from `run` and `media` instead of the user and label.
-  The branch now uses `c[3]` / `c[4]` with a `${#c[@]} -ge 5` field-count guard, so
-  `/run/media/<user>/<label>/<sub>` resolves to `/run/media/<user>/<label>`, and
-  the mount point itself resolves to itself. A path with no label falls back to
-  the unchanged path, exactly as before.
-- The refusal hit existing directories too, not just creation. `validate_path_common`
-  runs the mount check for every `/media`, `/mnt` and `/run/media` path, present or
-  absent, so a mounted, writable, already-populated external drive was refused with
-  "the mount point is missing" — a diagnosis that blamed the machine for the
-  guard's own arithmetic.
-- Suggestions and `mkdir` advice for `/run/media` were unreachable.
-  `suggest_download_dirs` uses the same derivation: the advice loop skipped every
-  candidate whose mount point did not exist, and the validated-alternatives loop
-  refused them all. Both work again with no change to that function — one
-  derivation, one fix, three call sites healed.
-- `/media/<label>` and `/mnt/<label>` were correct and are untouched. Their
-  `'/%s/%s'` format string already consumes the `media`/`mnt` component, which is
-  why the copied indices happened to work there and nowhere else.
+`mount_point_of` derived `/run/media/run/media` for every `/run/media` path.
+The branch hardcoded the `/run/media/` prefix but reused the array indices of
+the `/media` branch. `IFS='/' read -r -a c` keeps the leading empty field, so
+for `/run/media/<user>/<label>/<sub>` the elements are
+`c[0]="" c[1]=run c[2]=media c[3]=<user> c[4]=<label> c[5]=<sub>`: the printed
+mount point was built from `run` and `media` instead of the user and label.
+The branch now uses `c[3]` / `c[4]` with a `${#c[@]} -ge 5` field-count guard, so
+`/run/media/<user>/<label>/<sub>` resolves to `/run/media/<user>/<label>`, and
+the mount point itself resolves to itself. A path with no label falls back to
+the unchanged path, exactly as before.
 
-#### Changed
+The refusal hit existing directories too, not just creation. `validate_path_common`
+runs the mount check for every `/media`, `/mnt` and `/run/media` path, present or
+absent, so a mounted, writable, already-populated external drive was refused with
+"the mount point is missing" — a diagnosis that blamed the machine for the
+guard's own arithmetic.
+
+Suggestions and `mkdir` advice for `/run/media` were unreachable.
+`suggest_download_dirs` uses the same derivation: the advice loop skipped every
+candidate whose mount point did not exist, and the validated-alternatives loop
+refused them all. Both work again with no change to that function — one
+derivation, one fix, three call sites healed.
+
+`/media/<label>` and `/mnt/<label>` were correct and are untouched. Their
+`'/%s/%s'` format string already consumes the `media`/`mnt` component, which is
+why the copied indices happened to work there and nowhere else.
+
+Changed
 
 Nothing else. One line of behaviour changed; no prompt, verdict, guard order,
 routing rule, config key or log line was altered.
 
-#### Kept
+Kept
 
 Every path guard, the fail-closed finalize order, recognition tiers,
 ownership/writability checks, per-root locking, husk menu, repair guidance,
@@ -5616,7 +6059,7 @@ auto-deletion. The safety property itself: a missing mount point is still refuse
 and passiveclone still never creates a mount point. Only the derivation was wrong;
 the rule was right.
 
-#### Docs
+Docs
 
 Issue #23 records the bug and its blast radius; #24 records that no gate cell
 asserted the `/run/media` derivation, which is why it shipped. Two gaps found
@@ -5625,7 +6068,7 @@ slashes making one directory two roots (fixed in v0.1.2), and #26
 existence-vs-mountedness plus `/run/media/<user>` on tmpfs (planned). Guards
 section spells out the three derived shapes; two new lessons.
 
-#### Gate
+Gate
 
 `bash -n`; the static checks; the scratch harness; a targeted `mount_point_of`
 assertion over `/run/media/<user>/<label>/<sub>`, `/run/media/<user>/<label>`,
@@ -5636,7 +6079,7 @@ the external-drive slot in quick mode plus an up-to-date rerun that still
 verifies; internal-disk root still validated and `~/Documents` still refused; the
 three leak greps including the full-token grep.
 
-#### Status
+Status
 
 Gated and published.
 
@@ -5647,104 +6090,122 @@ The complete, gated v0 scope. This release makes the layout survive any deletion
 lets one run fan out to several disks by host, lets two instances run safely at
 once, and turns the old crash dead-ends into guided choices.
 
-#### Added
+Added
 
-- **Layout self-healing.** `ensure_layout(dir)` is the single owner of the layout
-  invariant: it creates `repo/`, `.log/`, `.summary/` with `mkdir -p`, writes both
-  markers, checks every exit code, and is idempotent. Deleting any part — `repo/`,
-  `.log/`, `.summary/`, any two, all three, or the whole root — is rebuilt at the
-  identical path on the next run. Healing creates; it never removes.
-- **Root marker.** `<root>/.passiveclone-archive` is now the authoritative identity
-  proof, living outside the deletable `repo/`. The repo marker is still written
-  (dual markers) for legacy recognition of v0.0.1–v0.0.3 archives and to rescue a
-  deleted root marker. Both are existence-only; contents are informational and
-  never parsed or sourced. `stamp_marker` writes and checks each.
-- **Mount-point-scoped never-create.** `mount_point_of` derives the mount point
-  from the prefix (`/run/media/<user>/<label>`, `/media/<label>`, `/mnt/<label>`).
-  A missing mount point is refused (an unmounted drive); a mounted drive with a
-  missing subfolder is created; a download dir that is the missing mount point is
-  refused. The safety property is preserved exactly; only its scope is corrected.
-  (The `/run/media` derivation itself was wrong until v0.1.1 — see #23.)
-- **Recognition tiers.** `download_dir_state` returns `ready` (root marker),
-  `legacy` (repo marker), `empty`, `missing`, `inferred` (passiveclone-named logs
-  but no marker), or `unrecognised`. Positive evidence of ownership, never
-  "non-empty means ours".
-- **Inferred-directory guidance.** `inferred_guidance` refuses to auto-adopt an
-  inferred directory (fail-closed) and prints a deep explanation plus two
-  deliberate remedies (touch the root marker, or empty/move the contents). A fresh
-  marker is fully equivalent to a deleted one.
-- **Ownership + writability guard.** `check_ownership` requires `-O` AND `-w` on
-  the target or its nearest existing parent before any heal/create, naming the
-  owner, your user, the `ls -ld` line, and the remedies.
-- **Host routing.** A routing table maps hosts to roots: a default root plus up to
-  10 mix-and-match slots (`prompt_routing`, `prompt_per_host`,
-  `prompt_custom_slots`, `root_for_host`, `unique_roots`). Modes: one path for all
-  hosts, per-host paths, or custom slots. Unassigned hosts fall back to the
-  default. One run can fan out to two disks; two instances reading the same table
-  split by host with no per-instance state.
-- **Log routing.** `logdir_for_root` + `prompt_log_location` give three modes
-  (default / single / perslot). `place_log` moves the temp log to the primary
-  destination and mirrors the full log identically to every destination
-  (multi-`tee`), preserving verbose-from-line-one in each. The summary is mirrored
-  too. Review `[9]` changes it right before download via `apply_log_routing`.
-  (Both the review jump and `apply_log_routing` were removed in v0.1.6 — #54.)
-- **Per-root concurrency lock.** `lock_root` / `acquire_all_locks` hold a kernel
-  `flock` on `<root>/.passiveclone.lock` (PID + start + runid written inside). A
-  second instance on the same root is notified and offered wait / take turns,
-  choose another directory, or quit. The first instance is never interrupted; the
-  kernel auto-releases on exit or death, so there are no stale locks.
-- **Review `[8]` input source.** Re-select single / paste / file from the review
-  screen; it re-runs pre-flight with fresh probes. (Renumbered `[6]` in v0.1.6.)
-- **Husk menu.** `husk_menu` replaces the old "non-empty non-repo folder refused"
-  dead-end with rename-aside / delete-folder / re-attach / skip. Re-attach does
-  `git init` + remote add, then the normal fetch + force-reset, reusing existing
-  bytes. Delete is the one user-elected, announced, single-repo exception to
-  never-auto-delete.
-- **Repair guidance.** `print_repair_guidance` is called when `git fsck` or
-  `lfs fsck` proves corruption: it names the corrupt objects from the fsck output
-  and prints safest-first exact commands plus irreparable advice. Detection only;
-  nothing is auto-repaired or auto-deleted.
-- **Multi-key configuration.** `write_config` / `load_config` persist and
-  whitelist-parse `download_dir`, `slotN_dir`, `slotN_hosts`, `slotN_logdir`,
-  `log_mode`, `log_dir`. Never sourced; unknown keys reported and ignored; atomic
-  temp+rename; written only after the routing is validated and built.
-- **Per-item root.** `it_root` records each item's routed root; the
-  target-escapes-root guard now checks against that root, not a single global.
-- **Gate harness.** New optional `passiveclone-gate.sh`: a scratch-only runner
-  that sources the real functions (main not run) and automates the static checks,
-  the internal-disk deletion matrix, the guards, routing and the lock, printing
-  PASS/FAIL per cell. Mounted-drive, archive-adoption, network and leak cells stay
-  manual and are listed as MANUAL.
+**Layout self-healing.** `ensure_layout(dir)` is the single owner of the layout
+invariant: it creates `repo/`, `.log/`, `.summary/` with `mkdir -p`, writes both
+markers, checks every exit code, and is idempotent. Deleting any part — `repo/`,
+`.log/`, `.summary/`, any two, all three, or the whole root — is rebuilt at the
+identical path on the next run. Healing creates; it never removes.
 
-> **v0.1.9 correction (#74).** The gate harness was described here and in the
-> feature table as a shipped optional file, but `passiveclone-gate.sh` was never
-> committed. The repository tracks only `passiveclone.sh`, `README.md` and
-> `.gitignore`; per-release checks ran as scratch scripts. v0.1.9 corrects the
-> tracked-file claim and makes building the permanent harness a planned
-> enhancement. The automatable cells described above were real checks, but not a
-> committed runner.
+**Root marker.** `<root>/.passiveclone-archive` is now the authoritative identity
+proof, living outside the deletable `repo/`. The repo marker is still written
+(dual markers) for legacy recognition of v0.0.1–v0.0.3 archives and to rescue a
+deleted root marker. Both are existence-only; contents are informational and
+never parsed or sourced. `stamp_marker` writes and checks each.
 
-- **README overhaul.** Detailed table of contents; feature table with an
-  introduced-in column and planned/parked rows; issue tracker; supported-OS table;
-  prompt preview with jump links; explicit anchors; bracketed host homepage links;
-  verbose changelogs for v0.0.1–v0.1.0; an in-depth gate-harness section.
+**Mount-point-scoped never-create.** `mount_point_of` derives the mount point
+from the prefix (`/run/media/<user>/<label>`, `/media/<label>`, `/mnt/<label>`).
+A missing mount point is refused (an unmounted drive); a mounted drive with a
+missing subfolder is created; a download dir that is the missing mount point is
+refused. The safety property is preserved exactly; only its scope is corrected.
+(The `/run/media` derivation itself was wrong until v0.1.1 — see #23.)
 
-#### Changed
+**Recognition tiers.** `download_dir_state` returns `ready` (root marker),
+`legacy` (repo marker), `empty`, `missing`, `inferred` (passiveclone-named logs
+but no marker), or `unrecognised`. Positive evidence of ownership, never
+"non-empty means ours".
 
-- GitHub pull refs and GitLab MR refs are ON by default (HF pr refs already were).
-  The per-run skip toggles stay and the cost warning is kept.
-- The directory prompt became the routing prompt. `[Enter]` now validates, heals,
-  locks, places logs and persists.
-- Fail-closed finalize order. `finalize_routing` validates every root, then
-  heals, then locks, then places logs, then persists — a directory that could not
-  be built is never saved. This also fixes the old reset asymmetry.
-- `relocate_log` was reduced to moving the log. Creation moved into
-  `ensure_layout`; placement/mirroring into `place_log`.
-- Summary footer now reports active roots and log mode; the summary is mirrored to
-  every log destination. Tool overview adds `flock`. Versioning paragraph declares
-  v0.1.0 the complete, gated v0 scope.
+**Inferred-directory guidance.** `inferred_guidance` refuses to auto-adopt an
+inferred directory (fail-closed) and prints a deep explanation plus two
+deliberate remedies (touch the root marker, or empty/move the contents). A fresh
+marker is fully equivalent to a deleted one.
 
-#### Fixed
+**Ownership + writability guard.** `check_ownership` requires `-O` AND `-w` on
+the target or its nearest existing parent before any heal/create, naming the
+owner, your user, the `ls -ld` line, and the remedies.
+
+**Host routing.** A routing table maps hosts to roots: a default root plus up to
+10 mix-and-match slots (`prompt_routing`, `prompt_per_host`,
+`prompt_custom_slots`, `root_for_host`, `unique_roots`). Modes: one path for all
+hosts, per-host paths, or custom slots. Unassigned hosts fall back to the
+default. One run can fan out to two disks; two instances reading the same table
+split by host with no per-instance state.
+
+**Log routing.** `logdir_for_root` + `prompt_log_location` give three modes
+(default / single / perslot). `place_log` moves the temp log to the primary
+destination and mirrors the full log identically to every destination
+(multi-`tee`), preserving verbose-from-line-one in each. The summary is mirrored
+too. Review `[9]` changes it right before download via `apply_log_routing`.
+(Both the review jump and `apply_log_routing` were removed in v0.1.6 — #54.)
+
+**Per-root concurrency lock.** `lock_root` / `acquire_all_locks` hold a kernel
+`flock` on `<root>/.passiveclone.lock` (PID + start + runid written inside). A
+second instance on the same root is notified and offered wait / take turns,
+choose another directory, or quit. The first instance is never interrupted; the
+kernel auto-releases on exit or death, so there are no stale locks.
+
+**Review `[8]` input source.** Re-select single / paste / file from the review
+screen; it re-runs pre-flight with fresh probes. (Renumbered `[6]` in v0.1.6.)
+
+**Husk menu.** `husk_menu` replaces the old "non-empty non-repo folder refused"
+dead-end with rename-aside / delete-folder / re-attach / skip. Re-attach does
+`git init` + remote add, then the normal fetch + force-reset, reusing existing
+bytes. Delete is the one user-elected, announced, single-repo exception to
+never-auto-delete.
+
+**Repair guidance.** `print_repair_guidance` is called when `git fsck` or
+`lfs fsck` proves corruption: it names the corrupt objects from the fsck output
+and prints safest-first exact commands plus irreparable advice. Detection only;
+nothing is auto-repaired or auto-deleted.
+
+**Multi-key configuration.** `write_config` / `load_config` persist and
+whitelist-parse `download_dir`, `slotN_dir`, `slotN_hosts`, `slotN_logdir`,
+`log_mode`, `log_dir`. Never sourced; unknown keys reported and ignored; atomic
+temp+rename; written only after the routing is validated and built.
+
+**Per-item root.** `it_root` records each item's routed root; the
+target-escapes-root guard now checks against that root, not a single global.
+
+**Gate harness.** New optional `passiveclone-gate.sh`: a scratch-only runner
+that sources the real functions (main not run) and automates the static checks,
+the internal-disk deletion matrix, the guards, routing and the lock, printing
+PASS/FAIL per cell. Mounted-drive, archive-adoption, network and leak cells stay
+manual and are listed as MANUAL.
+
+**v0.1.9 correction (#74).** The gate harness was described here and in the
+feature table as a shipped optional file, but `passiveclone-gate.sh` was never
+committed. The repository tracks only `passiveclone.sh`, `README.md` and
+`.gitignore`; per-release checks ran as scratch scripts. v0.1.9 corrects the
+tracked-file claim and makes building the permanent harness a planned
+enhancement. The automatable cells described above were real checks, but not a
+committed runner.
+
+**README overhaul.** Detailed table of contents; feature table with an
+introduced-in column and planned/parked rows; issue tracker; supported-OS table;
+prompt preview with jump links; explicit anchors; bracketed host homepage links;
+verbose changelogs for v0.0.1–v0.1.0; an in-depth gate-harness section.
+
+Changed
+
+GitHub pull refs and GitLab MR refs are ON by default (HF pr refs already were).
+The per-run skip toggles stay and the cost warning is kept.
+
+The directory prompt became the routing prompt. `[Enter]` now validates, heals,
+locks, places logs and persists.
+
+Fail-closed finalize order. `finalize_routing` validates every root, then
+heals, then locks, then places logs, then persists — a directory that could not
+be built is never saved. This also fixes the old reset asymmetry.
+
+`relocate_log` was reduced to moving the log. Creation moved into
+`ensure_layout`; placement/mirroring into `place_log`.
+
+Summary footer now reports active roots and log mode; the summary is mirrored to
+every log destination. Tool overview adds `flock`. Versioning paragraph declares
+v0.1.0 the complete, gated v0 scope.
+
+Fixed
 
 Wiping `repo/` was refused as "unrecognised" because the identity proof lived
 inside the deleted folder. A deleted download folder on a mounted HDD could not be
@@ -5754,13 +6215,13 @@ instances fought over the single saved default. Two instances writing the same
 directory raced on git's index. A power-loss husk was a dead-end refusal. fsck
 reported corruption with no way forward.
 
-#### Removed
+Removed
 
 The single-key-only config limitation; the blanket "never create any missing path
 under a mount root" rule (narrowed to the mount point); the "attach mode is not
 part of v0" refusal.
 
-#### Kept
+Kept
 
 Every existing path guard; fail-closed verdicts; the never-toggleable pointer
 scan; redaction on captured streams; env-only tokens; scrubbed `.git/config`;
@@ -5770,7 +6231,7 @@ as heads; read-only list files; `q` quits everywhere; emoji never inside table
 cells; nothing written beside the script; no auto-deletion except the user-elected
 husk delete.
 
-#### Docs
+Docs
 
 New top-level table of contents, feature table, issue tracker, OS table, prompt
 preview, changelog jump list, bracketed host links, explicit anchors. Verbose
@@ -5778,19 +6239,19 @@ changelog entries for v0.0.1–v0.0.4 and v0.1.0. In-depth gate-harness section;
 planned-features table. v0.0.4 status flipped to "Gated and published" under the
 assume-published convention.
 
-#### Parked to 0.1.1 (later retargeted to 0.1.5, then 0.1.7, then 0.1.8, then 0.1.9, then 0.1.10 in v0.1.9 for the progress bar; the legacy changelog expansion shipped in v0.1.8)
+Parked to 0.1.1 (later retargeted to 0.1.5, then 0.1.7, then 0.1.8, then 0.1.9, then 0.1.10 in v0.1.9 for the progress bar; the legacy changelog expansion shipped in v0.1.8)
 
 Clone progress bar — git's native percentage progress already streams; a rendered
 bar must not touch the redaction/tee pipeline. Legacy changelog expansion (shipped
 in v0.1.8).
 
-#### Known limits added
+Known limits added
 
 The concurrency lock needs `flock`; deleting `.log/` mid-run loses that run's log;
 worktree-only bit-rot remains invisible; self-hosted GitLab still does not fetch
 MR refs.
 
-#### Gate
+Gate
 
 The v0.1.0 gate suite: `bash -n` + single-main + shebang-only static checks; the
 scratch gate harness; manual mounted-drive creation and real-HDD wipe; adoption of
@@ -5799,13 +6260,14 @@ the existing multi-TB archive in quick mode with zero bytes re-downloaded;
 verified; and the three leak greps including the full-token grep. Tag only after
 the gate passes; `git push --atomic origin main v0.1.0`.
 
-#### Status
+Status
 
 Gated and published.
+
 <a id="v004"></a>
 ### v0.0.4 — 2026-12-14 · standalone script, worktree warning
 
-#### Removed
+Removed
 
 The code-folder concept. `code_folder_overlap()` and its refusal are gone.
 `passiveclone.sh` reads nothing from its own directory, so where the script lives
@@ -5813,7 +6275,7 @@ has no bearing on where archives go. The concept had outlived its reason: it was
 real when the archive lived beside the script, but once the script became
 standalone it was only a constraint on the user.
 
-#### Changed
+Changed
 
 Overlap is now a warning about a git worktree, the real hazard.
 `git_worktree_at()` asks `git rev-parse --show-toplevel` at the nearest existing
@@ -5827,24 +6289,24 @@ Suggestions are offered on the refusals where they help.
 Dashboard and summary say `script location` instead of "code folder (untouched)".
 `stat` joins the optional-tool overview row.
 
-#### Kept
+Kept
 
 `script_dir` and the git-derived build identity remain as information. A standalone
 copy reports `build: unknown`. "Nothing is ever written next to the script" is
 unchanged. Every other guard untouched.
 
-#### Docs
+Docs
 
 New Get it section. "Development (code folder)" reframed as Development.
 
-#### Status
+Status
 
 Gated and published.
 
 <a id="v003"></a>
 ### v0.0.3 — 2026-12-14 · actionable overlap refusal
 
-#### Added
+Added
 
 The code-folder overlap refusal named which direction the overlap ran and stated
 why the guard existed. Up to three alternative download directories, each
@@ -5853,20 +6315,20 @@ printed. A drive label per alternative from comparing device numbers. The exact
 `mkdir -p -- '<path>'` command for a missing removable path, printed as advice. A
 fallback line when no alternative could be validated.
 
-#### Changed
+Changed
 
 The archive-recognition rule moved into one function used by both the validator
 and the suggestion list, so advice and guard could never disagree. The suggestion
 helper saved and restored `validated_root`.
 
-#### Fixed
+Fixed
 
 A guard placed before a branch had made that branch unreachable: candidates were
 filtered through the full validator, which refuses missing removable paths, so
 the `mkdir` advice meant for exactly those paths could never print. Validated
 candidates and advice became two separate lists.
 
-#### Status
+Status
 
 Gated and published. Superseded in part by v0.0.4, which removed the overlap
 refusal itself; the drive labels, `mkdir` advice and shared recognition rule
@@ -5875,7 +6337,7 @@ survive.
 <a id="v002"></a>
 ### v0.0.2 — 2026-12-14 · interaction overhaul and log-placement fix
 
-#### Added
+Added
 
 Review-before-download screen: every setting plus every expected archive path in
 one place. Persisted default download directory with three choices, stored in
@@ -5884,7 +6346,7 @@ atomically. Brief explanations at every option prompt. Per-target banner and
 footer with elapsed time, verdict and full path. `[q]` quits from every prompt,
 always saving the log and summary.
 
-#### Changed
+Changed
 
 All prompts use numbered options with explicit `[Enter]` and `[q]`. Hosts, tools,
 directories and settings render as bordered ASCII tables; emoji appear in titles
@@ -5892,7 +6354,7 @@ and verdicts only. Terminology: "base" → "download directory", `report_summary
 "summary", "run log" → "log". Separator lines between prompts and around every
 target.
 
-#### Fixed
+Fixed
 
 `.log` and `.report_summary` were created in the code folder at startup and again
 in the default directory before any choice was made; the log now starts in the run
@@ -5905,7 +6367,7 @@ folder host, turning `localhost:3000` into `localhost_3000`. `auth_used` was
 assigned inside a command substitution, so the log claimed "anonymous" on
 authenticated fetches. The pointer scan treated an unreadable file as materialized.
 
-#### Status
+Status
 
 Gated and published.
 
@@ -5947,7 +6409,7 @@ Reporting: per-item status/action/category/URL/commits/size/full path, creator
 aggregates, dead-link list with line numbers, honest exit codes, interrupt leaves
 the partial on disk.
 
-#### Gate
+Gate
 
 Gated with 12 real runs: a tiny GitHub repo (new, then update), a small HF LFS repo
 (quick then full), a 3.3 GB HF model under a category header, an 8-repo creator
@@ -5955,12 +6417,11 @@ expansion, a repo with ~250 submodules (correctly reported BAD when upstream
 submodules were unreachable), a dead-link refusal, ModelScope URL mapping and
 interrupt, and argument / non-TTY refusals.
 
-#### Status
+Status
 
 Gated and published.
 
 <!-- CHANGELOG:END -->
-
 <a id="legacy-prehistory"></a>
 ## LEGACY — pre-history: the three ancestor tools
 
@@ -5969,11 +6430,11 @@ them; #22 asked for the full history, so they are recorded here. Every date belo
 comes from the tool's own log filename, which carries `YYYYMMDD-HHMMSS` — stronger
 evidence than a directory mtime, which a copy can change.
 
-| Ancestor | Script | Size | First provable run | What it was |
-| --- | --- | --- | --- | --- |
-| git-clone-bulk-hf | git-clone-bulk-v4.sh | 1,910 B | 2026-10-07 ( …batch1_20261007-061010.log ) | batch-list git cloner; six batch lists plus a redo list, each with its own clone log and a matching rsync -avcP log |
-| hf-dl | models.sh | 277 B | 2026-10-09 ( rsync-avcP-hf-dl_20261009-183949.log ) | a 277-byte wrapper driving a Hugging Face download plus rsync; four rsync logs, Oct 9–11, each 600–850 KB |
-| git-clone-bulk-hf-gh-npmjs-pypi | clone-v1.sh … clone-v22.sh | 2,886 → 11,187 B | 2026-10-14 → 2026-10-21 (file mtimes) | the multi-host attempt: 22 numbered versions in eight days, adding GitHub, npm and PyPI to the git/HF base |
+| Ancestor|Script|Size|First provable run|What it was|
+| ---|---|---|---|---|
+| git-clone-bulk-hf|`git-clone-bulk-v4.sh`|1,910 B|2026-10-07 (`…batch1_20261007-061010.log`)|batch-list git cloner; six batch lists plus a redo list, each with its own clone log and a matching `rsync -avcP` log|
+| hf-dl|`models.sh`|277 B|2026-10-09 (`rsync-avcP-hf-dl_20261009-183949.log`)|a 277-byte wrapper driving a Hugging Face download plus rsync; four rsync logs, Oct 9–11, each 600–850 KB|
+| git-clone-bulk-hf-gh-npmjs-pypi|`clone-v1.sh` … `clone-v22.sh`|2,886 → 11,187 B|2026-10-14 → 2026-10-21 (file mtimes)|the multi-host attempt: 22 numbered versions in eight days, adding GitHub, npm and PyPI to the git/HF base|
 
 `hf-src/models/` holds a byte-identical copy of `models.sh` (277 B) and `models.txt`
 (3,134 B), staged on 2026-10-25 ahead of the merge. That staging is the bridge into
@@ -5990,20 +6451,20 @@ large it was. Nothing is inferred here beyond size, name and date.
 Four naming systems describe one lineage. `VERSION-MAP.txt` in the private archive
 is authoritative — the public release changelog says so in its own words.
 
-| System | Shape | Where it lives |
-| --- | --- | --- |
-| canonical archive tag | v0.0.1 … v0.0.35 | srcdl-private [commits backup]/srcdl-0.0.x.git refs/tags, and VERSION-MAP.txt |
-| mined tag (alias) | v0.0.1 – v0.0.20, v0.1.1 – v0.1.10, v0.2.0, v0.2.1 (+ -before) | ORIGINAL-TAGS.txt, and the mined repo's packed-refs |
-| snapshot folder | 1. git-src/01…20, 2. srcdl/1…14 | _before-srcdl/deprecated/, three copies |
-| ancient in-script string | 3.0-merged, 3.1-integrity, 3.1.1-integrity | old logs only |
+| System|Shape|Where it lives|
+| ---|---|---|
+| canonical archive tag|`v0.0.1` … `v0.0.35`|`srcdl-private [commits backup]/srcdl-0.0.x.git` refs/tags, and `VERSION-MAP.txt`|
+| mined tag (alias)|`v0.0.1` – `v0.0.20`, `v0.1.1` – `v0.1.10`, `v0.2.0`, `v0.2.1` (+ `-before`)|`ORIGINAL-TAGS.txt`, and the mined repo's packed-refs|
+| snapshot folder|`1. git-src/01…20`, `2. srcdl/1…14`|`_before-srcdl/deprecated/`, three copies|
+| ancient in-script string|`3.0-merged`, `3.1-integrity`, `3.1.1-integrity`|old logs only|
 
 Ancient strings map to exactly three points:
 
-| Ancient string | Mined tag | Canonical tag |
-| --- | --- | --- |
-| 3.0-merged | v0.1.6 | v0.0.26 |
-| 3.1-integrity | v0.1.8 | v0.0.28 |
-| 3.1.1-integrity | v0.1.10 | v0.0.30 |
+| Ancient string|Mined tag|Canonical tag|
+| ---|---|---|
+| `3.0-merged`|v0.1.6|v0.0.26|
+| `3.1-integrity`|v0.1.8|v0.0.28|
+| `3.1.1-integrity`|v0.1.10|v0.0.30|
 
 `3.0-merged` was first stamped at v0.0.26, but the merge itself is v0.0.21.
 The string is not the event.
@@ -6042,12 +6503,13 @@ e.g. `51b2b38353…` (v0.0.1), `d7c4f8c8fb…` (v0.0.21 = mined v0.1.1),
 `686ccb3044…` (v0.0.32 = mined v0.2.0), `109846c5d2…` (v0.0.34 = mined v0.2.1),
 `aaf0ecc1bb…` (v0.0.35, in the before 0.1.0 repo).
 
-> **v0.1.9 correction (#64, still open).** "every hash prefix" above contradicts
-> the heading it sits under. Six of the 34 were checked — v0.0.1, v0.0.21, v0.0.31,
-> v0.0.32, v0.0.33, v0.0.34 — plus v0.0.35 in the separate before 0.1.0 repo. A
-> spot-check is not a full check. The phrase is left as shipped and recorded as an
-> issue rather than silently edited; the fix (either soften the wording to "six of
-> the 34, not all", or check all 34 and say so) is targeted at 0.1.10.
+**v0.1.9 correction (#64, still open).** "every hash prefix" above contradicts
+the heading it sits under. Six of the 34 were checked — v0.0.1, v0.0.21, v0.0.31,
+v0.0.32, v0.0.33, v0.0.34 — plus v0.0.35 in the separate before 0.1.0 repo. A
+spot-check is not a full check. The phrase is left as shipped and recorded as an
+issue rather than silently edited; the fix (either soften the wording to "six of
+the 34, not all", or check all 34 and say so) is targeted at 0.1.10.
+
 <a id="legacy-alpha"></a>
 ## LEGACY — alpha: the srcdl monolith (`0.1.0-alpha`)
 
@@ -6067,28 +6529,28 @@ today, unchanged.
 Source: `VERSION-MAP.txt` (tag, commit, date, folder) + the alpha `CHANGELOG.md`
 (what changed). Dates are the map's, which match the snapshot `clone.sh` mtimes.
 
-| Tag | Date | Mined alias | Milestone |
-| --- | --- | --- | --- |
-| v0.0.1 | 2026-10-25 | v0.0.1 | first saved snapshot: list-driven cloner/updater, LFS pull, per-run log, end-of-run summary arrays (updated / up-to-date / skipped / errors) |
-| v0.0.2 | 2026-10-25 | v0.0.2 | layout settled: `log/` and `git/` beside the script (was `../log`); −87 dead lines |
-| v0.0.3 | 2026-10-27 | v0.0.3 | `--recurse-submodules`; PIPESTATUS captures git's real exit code; run clock; `timer.sh` first appears |
-| v0.0.4 | 2026-10-27 | v0.0.4 | Xet support: `git xet install` + `git xet checkout` in both paths |
-| v0.0.5 | 2026-10-28 | v0.0.5 | submodule fix: drop `--recurse-submodules`, update separately to protect the main repo; old lines kept commented for learning |
-| v0.0.6 | 2026-10-29 | v0.0.6 | Codeberg SSH→HTTPS `insteadOf` rewrite; token/config groundwork for creator listings |
-| v0.0.7 | 2026-10-29 | v0.0.7 | creator/org expansion: `process_creator()` with an embedded Python heredoc, paginated platform APIs; SELF_HOSTED_DOMAIN/TYPE/TOKEN |
-| v0.0.8 | 2026-10-30 | v0.0.8 | self-hosted routing fix: npm/pypi URLs excluded from the git route |
-| v0.0.9 | 2026-10-30 | v0.0.9 | rebase fix: detect divergent/reconcile/CONFLICT/fatal, then wipe and re-clone for an exact copy |
-| v0.0.10 | 2026-11-01 | v0.0.10 | split errors: `[ERRORS FIXED AUTOMATICALLY VIA RE-CLONE]` vs `[UNFIXED / PERSISTENT ERRORS]`; `format_timestamp()` introduced |
-| v0.0.11 | 2026-11-01 | v0.0.11 | date-format fix: start timestamp pre-formatted for the banner |
-| v0.0.12 | 2026-11-01 | v0.0.12 | prompt-header fix: SCRIPT_DIR / LOG_DIR / GIT_WORKSPACE / LOG_FILE / CHANGELOG_FILE moved above the banner so startup lands in the log |
-| v0.0.13 | 2026-11-01 | v0.0.13 | divergent fix: `fetch --all --prune --tags` + `reset --hard origin/<branch>` replaces `pull` |
-| v0.0.14 | 2026-11-05 ⚠ | v0.0.14 | updated-reporting fix: classify via a custom `STATUS: UP_TO_DATE` tag — `git reset` never prints `"Already up to date."`, so the old grep misreported every update |
-| v0.0.15 | 2026-11-07 ⚠ | v0.0.15 | scan local folder: `remote_missing_list` from captured fetch output detects vanished/private remotes for repos that already exist locally |
-| v0.0.16 | 2026-11-07 | v0.0.16 | local-scan fix: `remote_missing` split into cloned (local backup exists) vs uncloned; empty husk folder removed |
-| v0.0.17 | 2026-11-09 | v0.0.17 | `git xet checkout` commented out in both paths — git-xet has no such subcommand; it works as an LFS transfer agent automatically |
-| v0.0.18 | 2026-11-14 | v0.0.18 | raw-error fix: full output on failure instead of `grep\|head\|xargs` truncation; introduced the HF `blob:none` clone branch |
-| v0.0.19 | 2026-11-14 | v0.0.19 | hfclone fix: dropped `--filter=blob:none` for HF; standard clone restored |
-| v0.0.20 | 2026-11-14 | v0.0.20 | the fork point: staged as `git-src/` + `hf-src/` (byte-identical copies) ahead of the merge; HF attach path gains `git fetch --all --tags` |
+| Tag|Date|Mined alias|Milestone|
+| ---|---|---|---|
+| v0.0.1|2026-10-25|v0.0.1|first saved snapshot: list-driven cloner/updater, LFS pull, per-run log, end-of-run summary arrays (updated / up-to-date / skipped / errors)|
+| v0.0.2|2026-10-25|v0.0.2|layout settled: `log/` and `git/` beside the script (was `../log`); −87 dead lines|
+| v0.0.3|2026-10-27|v0.0.3|`--recurse-submodules`; PIPESTATUS captures git's real exit code; run clock; `timer.sh` first appears|
+| v0.0.4|2026-10-27|v0.0.4|Xet support: `git xet install` + `git xet checkout` in both paths|
+| v0.0.5|2026-10-28|v0.0.5|submodule fix: drop `--recurse-submodules`, update separately to protect the main repo; old lines kept commented for learning|
+| v0.0.6|2026-10-29|v0.0.6|Codeberg SSH→HTTPS `insteadOf` rewrite; token/config groundwork for creator listings|
+| v0.0.7|2026-10-29|v0.0.7|creator/org expansion: `process_creator()` with an embedded Python heredoc, paginated platform APIs; SELF_HOSTED_DOMAIN/TYPE/TOKEN|
+| v0.0.8|2026-10-30|v0.0.8|self-hosted routing fix: npm/pypi URLs excluded from the git route|
+| v0.0.9|2026-10-30|v0.0.9|rebase fix: detect divergent/reconcile/CONFLICT/fatal, then wipe and re-clone for an exact copy|
+| v0.0.10|2026-11-01|v0.0.10|split errors: `[ERRORS FIXED AUTOMATICALLY VIA RE-CLONE]` vs `[UNFIXED / PERSISTENT ERRORS]`; `format_timestamp()` introduced|
+| v0.0.11|2026-11-01|v0.0.11|date-format fix: start timestamp pre-formatted for the banner|
+| v0.0.12|2026-11-01|v0.0.12|prompt-header fix: SCRIPT_DIR / LOG_DIR / GIT_WORKSPACE / LOG_FILE / CHANGELOG_FILE moved above the banner so startup lands in the log|
+| v0.0.13|2026-11-01|v0.0.13|divergent fix: `fetch --all --prune --tags` + `reset --hard origin/<branch>` replaces `pull`|
+| v0.0.14|2026-11-05 ⚠|v0.0.14|updated-reporting fix: classify via a custom `STATUS: UP_TO_DATE` tag — `git reset` never prints "Already up to date.", so the old grep misreported every update|
+| v0.0.15|2026-11-07 ⚠|v0.0.15|scan local folder: `remote_missing_list` from captured fetch output detects vanished/private remotes for repos that already exist locally|
+| v0.0.16|2026-11-07|v0.0.16|local-scan fix: `remote_missing` split into cloned (local backup exists) vs uncloned; empty husk folder removed|
+| v0.0.17|2026-11-09|v0.0.17|`git xet checkout` commented out in both paths — git-xet has no such subcommand; it works as an LFS transfer agent automatically|
+| v0.0.18|2026-11-14|v0.0.18|raw-error fix: full output on failure instead of `grep\|head\|xargs` truncation; introduced the HF `blob:none` clone branch|
+| v0.0.19|2026-11-14|v0.0.19|hfclone fix: dropped `--filter=blob:none` for HF; standard clone restored|
+| v0.0.20|2026-11-14|v0.0.20|the fork point: staged as `git-src/` + `hf-src/` (byte-identical copies) ahead of the merge; HF attach path gains `git fetch --all --tags`|
 
 ⚠ Two dates carry two semantics. `VERSION-MAP.txt` dates a tag by its
 snapshot's file mtime (v0.0.14 = 11-05, v0.0.15 = 11-07). The alpha `CHANGELOG.md`
@@ -6102,18 +6564,18 @@ itself is not visible in the filtered signal. No sorting change is invented here
 
 ### Era II — the merged archiver (v0.0.21–v0.0.30, private)
 
-| Tag | Date | Mined alias | Milestone |
-| --- | --- | --- | --- |
-| v0.0.21 | 2026-11-14 | v0.1.1 | THE MERGE — git-src + hf-src into one script with dual positional lists (`GIT_LIST_FILE` / `HF_LIST_FILE`) |
-| v0.0.22 | 2026-11-14 | v0.1.2 | txt selection (`none` sentinel, per-list guards) + git identity (`user.name` / `email`) for the HF attach path; LFS fetch/pull ordering |
-| v0.0.23 | 2026-11-15 | v0.1.3 | the condemned workaround: local `git lfs track` + commit to dodge LFS timeouts |
-| v0.0.24 | 2026-11-15 | v0.1.4 | HF clone attempt (glm5.3): `materialize_hf_files()`, `hf_repo_type_from_path()`, smudge-off reset for HF |
-| v0.0.25 | 2026-11-15 | v0.1.5 | HF pipeline rewrite (qwen4-max-preview): smudge-off clone → materialize LFS/Xet → prove no pointers → pinned snapshot fallback; ten `HF_*` switches, PR refs, local branch mirroring, `detect_default_branch`, `ensure_full_history` |
-| v0.0.26 | 2026-11-16 | v0.1.6 | HF login + bug bundle; first stamped `3.0-merged` |
-| v0.0.27 | 2026-11-16 | v0.1.7 | staging snapshot — byte-identical to v0.0.26, saved before the fsck work |
-| v0.0.28 | 2026-11-19 | v0.1.8 | integrity release (`3.1-integrity`) |
-| v0.0.29 | 2026-11-19 | v0.1.9 | staging snapshot — byte-identical to v0.0.28, saved before the error-bit fix |
-| v0.0.30 | 2026-11-20 | v0.1.10 | shard-accounting fix (`3.1.1-integrity`) |
+| Tag|Date|Mined alias|Milestone|
+| ---|---|---|---|
+| v0.0.21|2026-11-14|v0.1.1|THE MERGE — git-src + hf-src into one script with dual positional lists (`GIT_LIST_FILE` / `HF_LIST_FILE`)|
+| v0.0.22|2026-11-14|v0.1.2|txt selection (`none` sentinel, per-list guards) + git identity (`user.name` / `email`) for the HF attach path; LFS fetch/pull ordering|
+| v0.0.23|2026-11-15|v0.1.3|the condemned workaround: local `git lfs track` + commit to dodge LFS timeouts|
+| v0.0.24|2026-11-15|v0.1.4|HF clone attempt (glm5.3): `materialize_hf_files()`, `hf_repo_type_from_path()`, smudge-off reset for HF|
+| v0.0.25|2026-11-15|v0.1.5|HF pipeline rewrite (qwen4-max-preview): smudge-off clone → materialize LFS/Xet → prove no pointers → pinned snapshot fallback; ten `HF_*` switches, PR refs, local branch mirroring, `detect_default_branch`, `ensure_full_history`|
+| v0.0.26|2026-11-16|v0.1.6|HF login + bug bundle; first stamped `3.0-merged`|
+| v0.0.27|2026-11-16|v0.1.7|staging snapshot — byte-identical to v0.0.26, saved before the fsck work|
+| v0.0.28|2026-11-19|v0.1.8|integrity release (`3.1-integrity`)|
+| v0.0.29|2026-11-19|v0.1.9|staging snapshot — byte-identical to v0.0.28, saved before the error-bit fix|
+| v0.0.30|2026-11-20|v0.1.10|shard-accounting fix (`3.1.1-integrity`)|
 
 **v0.0.23 — why it is condemned.** It replaced `git lfs fetch --all` with a local
 `git lfs track` + commit. That rewrote `.gitattributes` and invented a commit that
@@ -6147,13 +6609,13 @@ ignored. Nothing else changed.
 
 ### Era III — revamp, then two disks (v0.0.31–v0.0.35, private)
 
-| Tag | Date | Mined alias | Milestone |
-| --- | --- | --- | --- |
-| v0.0.31 | 2026-11-20 ⚠ | v0.2.0-before | staging snapshot = v0.0.30 content |
-| v0.0.32 | 2026-11-22 | v0.2.0 | the revamp — 15 features + extras, delivered in 7 parts |
-| v0.0.33 | 2026-11-22 | v0.2.1-before | staging snapshot = v0.0.32 content |
-| v0.0.34 | 2026-11-22 | v0.2.1 | per-workspace state & lock (bug fix) |
-| v0.0.35 | 2026-11-22 ⚠ | — (v0.3.0) | one code folder, per-list destinations, internal git VCS |
+| Tag|Date|Mined alias|Milestone|
+| ---|---|---|---|
+| v0.0.31|2026-11-20 ⚠|v0.2.0-before|staging snapshot = v0.0.30 content|
+| v0.0.32|2026-11-22|v0.2.0|the revamp — 15 features + extras, delivered in 7 parts|
+| v0.0.33|2026-11-22|v0.2.1-before|staging snapshot = v0.0.32 content|
+| v0.0.34|2026-11-22|v0.2.1|per-workspace state & lock (bug fix)|
+| v0.0.35|2026-11-22 ⚠|— (v0.3.0)|one code folder, per-list destinations, internal git VCS|
 
 ⚠ The public Era III table dates v0.0.31 as 11-21 and v0.0.35 as 11-23;
 `VERSION-MAP.txt` says 11-20 and 11-22. The map wins; the delta is recorded.
@@ -6207,11 +6669,8 @@ The four fail-open holes, found while wiring v0.0.35 and all closed:
 
 `safe_rm_rf` refused nothing when the workspace was unbound —
 `"$GIT_WORKSPACE"/*` degenerated to `/*`.
-
 The disk check silently skipped.
-
 npm/PyPI paths bypassed the pipeline guards.
-
 A pasted token survived `scrub_remote_token` in the git path.
 
 Hole 1 is the literal ancestor of passiveclone's rule "an empty variable in a guard
@@ -6241,17 +6700,16 @@ Naming rules were deliberately permissive: `#` and surrounding whitespace
 stripped; characters outside `A-Za-z0-9 . _ - + & ( ) ,` and space → `_`; capped at
 64; a bare `#` returns to the root; `# ----` decoration ignored; a blank line keeps
 the current group; a URL listed twice ends up in its last group.
-
 passiveclone tightened this to `A–Z a–z 0–9 _ -` only — a deliberate contract
 change, not an oversight.
 
-> **v0.1.9 note (#66).** That tightening is now deliberately partly loosened:
-> `/` is accepted as a level separator so `[models/q4]` makes subfolders, up to
-> 4 levels, total still ≤ 64. The per-level character class is unchanged, empty
-> levels and `.`/`..` are refused, and the escapes-root guard was hardened to
-> structural containment in the same commit. The folder-follows-map relocation
-> described above was not restored — it is parked, so renaming a category
-> re-downloads the repo. This is a decision, not drift.
+**v0.1.9 note (#66).** That tightening is now deliberately partly loosened:
+`/` is accepted as a level separator so `[models/q4]` makes subfolders, up to
+4 levels, total still ≤ 64. The per-level character class is unchanged, empty
+levels and `.`/`..` are refused, and the escapes-root guard was hardened to
+structural containment in the same commit. The folder-follows-map relocation
+described above was not restored — it is parked, so renaming a category
+re-downloads the repo. This is a decision, not drift.
 
 **Changed.** Default destinations `git → ~/Downloads/git-src`,
 `hf → ~/Downloads/hf-src` (other keys `~/Downloads/<key>-src`); the override chain
@@ -6338,40 +6796,34 @@ The assembly is arithmetically provable. The eight `staging/code/` fragments
 sum to exactly 705,208 B; the assembled `clone.sh` is 705,215 B =
 705,208 + 7 joining newlines. Eight parts, seven separators, no trailing newline
 — the same convention passiveclone still uses.
-
 The fourteen `srcdl` folders are ~7 distinct states. The before/after pairs
 are identical in size: 6=7=188,165; 8=9=302,166; 10=11=300,196; 12=13=521,748.
 They are one artifact photographed twice around one change event.
-
 `timer.sh` disappears at the 2026-11-22 revamp. Present (1,722 B) through
 folder 11, absent from folder 12.
-
 Three copies of the snapshot history exist (`deprecated/git-src` +
 `deprecated/srcdl`, `deprecated/history/`, `staging/hist/history/`). The
 `deprecated/` copies carry the target lists; the `staging/hist/history` copies
 are scripts only. This section cites the folder names and the map, not any one
 copy's directory mtimes, which a copy changes.
 
-> **v0.1.9 correction (#64, still open).** The second bullet claims more than size
-> can prove: identical size is not identical bytes. The alpha changelog itself
-> declares these staging snapshots ("v0.1.7 — staging snapshot. Byte-identical to
-> v0.1.6 … No code change." and "v0.1.9 — staging snapshot. Byte-identical to
-> v0.1.8 … No code change."), and the matching sizes corroborate that rather than
-> prove it. The phrase is left as shipped and recorded as an issue; the fix is
-> targeted at 0.1.10.
+**v0.1.9 correction (#64, still open).** The second bullet claims more than size
+can prove: identical size is not identical bytes. The alpha changelog itself
+declares these staging snapshots ("v0.1.7 — staging snapshot. Byte-identical to
+v0.1.6 … No code change." and "v0.1.9 — staging snapshot. Byte-identical to
+v0.1.8 … No code change."), and the matching sizes corroborate that rather than
+prove it. The phrase is left as shipped and recorded as an issue; the fix is
+targeted at 0.1.10.
 
 Recorded, not resolved:
 
 The two date semantics for v0.0.14 / v0.0.15, and the v0.0.31 / v0.0.35 deltas
 (above). The map is authoritative; both readings are shown.
-
 The v0.0.6 ordering change is not visible in the filtered diff. The alpha
 changelog says so; no change is invented.
-
 The release shrink is measured, not attributed. 705,215 → 507,919 B
 (−197,296). Privacy scrubbing and feature changes both happened; no
 surviving diff splits the two, so no percentage is claimed for either.
-
 Two private-DB generations exist: `private_db_1.sh` (7,178 B, 11-24) and
 `private_db_2.sh` (11,391 B, 11-25). The public release's `private_db.sh` is
 11,391 B — generation 2. Their contents are private target lists and are
@@ -6383,6 +6835,7 @@ directories enter tracked files.
 
 The full alpha changelog and label decoder live in the legacy archive; labels there
 are documentation only, never retagged.
+
 <a id="legacy-beta"></a>
 ## LEGACY — beta: the cancelled clean rewrite (`0.1.0-beta`)
 
@@ -6408,14 +6861,10 @@ passiveclone v0.0.1 is 2026-12-14.
 
 Location (default base `~/Downloads/srcdl`, Enter or `c` to choose; three fixed
 subdirs `repo/`, `log/`, `report_summary/` created under any base; one base per run)
-
 Input (`[1]` single URL · `[2]` paste, empty line ends · `[3]` path to a `.txt`
 list · `[4]` quit)
-
 Category (Enter = none)
-
 Pre-flight report + gate if problems were found
-
 destination confirm showing full paths before anything downloads.
 
 Requires an interactive terminal (cron/pipes exit 3), `git` and `git-lfs`.
