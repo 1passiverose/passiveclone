@@ -83,6 +83,7 @@ overview_checked_at=""
 tmp_root=""
 report_written=false
 current_target=""
+current_clean_url=""
 current_index=-1
 validated_root=""
 prompt_category_result=""
@@ -91,6 +92,7 @@ preflight_text=""
 default_branch=""
 update_moved=false
 auth_used=false
+auth_helper_ready=false
 v_commits="-"
 v_size="-"
 have_git_lfs=false
@@ -743,13 +745,36 @@ default_label[verify_cache]="verification cache: reuse unchanged records"
 default_label[cache_expiry]="verification record expiry: indefinite | <n>d|h|m|s"
 default_label[cache_runs]="verification record reuse limit (0 = no limit)"
 lock_root(){
-local root=$1 fd
+local root=$1 fd lock_path
+lock_path=$root/$lock_file_name
 lock_owner_pid=""
-if ! exec {fd}>>"$root/$lock_file_name"; then
+if [[ -L $lock_path || ( -e $lock_path && ! -f $lock_path ) ]]; then
+log_line "refuse: root lock path is a symlink or not a regular file: $lock_path"
+return 2
+fi
+if ! exec {fd}<>"$lock_path"; then
 log_line "refuse: cannot open the lock file under: $root"
 return 2
 fi
+if [[ -L $lock_path || ( -e $lock_path && ! -f $lock_path ) ]]; then
+exec {fd}>&- 2>/dev/null || true
+log_line "refuse: root lock path is a symlink or not a regular file: $lock_path"
+return 2
+fi
 if flock -n "$fd"; then
+local trunc_path=""
+if [[ -e /proc/self/fd/$fd ]]; then
+trunc_path=/proc/self/fd/$fd
+elif [[ -e /dev/fd/$fd ]]; then
+trunc_path=/dev/fd/$fd
+fi
+if [[ -n $trunc_path ]]; then
+if ! : > "$trunc_path" 2>/dev/null; then
+log_line "WARNING: could not truncate stale lock metadata: $lock_path"
+fi
+elif ! : > "$lock_path" 2>/dev/null; then
+log_line "WARNING: could not truncate stale lock metadata: $lock_path"
+fi
 printf 'pid=%s
 started=%s
 runid=%s
@@ -761,14 +786,39 @@ lock_owner_pid=$(sed -n 's/^pid=//p' "$root/$lock_file_name" 2>/dev/null | head 
 exec {fd}>&-
 return 1
 }
+release_root_lock(){
+local root=$1 fd=${root_lock_fd[$root]:-}
+if [[ -n $fd ]]; then
+exec {fd}>&- || true
+fi
+unset "root_lock_fd[$root]"
+return 0
+}
+release_all_root_locks(){
+local root
+for root in ${root_lock_fd[@]+"${!root_lock_fd[@]}"}; do
+release_root_lock "$root"
+done
+active_roots=()
+return 0
+}
 config_lock_acquire(){
 local fd
+if [[ -L $config_lock_file || ( -e $config_lock_file && ! -f $config_lock_file ) ]]; then
+log_line "refuse: config lock path is a symlink or not a regular file: $config_lock_file"
+return 1
+fi
 if ! command -v flock >/dev/null 2>&1; then
 log_line "note: flock is absent; the config write is not locked against another instance"
 return 0
 fi
 if ! exec {fd}>>"$config_lock_file"; then
 log_line "cannot open the config lock file: $config_lock_file"
+return 1
+fi
+if [[ -L $config_lock_file || ( -e $config_lock_file && ! -f $config_lock_file ) ]]; then
+exec {fd}>&- 2>/dev/null || true
+log_line "refuse: config lock path is a symlink or not a regular file: $config_lock_file"
 return 1
 fi
 if ! flock -w 10 "$fd"; then
@@ -858,11 +908,25 @@ if ! mkdir -p -- "$config_dir"; then
 log_line "cannot create the config directory: $config_dir"
 return 1
 fi
+if [[ -L $config_file || ( -e $config_file && ! -f $config_file ) ]]; then
+log_line "refuse: config path is a symlink or not a regular file: $config_file"
+return 1
+fi
 if ! config_lock_acquire; then
 log_line "cannot lock the config file for writing: $config_lock_file"
 return 1
 fi
-tmp=$config_file.tmp.$$
+if [[ -L $config_file || ( -e $config_file && ! -f $config_file ) ]]; then
+config_lock_release
+log_line "refuse: config path changed to a symlink or non-regular file: $config_file"
+return 1
+fi
+if ! tmp=$(mktemp -- "$config_dir/.config.tmp.XXXXXXXX" 2>/dev/null); then
+config_lock_release
+log_line "cannot create a temporary config file beside: $config_file"
+return 1
+fi
+chmod 0600 -- "$tmp" 2>/dev/null || true
 {
 printf '# passiveclone configuration (machine-local state, not part of the script)
 '
@@ -898,7 +962,7 @@ printf '# default_cache_expiry : indefinite | <n>d|h|m|s record age limit
 '
 printf '# default_cache_runs : integer reuse-count limit (0 = no limit)
 '
-if [[ -f $config_file ]]; then
+if [[ -f $config_file && ! -L $config_file ]]; then
 while IFS= read -r line || [[ -n $line ]]; do
 line=$(trim_whitespace "$line")
 if [[ -z $line || $line == \#* ]]; then continue; fi
@@ -916,8 +980,15 @@ for n in "${default_order[@]}"; do
 if [[ -n ${saved_default[$n]:-} ]]; then printf 'default_%s=%s
 ' "$n" "${saved_default[$n]}"; fi
 done
-} > "$tmp" || { config_lock_release; log_line "cannot write the config file: $tmp"; return 1; }
-if ! mv -f -- "$tmp" "$config_file"; then
+} > "$tmp" || { rm -f -- "$tmp"; config_lock_release; log_line "cannot write the config file: $tmp"; return 1; }
+if [[ -L $config_file || ( -e $config_file && ! -f $config_file ) ]]; then
+rm -f -- "$tmp"
+config_lock_release
+log_line "refuse: config path changed to a symlink or non-regular file before install: $config_file"
+return 1
+fi
+if ! mv -fT -- "$tmp" "$config_file"; then
+rm -f -- "$tmp"
 config_lock_release
 log_line "cannot install the config file: $config_file"
 return 1
@@ -1046,11 +1117,25 @@ if ! mkdir -p -- "$config_dir"; then
 log_line "cannot create the config directory: $config_dir"
 return 1
 fi
+if [[ -L $config_file || ( -e $config_file && ! -f $config_file ) ]]; then
+log_line "refuse: config path is a symlink or not a regular file: $config_file"
+return 1
+fi
 if ! config_lock_acquire; then
 log_line "cannot lock the config file for writing: $config_lock_file"
 return 1
 fi
-tmp=$config_file.tmp.$$
+if [[ -L $config_file || ( -e $config_file && ! -f $config_file ) ]]; then
+config_lock_release
+log_line "refuse: config path changed to a symlink or non-regular file: $config_file"
+return 1
+fi
+if ! tmp=$(mktemp -- "$config_dir/.config.tmp.XXXXXXXX" 2>/dev/null); then
+config_lock_release
+log_line "cannot create a temporary config file beside: $config_file"
+return 1
+fi
+chmod 0600 -- "$tmp" 2>/dev/null || true
 {
 printf '# passiveclone configuration (machine-local state, not part of the script)
 '
@@ -1105,8 +1190,15 @@ for i in "${default_order[@]}"; do
 if [[ -n ${saved_default[$i]:-} ]]; then printf 'default_%s=%s
 ' "$i" "${saved_default[$i]}"; fi
 done
-} > "$tmp" || { config_lock_release; log_line "cannot write the config file: $tmp"; return 1; }
-if ! mv -f -- "$tmp" "$config_file"; then
+} > "$tmp" || { rm -f -- "$tmp"; config_lock_release; log_line "cannot write the config file: $tmp"; return 1; }
+if [[ -L $config_file || ( -e $config_file && ! -f $config_file ) ]]; then
+rm -f -- "$tmp"
+config_lock_release
+log_line "refuse: config path changed to a symlink or non-regular file before install: $config_file"
+return 1
+fi
+if ! mv -fT -- "$tmp" "$config_file"; then
+rm -f -- "$tmp"
 config_lock_release
 log_line "cannot install the config file: $config_file"
 return 1
@@ -1814,22 +1906,41 @@ printf '%s
 ' "${out[@]}"
 }
 acquire_all_locks(){
-local root rc choice waited
+local root rc choice waited contended
 local -a roots=()
-mapfile -t roots < <(unique_roots)
+mapfile -t roots < <(unique_roots | LC_ALL=C sort)
+local need_reset=false
+if [[ ${#root_lock_fd[@]} -eq ${#roots[@]} && ${#roots[@]} -gt 0 ]]; then
+for root in "${roots[@]}"; do
+if [[ -z ${root_lock_fd[$root]:-} ]]; then need_reset=true; break; fi
+done
+else
+need_reset=true
+fi
+if [[ $need_reset == true ]]; then release_all_root_locks; fi
+while :; do
+contended=""
 for root in "${roots[@]}"; do
 if [[ -n ${root_lock_fd[$root]:-} ]]; then continue; fi
-while :; do
 rc=0
 lock_root "$root" || rc=$?
 if [[ $rc -eq 0 ]]; then
 log_line "lock acquired: $root (pid $$; kernel releases it automatically on exit or death)"
-break
+continue
 fi
 last_failed_root=$root
-if [[ $rc -eq 2 ]]; then return 1; fi
+if [[ $rc -eq 2 ]]; then release_all_root_locks; return 1; fi
+contended=$root
+break
+done
+if [[ -z $contended ]]; then
+active_roots=("${roots[@]}")
+return 0
+fi
+release_all_root_locks
+while :; do
 blank
-log_line "⚠️ another passiveclone run owns this directory: $root"
+log_line "⚠️ another passiveclone run owns this directory: $contended"
 log_line "   owner PID: ${lock_owner_pid:-unknown} (the first run is NEVER interrupted)"
 ask choice "[Enter] wait / take turns (poll until the other run finishes; q quits the wait)
 [1] choose another directory (back to routing)
@@ -1837,31 +1948,34 @@ ask choice "[Enter] wait / take turns (poll until the other run finishes; q quit
 [q] quit"
 case $choice in
 "")
-log_line "waiting for the lock on $root (press q to stop waiting)"
+log_line "waiting for the lock on $contended (press q to stop waiting)"
 waited=0
 while :; do
-if lock_root "$root"; then
-log_line "lock acquired after waiting ${waited}s: $root"
-break 2
+rc=0
+lock_root "$contended" || rc=$?
+if [[ $rc -eq 0 ]]; then
+log_line "lock acquired after waiting ${waited}s: $contended"
+break
 fi
-if [[ $waited -ge 3600 ]]; then log_line "waited an hour; returning to routing"; return 1; fi
+if [[ $rc -eq 2 ]]; then release_all_root_locks; return 1; fi
+if [[ $waited -ge 3600 ]]; then log_line "waited an hour; returning to routing"; release_all_root_locks; return 1; fi
 sleep 3; waited=$((waited+3))
-done ;;
-1) return 1 ;;
+done
+break ;;
+1) release_all_root_locks; return 1 ;;
 2) finish 0 ;;
 *) log_line "please press Enter, 1, 2 or q" ;;
 esac
 done
 done
-active_roots=("${roots[@]}")
-return 0
 }
 finalize_routing(){
 local root ld
 local -a roots=() dests=()
 declare -A seend=()
+release_all_root_locks
 normalize_routing
-mapfile -t roots < <(unique_roots)
+mapfile -t roots < <(unique_roots | LC_ALL=C sort)
 for root in "${roots[@]}"; do
 if ! validate_download_dir "$root"; then
 last_failed_root=$root; last_failed_stage=validate
@@ -1869,18 +1983,6 @@ log_line "routing not applied: fix the directory above; main menu [5] diagnostic
 return 1
 fi
 done
-for root in "${roots[@]}"; do
-if ! ensure_layout "$root"; then
-last_failed_root=$root; last_failed_stage=layout
-return 1
-fi
-root_repo[$root]=$root/repo
-root_device[$root]=$(path_device "$root")
-done
-if ! acquire_all_locks; then
-last_failed_stage=lock
-return 1
-fi
 for root in "${roots[@]}"; do
 ld=$(logdir_for_root "$root")
 if [[ -z ${seend[$ld]:-} ]]; then
@@ -1895,13 +1997,37 @@ fi
 dests+=("$ld"); seend[$ld]=1
 fi
 done
+for root in "${roots[@]}"; do
+if [[ ! -d $root ]]; then
+if ! mkdir -p -- "$root"; then
+last_failed_root=$root; last_failed_stage=layout
+log_line "routing not applied: cannot create download root: $root"
+return 1
+fi
+fi
+done
+if ! acquire_all_locks; then
+last_failed_stage=lock
+return 1
+fi
+for root in "${roots[@]}"; do
+if ! ensure_layout "$root"; then
+last_failed_root=$root; last_failed_stage=layout
+release_all_root_locks
+return 1
+fi
+root_repo[$root]=$root/repo
+root_device[$root]=$(path_device "$root")
+done
 if ! place_log "${dests[@]}"; then
 last_failed_stage=logdir
+release_all_root_locks
 return 1
 fi
 if [[ $routing_dirty == true ]]; then
 if ! write_config; then
 last_failed_stage=config
+release_all_root_locks
 return 1
 fi
 routing_dirty=false
@@ -2649,6 +2775,71 @@ if [[ -n $kind ]]; then return "$verdict_network"; fi
 return "$verdict_bad"
 }
 init_git_args(){
+local auth_helper=""
+auth_helper_ready=false
+if ! auth_helper=$(new_temp); then
+log_line "WARNING: cannot create the git credential helper; authenticated hosts will fail closed"
+auth_helper=""
+fi
+if [[ -n $auth_helper ]]; then
+if cat > "$auth_helper" <<'PC_GIT_CRED_HELPER'
+#!/bin/sh
+# passiveclone git credential helper: secrets come from exported env vars only.
+[ "${1:-}" = "get" ] || exit 0
+proto=""
+host=""
+while IFS= read -r line; do
+case $line in
+protocol=*) proto=${line#*=} ;;
+host=*) host=${line#*=} ;;
+esac
+done
+[ "${proto:-}" = "https" ] || exit 0
+host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+case $host in *:*) host=${host%%:*} ;; esac
+host=${host%.}
+case $host in
+www.github.com) host=github.com ;;
+www.huggingface.co) host=huggingface.co ;;
+www.gitlab.com) host=gitlab.com ;;
+www.codeberg.org) host=codeberg.org ;;
+www.bitbucket.org) host=bitbucket.org ;;
+esac
+sd=$(printf '%s' "${SELF_HOSTED_DOMAIN:-}" | tr '[:upper:]' '[:lower:]')
+sd=${sd%%:*}
+user=""
+pass=""
+case $host in
+huggingface.co)
+if [ -n "${HF_TOKEN:-}" ]; then user=user; pass=$HF_TOKEN; fi ;;
+github.com)
+if [ -n "${GH_TOKEN:-}" ]; then user=$GH_TOKEN; pass=""; fi ;;
+codeberg.org)
+if [ -n "${CODEBERG_TOKEN:-}" ]; then user=$CODEBERG_TOKEN; pass=""; fi ;;
+gitlab.com)
+if [ -n "${GITLAB_TOKEN:-}" ]; then user=oauth2; pass=$GITLAB_TOKEN; fi ;;
+bitbucket.org)
+if [ -n "${BITBUCKET_TOKEN:-}" ]; then user=x-token-auth; pass=$BITBUCKET_TOKEN; fi ;;
+*)
+if [ -n "$sd" ] && [ "$host" = "$sd" ] && [ -n "${SELF_HOSTED_TOKEN:-}" ]; then
+if [ "${SELF_HOSTED_TYPE:-gitea}" = "gitlab" ]; then user=oauth2; pass=$SELF_HOSTED_TOKEN; else user=$SELF_HOSTED_TOKEN; pass=""; fi
+fi ;;
+esac
+[ -n "$user" ] || exit 0
+printf 'username=%s\npassword=%s\n' "$user" "$pass"
+PC_GIT_CRED_HELPER
+then
+if ! chmod 0700 -- "$auth_helper" 2>/dev/null; then
+log_line "WARNING: cannot make the git credential helper executable; authenticated hosts will fail closed"
+rm -f -- "$auth_helper"
+auth_helper=""
+fi
+else
+log_line "WARNING: cannot write the git credential helper; authenticated hosts will fail closed"
+rm -f -- "$auth_helper"
+auth_helper=""
+fi
+fi
 git_rewrite_args=(
 -c credential.helper=
 -c core.autocrlf=false
@@ -2662,6 +2853,10 @@ git_rewrite_args=(
 -c "url.https://bitbucket.org/.insteadOf=git@bitbucket.org:"
 -c "url.https://bitbucket.org/.insteadOf=ssh://git@bitbucket.org/"
 )
+if [[ -n $auth_helper ]]; then
+git_rewrite_args+=(-c "credential.helper=$auth_helper")
+auth_helper_ready=true
+fi
 if [[ -n ${SELF_HOSTED_DOMAIN:-} ]]; then
 git_rewrite_args+=(-c "url.https://$SELF_HOSTED_DOMAIN/.insteadOf=git@$SELF_HOSTED_DOMAIN:")
 git_rewrite_args+=(-c "url.https://$SELF_HOSTED_DOMAIN/.insteadOf=ssh://git@$SELF_HOSTED_DOMAIN/")
@@ -2675,7 +2870,7 @@ smudge_off_args=(
 -c filter.xet.smudge=cat
 -c filter.xet.required=false
 )
-log_line "git config is per-command only: credential helper off, autocrlf off, SSH->HTTPS rewrites, smudge-off array ready"
+log_line "git config is per-command only: credential helper isolated, autocrlf off, SSH->HTTPS rewrites, smudge-off array ready"
 }
 parse_source_url(){
 local raw=$1 u schemeless authority path seg hostonly port last i m
@@ -2722,11 +2917,18 @@ url_authority=${authority,,}
 hostonly=${url_authority%%:*}
 port=""
 if [[ $url_authority == *:* ]]; then port=${url_authority##*:}; fi
-if [[ $hostonly == www.* ]]; then hostonly=${hostonly#www.}; fi
 case $hostonly in
-modelscope.ai) hostonly="modelscope.cn" ;;
-hf.co) hostonly="huggingface.co" ;;
+www.github.com) hostonly="github.com" ;;
+www.huggingface.co|hf.co|www.hf.co) hostonly="huggingface.co" ;;
+www.gitlab.com) hostonly="gitlab.com" ;;
+www.codeberg.org) hostonly="codeberg.org" ;;
+www.bitbucket.org) hostonly="bitbucket.org" ;;
+www.modelscope.cn|www.modelscope.ai|modelscope.ai) hostonly="modelscope.cn" ;;
 esac
+if [[ -z $hostonly ]]; then
+log_line "reject: URL has no host: $(redact_one "$raw")"
+return 1
+fi
 url_host=$hostonly
 if [[ -n $port ]]; then
 url_port=:$port
@@ -2734,6 +2936,19 @@ url_folder_host=${hostonly}_${port}
 else
 url_folder_host=$hostonly
 fi
+url_authority=${hostonly}${url_port}
+case $url_host in
+github.com|huggingface.co|gitlab.com|codeberg.org|bitbucket.org|modelscope.cn)
+if [[ $url_scheme == "http" ]]; then
+url_scheme=https
+log_line "note: plaintext http:// upgraded to https:// for known host $url_host: $(redact_one "$raw")"
+fi ;;
+*)
+if [[ $url_scheme == "http" ]] && host_token_present "$url_host"; then
+log_line "reject: plaintext http:// refused for a host with a configured token (use https:// or unset the token for anonymous access): $(redact_one "$raw")"
+return 1
+fi ;;
+esac
 path=${schemeless#*/}
 while [[ $path == */ ]]; do path=${path%/}; done
 if [[ $path == *.git ]]; then path=${path%.git}; fi
@@ -2851,14 +3066,12 @@ fi
 return 0
 }
 build_git_url(){
-local authority=$url_authority
 case $url_host in
 modelscope.cn)
 printf 'https://www.modelscope.cn/%s.git' "$url_git_path"
 return 0 ;;
-huggingface.co) authority="huggingface.co$url_port" ;;
 esac
-printf '%s://%s/%s.git' "$url_scheme" "$authority" "$url_git_path"
+printf '%s://%s/%s.git' "$url_scheme" "$url_authority" "$url_git_path"
 }
 build_folder_path(){ printf '%s/%s' "$url_folder_host" "$url_folder_path"; }
 category_fix(){
@@ -3067,12 +3280,11 @@ done
 return 0
 }
 probe_item(){
-local idx=$1 out rc=0 v=0 auth clean kind
+local idx=$1 out rc=0 v=0 clean kind
 clean=${it_giturl[idx]}
-auth=$(auth_url_for_host "$clean" "${it_host[idx]}")
 out=$(new_temp)
 log_line "pre-flight probe (transfers nothing): git ls-remote $clean HEAD"
-run_logged_capture "$out" git "${git_rewrite_args[@]}" ls-remote -- "$auth" HEAD || rc=$?
+run_logged_capture "$out" git "${git_rewrite_args[@]}" ls-remote -- "$clean" HEAD || rc=$?
 if [[ $rc -eq 0 ]]; then
 it_reason[idx]="probe OK"
 log_line "probe OK: $clean"
@@ -3152,8 +3364,26 @@ fi
 return 0
 }
 is_git_repo(){ git -C "$1" rev-parse --git-dir >/dev/null 2>&1; }
+path_is_lfs_managed(){
+local repo=$1 rel=$2 field path="" attr="" val="" status="" count=0
+while IFS= read -r -d '' field; do
+case $count in
+0) path=$field ;;
+1) attr=$field ;;
+2) val=$field ;;
+3) status=$field ;;
+*) return 2 ;;
+esac
+count=$((count+1))
+done < <(git -C "$repo" check-attr -z filter -- "$rel" 2>/dev/null; printf 'RC=%s\0' "$?")
+if [[ $count -ne 4 || $status != "RC=0" || $path != "$rel" || $attr != "filter" ]]; then return 2; fi
+case ${val,,} in
+lfs|xet) return 0 ;;
+*) return 1 ;;
+esac
+}
 pointer_scan(){
-local repo=$1 inv entry mode rel file sig count=0
+local repo=$1 inv entry mode rel file sig count=0 attr_rc=0
 local -a pending=()
 inv=$(new_temp)
 if ! git -C "$repo" ls-files -s -z > "$inv" 2>/dev/null; then
@@ -3178,8 +3408,12 @@ sig=""
 IFS= read -r -n 64 sig < "$file" 2>/dev/null || true
 case $sig in
 "version https://git-lfs.github.com/spec/v1"*|"# xet version"*)
+attr_rc=0
+path_is_lfs_managed "$repo" "$rel" || attr_rc=$?
+if [[ $attr_rc -eq 0 || $attr_rc -eq 2 ]]; then
 count=$((count+1))
-pending+=("$rel") ;;
+pending+=("$rel")
+fi ;;
 esac
 done < "$inv"
 printf '%s
@@ -3214,13 +3448,18 @@ fi
 return 0
 }
 clone_fresh(){
-local auth=$1 target=$2 clean=$3 out rc=0 v=0
+local clean=$1 target=$2 host=$3 out rc=0 v=0
 local -a mode_args=()
 out=$(new_temp)
-if [[ $auth == "$clean" ]]; then
-auth_used=false
-else
+if host_token_present "$host"; then
+if [[ $auth_helper_ready == true ]]; then
 auth_used=true
+else
+auth_used=false
+log_line "WARNING: token configured for $host but the git credential helper is unavailable; fetch will fail closed"
+fi
+else
+auth_used=false
 fi
 case $opt_clone_mode in
 archive) mode_args=(--no-single-branch); log_line "clone: archive mode - smudge OFF, full history, all branches and tags" ;;
@@ -3228,11 +3467,11 @@ standard) log_line "clone: standard mode - smudge OFF, stock git clone ref scope
 shallow) mode_args=(--depth 1); log_line "clone: shallow mode - smudge OFF, latest commit of the default branch only (--depth 1, single branch); NOT an archive" ;;
 esac
 log_line "clone URL (clean form): $clean"
-log_line "authenticated fetch: $auth_used"
+log_line "authenticated fetch: $auth_used (credential helper; token never in URL or argv)"
 log_line "clone target: $target"
 log_line "git's own percentage progress (Receiving objects / Resolving deltas) streams below as it runs"
 run_logged_capture "$out" env GIT_LFS_SKIP_SMUDGE=1 git "${git_rewrite_args[@]}" "${smudge_off_args[@]}" \
-clone ${mode_args[@]+"${mode_args[@]}"} --verbose --progress -- "$auth" "$target" || rc=$?
+clone ${mode_args[@]+"${mode_args[@]}"} --verbose --progress -- "$clean" "$target" || rc=$?
 if [[ $rc -ne 0 ]]; then
 classify_failure "$rc" "$out" || v=$?
 log_line "clone failed (exit $rc): $(verdict_name "$v")"
@@ -3257,7 +3496,7 @@ if sym=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null); then
 default_branch=${sym#refs/remotes/origin/}
 fi
 if [[ -z $default_branch ]]; then
-git -C "$repo" remote set-head origin --auto >/dev/null 2>&1 || log_line "note: remote set-head --auto failed (offline?); falling back to on-disk refs"
+git -C "$repo" "${git_rewrite_args[@]}" remote set-head origin --auto >/dev/null 2>&1 || log_line "note: remote set-head --auto failed (offline?); falling back to on-disk refs"
 if sym=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null); then
 default_branch=${sym#refs/remotes/origin/}
 fi
@@ -3301,7 +3540,9 @@ github.com) ns=pull ;;
 gitlab.com) ns=mr ;;
 *) return 0 ;;
 esac
-found=$(git -C "$repo" for-each-ref --count=1 --format='%(refname)' "refs/remotes/origin/$ns" 2>/dev/null) || found="UNKNOWN"
+if ! found=$(git -C "$repo" for-each-ref --count=1 --format='%(refname)' "refs/remotes/origin/$ns" 2>/dev/null); then
+return 2
+fi
 if [[ -n $found ]]; then
 case $host in
 huggingface.co) printf '%s' '+refs/pr/*:refs/remotes/origin/pr/*' ;;
@@ -3350,7 +3591,10 @@ if [[ $opt_clone_mode == shallow && $shallow == "false" ]]; then
 log_line "shallow mode applies to NEW clones only: this repo already has full history; updating without truncation (never downgrade)"
 fi
 if [[ $opt_clone_mode != archive && -z $spec ]]; then
-preserve=$(extra_refs_present "$repo" "$host")
+if ! preserve=$(extra_refs_present "$repo" "$host"); then
+log_line "extra refs: ref listing failed; ref state UNKNOWN (fail closed)"
+return "$verdict_unknown"
+fi
 if [[ -n $preserve ]]; then
 spec=$preserve
 log_line "preservation: this repo already carries PR/MR refs for $host; keeping them in the fetch (standard/shallow mode never deletes archived refs)"
@@ -3500,14 +3744,13 @@ fi
 return 0
 }
 update_existing(){
-local repo=$1 auth=$2 clean=$3 host=$4 rc=0 v=0 rev_before rev_after current repaired=false after_refs after_links ctmp
+local repo=$1 clean=$2 host=$3 rc=0 v=0 rev_before rev_after current repaired=false after_refs after_links ctmp
 update_moved=false
-log_line "update: origin URL set for this fetch (scrubbed back to the clean URL afterwards)"
-if ! git -C "$repo" remote set-url origin "$auth"; then
+log_line "update: origin URL kept clean; credentials are supplied only by the git credential helper"
+if ! git -C "$repo" remote set-url origin "$clean"; then
 log_line "could not set origin URL: BAD"
 return "$verdict_bad"
 fi
-git -C "$repo" config core.autocrlf false >/dev/null 2>&1 || true
 rev_before=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || rev_before=""
 history_sync "$repo" "$host" || v=$?
 if [[ $v -ne $verdict_ok ]]; then return "$v"; fi
@@ -3523,7 +3766,7 @@ rev_before=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || rev_before=""
 rc=0
 if [[ $host == "huggingface.co" ]]; then
 log_line "reset --mixed (moves HEAD + index, leaves already-downloaded binaries alone)"
-env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" reset --mixed "refs/remotes/origin/$default_branch" || rc=$?
+env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" "${git_rewrite_args[@]}" reset --mixed "refs/remotes/origin/$default_branch" || rc=$?
 else
 log_line "reset --hard (deliberate force-sync to upstream)"
 env GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" "${git_rewrite_args[@]}" reset --hard "refs/remotes/origin/$default_branch" || rc=$?
@@ -3540,7 +3783,7 @@ fi
 else
 git -C "$repo" branch --force "$default_branch" "refs/remotes/origin/$default_branch" >/dev/null 2>&1 || true
 git -C "$repo" symbolic-ref HEAD "refs/heads/$default_branch" >/dev/null 2>&1 || true
-git -C "$repo" reset --mixed "refs/remotes/origin/$default_branch" >/dev/null 2>&1 || true
+git -C "$repo" "${git_rewrite_args[@]}" reset --mixed "refs/remotes/origin/$default_branch" >/dev/null 2>&1 || true
 log_line "detached HEAD attached to local branch $default_branch without touching the working tree"
 fi
 git -C "$repo" branch --set-upstream-to="origin/$default_branch" "$default_branch" >/dev/null 2>&1 || true
@@ -3653,18 +3896,52 @@ classify_failure "$rc" "$out" || v=$?
 return "$v"
 }
 strategy_resmudge(){
-local repo=$1 report=$2 line rel rc fails=0
-log_line "materialization strategy 2: forced re-smudge (delete + restore from index; the only way to trigger the Xet agent)"
+local repo=$1 report=$2 line rel rc fails=0 src bak restore_rc
+log_line "materialization strategy 2: forced re-smudge (backup + restore from index; the only way to trigger the Xet agent)"
 while IFS= read -r line; do
 if [[ $line != POINTER$'\t'* ]]; then continue; fi
 rel=${line#POINTER$'\t'}
 if [[ -z $rel ]]; then continue; fi
-rm -f -- "$repo/$rel"
+src=$repo/$rel
+bak=""
+if [[ -f $src ]]; then
+if ! bak=$(new_temp); then
+fails=$((fails+1))
+log_line "re-smudge skipped '$rel': cannot create a backup; existing file left untouched"
+continue
+fi
+if ! cp -p -- "$src" "$bak" 2>/dev/null; then
+rm -f -- "$bak"
+fails=$((fails+1))
+log_line "re-smudge skipped '$rel': could not back up existing file; left untouched"
+continue
+fi
+fi
+if ! rm -f -- "$src"; then
+if [[ -n $bak ]]; then rm -f -- "$bak"; fi
+fails=$((fails+1))
+log_line "re-smudge could not remove '$rel' before restore; it stays counted as pending"
+continue
+fi
 rc=0
-env GIT_LFS_SKIP_SMUDGE=0 git -C "$repo" checkout -- "$rel" || rc=$?
+env GIT_LFS_SKIP_SMUDGE=0 git -C "$repo" "${git_rewrite_args[@]}" checkout -- "$rel" || rc=$?
 if [[ $rc -ne 0 ]]; then
+if [[ -n $bak ]]; then
+restore_rc=0
+cp -p -- "$bak" "$src" || restore_rc=$?
+if [[ $restore_rc -ne 0 ]]; then
+log_line "WARNING: re-smudge could not restore '$rel' or its backup $bak; original bytes preserved there"
+else
+rm -f -- "$bak"
+fi
+else
+rm -f -- "$src" || log_line "WARNING: re-smudge could not remove partial '$rel' after a failed checkout"
+log_line "re-smudge could not restore missing '$rel' (exit $rc)"
+fi
 fails=$((fails+1))
 log_line "re-smudge could not restore '$rel' (exit $rc); it stays counted as pending"
+else
+if [[ -n $bak ]]; then rm -f -- "$bak"; fi
 fi
 done <<< "$report"
 if [[ $fails -gt 0 ]]; then log_line "re-smudge failures: $fails"; fi
@@ -3854,14 +4131,14 @@ done
 return 0
 }
 process_item(){
-local idx=$1 clean auth target host state v=0 attempt sub_bad=false root aside
+local idx=$1 clean target host state v=0 attempt sub_bad=false root aside
 if ! parse_source_url "${it_url[idx]}"; then
 it_status[idx]="BAD"; it_action[idx]="failed"; it_reason[idx]="URL rejected at process time"
 return 1
 fi
 host=$url_host
 clean=$(build_git_url)
-auth=$(auth_url_for_host "$clean" "$host")
+current_clean_url=$clean
 target=${it_target[idx]}
 root=${it_root[idx]}
 current_target=$target
@@ -3932,7 +4209,7 @@ mkdir -p -- "$(dirname -- "$target")" 2>/dev/null || true
 attempt=1
 while :; do
 v=0
-clone_fresh "$auth" "$target" "$clean" || v=$?
+clone_fresh "$clean" "$target" "$host" || v=$?
 if [[ $v == "$verdict_ok" ]]; then break; fi
 if [[ $v == "$verdict_bad" || $v == "$verdict_env" ]]; then break; fi
 if is_git_repo "$target"; then
@@ -3973,7 +4250,7 @@ if [[ $state == "update" ]]; then
 attempt=1
 while :; do
 v=0
-update_existing "$target" "$auth" "$clean" "$host" || v=$?
+update_existing "$target" "$clean" "$host" || v=$?
 if [[ $v == "$verdict_ok" ]]; then break; fi
 if [[ $v == "$verdict_bad" || $v == "$verdict_env" ]]; then break; fi
 if [[ $attempt -ge 3 ]]; then break; fi
@@ -4054,6 +4331,10 @@ local i=${current_index:-}
 if is_number "$i"; then
 it_skipped[i]="${it_skipped[i]:+${it_skipped[i]}, }$1"
 fi
+return 0
+}
+mark_check_skipped(){
+if [[ -n ${1:-} ]]; then cache_skip_check[$1]=true; fi
 return 0
 }
 repo_uses_xet(){
@@ -4139,6 +4420,7 @@ fi
 if repo_uses_xet "$repo"; then
 log_line "WARNING: git-lfs complained on a Xet-managed repo (exit $rc); git-lfs cannot validate Xet payloads"
 log_line "this is NOT proven corruption, and NOT a pass: recorded as a skipped proof, bytes are still proven by the pointer scan"
+mark_check_skipped lfs_fsck
 note_skipped "lfs fsck (Xet payloads not validatable by git-lfs)"
 return "$verdict_ok"
 fi
@@ -4155,12 +4437,13 @@ return "$verdict_ok"
 fi
 if [[ $opt_submodules != true ]]; then
 log_line "submodule objects: not examined (submodules were skipped this run; already recorded as SKIPPED)"
+mark_check_skipped submodule_fsck
 return "$verdict_ok"
 fi
 out=$(new_temp)
 log_line "submodule objects: fsck every initialised submodule recursively (gitlinks are invisible to the pointer scan)"
 run_logged_capture "$out" git -C "$repo" "${git_rewrite_args[@]}" submodule foreach --recursive --quiet \
-'git fsck --no-dangling --full >/dev/null 2>&1 || { echo "SUBMODULE_FSCK_FAIL: $displaypath"; exit 1; }' || rc=$?
+'git fsck --no-dangling --full || { echo "SUBMODULE_FSCK_FAIL: $displaypath"; exit 1; }' || rc=$?
 if [[ $rc -eq 0 ]]; then
 log_line "submodule objects: OK"
 return "$verdict_ok"
@@ -4169,7 +4452,12 @@ if [[ $rc -eq 124 || $rc -eq 137 ]]; then
 log_line "submodule objects: UNKNOWN (killed with exit $rc)"
 return "$verdict_unknown"
 fi
+if [[ -n $(classify_local_io "$out") ]]; then
+log_line "submodule objects: ENV-FAIL (local I/O error, not proven corruption)"
+return "$verdict_env"
+fi
 log_line "submodule objects: BAD (the first failing path is named above)"
+grep -Ei 'SUBMODULE_FSCK_FAIL|missing|corrupt|error|fatal' -- "$out" 2>/dev/null | head -n 10 | sed 's/^/    | /' || true
 return "$verdict_bad"
 }
 verify_metadata(){
@@ -4263,7 +4551,7 @@ return "$worst"
 }
 cache_before_device=""
 cache_now=$(date +%s)
-declare -A cache_verdict=() cache_reused_check=()
+declare -A cache_verdict=() cache_reused_check=() cache_skip_check=()
 cache_record_path(){
 local repo=$1 gitdir
 gitdir=$(git -C "$repo" rev-parse --absolute-git-dir 2>/dev/null) || gitdir=""
@@ -4296,7 +4584,8 @@ fi
 return 0
 }
 cache_record_read(){
-local repo=$1 path line k v
+local repo=$1 path line k v key
+local -A parsed=()
 cache_rec=()
 path=$(cache_record_path "$repo") || path=""
 if [[ -z $path || ! -f $path || ! -r $path ]]; then return 1; fi
@@ -4307,11 +4596,18 @@ if [[ $line != *=* ]]; then return 1; fi
 k=$(trim_whitespace "${line%%=*}")
 v=$(trim_whitespace "${line#*=}")
 case $k in
-format|clone_mode|device|head|refs_fp|lfs_fp|link_fp|fsck_verdict|fsck_date|fsck_uses|lfs_fsck_verdict|lfs_fsck_date|lfs_fsck_uses|submodule_fsck_verdict|submodule_fsck_date|submodule_fsck_uses) cache_rec[$k]=$v ;;
+format|clone_mode|device|head|refs_fp|lfs_fp|link_fp|fsck_verdict|fsck_date|fsck_uses|lfs_fsck_verdict|lfs_fsck_date|lfs_fsck_uses|submodule_fsck_verdict|submodule_fsck_date|submodule_fsck_uses) parsed[$k]=$v ;;
 *) return 1 ;;
 esac
 done < "$path"
-if [[ ${cache_rec[format]:-} != "$cache_format" ]]; then return 1; fi
+for key in format clone_mode device head refs_fp lfs_fp link_fp \
+fsck_verdict fsck_date fsck_uses \
+lfs_fsck_verdict lfs_fsck_date lfs_fsck_uses \
+submodule_fsck_verdict submodule_fsck_date submodule_fsck_uses; do
+if [[ -z ${parsed[$key]+x} ]]; then return 1; fi
+done
+if [[ ${parsed[format]:-} != "$cache_format" ]]; then return 1; fi
+for key in "${!parsed[@]}"; do cache_rec[$key]=${parsed[$key]}; done
 return 0
 }
 cache_check_reusable(){
@@ -4339,6 +4635,8 @@ if [[ ${cache_rec[link_fp]:-} != "$fp" ]]; then return 1; fi ;;
 esac
 date=${cache_rec[${check}_date]:-0}
 if ! is_number "$date"; then return 1; fi
+if [[ $date -eq 0 ]]; then return 1; fi
+if [[ $date -gt $((cache_now + 300)) ]]; then return 1; fi
 if [[ $opt_cache_expiry != "indefinite" ]]; then
 secs=$(cache_duration_secs "$opt_cache_expiry") || secs=""
 if [[ -z $secs ]]; then return 1; fi
@@ -4351,15 +4649,35 @@ limit=$opt_cache_runs
 if is_number "$limit" && [[ $limit -gt 0 && $uses -ge $limit ]]; then return 1; fi
 return 0
 }
+cache_record_invalidate(){
+local repo=$1 path
+path=$(cache_record_path "$repo") || path=""
+if [[ -z $path ]]; then return 0; fi
+if [[ -e $path || -L $path ]]; then
+if rm -f -- "$path"; then
+log_line "verification cache: previous record invalidated (overall verdict was not OK)"
+else
+log_line "WARNING: could not remove stale verification record: $path"
+fi
+fi
+return 0
+}
 cache_record_write(){
-local repo=$1 overall=$2 path ctmp check verdict date uses
+local repo=$1 overall=$2 path dir ctmp check verdict date uses
 if [[ $overall != "$verdict_ok" ]]; then return 0; fi
 path=$(cache_record_path "$repo") || path=""
 if [[ -z $path ]]; then
 log_line "verification cache: cannot resolve the git dir; record NOT written (next run checks fresh)"
 return 0
 fi
-ctmp=$(new_temp)
+dir=${path%/*}
+if ! ctmp=$(mktemp "$dir/.passiveclone-verification.XXXXXXXX" 2>/dev/null); then
+if [[ -e $path || -L $path ]]; then
+if rm -f -- "$path"; then log_line "verification cache: previous record invalidated (cannot stage a new record)"; else log_line "WARNING: could not remove stale verification record: $path"; fi
+fi
+log_line "verification cache: cannot create a temporary record beside $path; NOT written"
+return 0
+fi
 {
 printf 'format=%s\n' "$cache_format"
 printf 'clone_mode=%s\n' "$opt_clone_mode"
@@ -4370,6 +4688,7 @@ printf 'lfs_fp=%s\n' "$cache_lfs_fp"
 printf 'link_fp=%s\n' "$cache_link_fp"
 for check in fsck lfs_fsck submodule_fsck; do
 verdict=${cache_verdict[$check]:-SKIPPED}
+if [[ ${cache_skip_check[$check]:-} == true ]]; then verdict=SKIPPED; fi
 date=0
 uses=0
 if [[ ${cache_reused_check[$check]:-} == true ]]; then
@@ -4377,17 +4696,25 @@ verdict=OK
 date=${cache_rec[${check}_date]:-0}
 uses=$(( ${cache_rec[${check}_uses]:-0} + 1 ))
 elif [[ $verdict == "OK" ]]; then
-case ",${it_skipped[current_index]:-}," in
-*",$check,"*) verdict=SKIPPED ;;
-*) date=$cache_now ;;
-esac
+date=$cache_now
 fi
 printf '%s_verdict=%s\n' "$check" "$verdict"
 printf '%s_date=%s\n' "$check" "$date"
 printf '%s_uses=%s\n' "$check" "$uses"
 done
-} > "$ctmp" || { log_line "verification cache: cannot stage the record; NOT written"; return 0; }
-if ! mv -f -- "$ctmp" "$path"; then
+} > "$ctmp" || {
+rm -f -- "$ctmp"
+if [[ -e $path || -L $path ]]; then
+if rm -f -- "$path"; then log_line "verification cache: previous record invalidated (cannot stage a new record)"; else log_line "WARNING: could not remove stale verification record: $path"; fi
+fi
+log_line "verification cache: cannot stage the record; NOT written"
+return 0
+}
+if ! mv -fT -- "$ctmp" "$path"; then
+rm -f -- "$ctmp"
+if [[ -e $path || -L $path ]]; then
+if rm -f -- "$path"; then log_line "verification cache: previous record invalidated (cannot install a new record)"; else log_line "WARNING: could not remove stale verification record: $path"; fi
+fi
 log_line "verification cache: cannot install the record at $path; next run checks fresh"
 return 0
 fi
@@ -4417,7 +4744,8 @@ log_line "worktree pointer proof: pending=$count ($(verdict_name "$v")) - this s
 worst=$(combine_verdict "$worst" "$v")
 cache_verdict=()
 cache_reused_check=()
-cache_record_read "$repo" || true
+cache_skip_check=()
+if ! cache_record_read "$repo"; then cache_rec=(); fi
 cache_collect "$repo"
 if [[ $opt_fsck == true ]]; then
 v=0
@@ -4489,6 +4817,7 @@ worst=$(combine_verdict "$worst" "$v")
 if [[ $worst == "$verdict_ok" ]]; then
 cache_record_write "$repo" "$worst"
 else
+cache_record_invalidate "$repo"
 log_line "verification cache: overall verdict $(verdict_name "$worst") is not OK; no record written (a failed or unproven run is never cached)"
 fi
 log_line "VERIFICATION RESULT: $(verdict_emoji "$(verdict_name "$worst")") $(verdict_name "$worst")"
@@ -4628,51 +4957,19 @@ log_line "fix: uvx hf auth login   (run it OUTSIDE passiveclone, then rerun)"
 fi
 return 0
 }
-auth_url_for_host(){
-local clean=$1 host=$2
-local scheme=${clean%%://*}
-local rest=${clean#*://}
+host_token_present(){
+local host=${1,,}
 local sd=${SELF_HOSTED_DOMAIN:-}
 sd=${sd,,}
 sd=${sd%%:*}
 case $host in
-huggingface.co)
-if [[ -n ${HF_TOKEN:-} ]]; then
-printf '%s://user:%s@%s' "$scheme" "$HF_TOKEN" "$rest"
-return 0
-fi ;;
-github.com)
-if [[ -n ${GH_TOKEN:-} ]]; then
-printf '%s://%s@%s' "$scheme" "$GH_TOKEN" "$rest"
-return 0
-fi ;;
-codeberg.org)
-if [[ -n ${CODEBERG_TOKEN:-} ]]; then
-printf '%s://%s@%s' "$scheme" "$CODEBERG_TOKEN" "$rest"
-return 0
-fi ;;
-gitlab.com)
-if [[ -n ${GITLAB_TOKEN:-} ]]; then
-printf '%s://oauth2:%s@%s' "$scheme" "$GITLAB_TOKEN" "$rest"
-return 0
-fi ;;
-bitbucket.org)
-if [[ -n ${BITBUCKET_TOKEN:-} ]]; then
-printf '%s://x-token-auth:%s@%s' "$scheme" "$BITBUCKET_TOKEN" "$rest"
-return 0
-fi ;;
-*)
-if [[ -n $sd && $host == "$sd" && -n ${SELF_HOSTED_TOKEN:-} ]]; then
-if [[ ${SELF_HOSTED_TYPE:-gitea} == "gitlab" ]]; then
-printf '%s://oauth2:%s@%s' "$scheme" "$SELF_HOSTED_TOKEN" "$rest"
-else
-printf '%s://%s@%s' "$scheme" "$SELF_HOSTED_TOKEN" "$rest"
-fi
-return 0
-fi ;;
+huggingface.co) [[ -n ${HF_TOKEN:-} ]] ;;
+github.com) [[ -n ${GH_TOKEN:-} ]] ;;
+codeberg.org) [[ -n ${CODEBERG_TOKEN:-} ]] ;;
+gitlab.com) [[ -n ${GITLAB_TOKEN:-} ]] ;;
+bitbucket.org) [[ -n ${BITBUCKET_TOKEN:-} ]] ;;
+*) [[ -n $sd && $host == "$sd" && -n ${SELF_HOSTED_TOKEN:-} ]] ;;
 esac
-printf '%s' "$clean"
-return 0
 }
 access_hint(){
 case ${1:-} in
@@ -4686,9 +4983,11 @@ esac
 return 0
 }
 scrub_remote_token(){
-local repo=$1 clean=$2
+local repo=$1 clean=$2 cur
 if [[ -z $clean ]]; then return 0; fi
 if ! is_git_repo "$repo"; then return 0; fi
+cur=$(git -C "$repo" remote get-url origin 2>/dev/null) || cur=""
+if [[ $cur == "$clean" ]]; then return 0; fi
 if git -C "$repo" remote set-url origin "$clean" >/dev/null 2>&1; then
 log_line "origin scrubbed back to the clean URL (no token at rest in .git/config)"
 else
@@ -4722,12 +5021,20 @@ return 0
 }
 api_fetch(){
 local url=$1 body=$2 hdr=$3 host=$4
-local err cfg authline accept="" rc=0 code="" v=0
+local err cfg authline accept="" rc=0 code="" v=0 url_scheme
 api_status=""
 err=$(new_temp)
 : > "$body"
 : > "$hdr"
 authline=$(api_auth_header "$host")
+url_scheme=${url%%://*}
+url_scheme=${url_scheme,,}
+if [[ $url_scheme != "https" ]]; then
+if [[ -n $authline ]]; then
+log_line "api_fetch: refusing to send host auth over plaintext/non-HTTPS URL: $(redact_one "$url")"
+fi
+authline=""
+fi
 if [[ $host == "github.com" ]]; then accept="application/vnd.github.v3+json"; fi
 if [[ $have_curl == true ]]; then
 cfg=$(new_temp)
@@ -4780,20 +5087,27 @@ case $api_status in
 esac
 }
 json_field_lines(){
-local body=$1 key=$2 l v
+local body=$1 key=$2 l v compact matches rc=0
 if [[ $have_python3 == true ]]; then
-python3 -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));k=sys.argv[2];print("
-".join(str(x[k]) for x in d if isinstance(x,dict) and x.get(k)))' "$body" "$key"
+python3 -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));k=sys.argv[2];vals=[str(x.get(k)) for x in d if isinstance(x,dict) and x.get(k)] if isinstance(d,list) else None;bad=lambda s:any(ord(c)<32 or ord(c)==127 for c in s);sys.exit(2) if vals is None or any(bad(v) for v in vals) else None;print("\n".join(vals))' "$body" "$key"
 return $?
 fi
-grep -oE "\"$key\"[[:space:]]*:[[:space:]]*\"[^\"]+\"" -- "$body" | while IFS= read -r l; do
+compact=$(trim_whitespace "$(cat -- "$body" 2>/dev/null)") || return 1
+if [[ -z $compact || ${compact:0:1} != "[" || ${compact: -1} != "]" ]]; then return 1; fi
+matches=$(grep -oE "\"$key\"[[:space:]]*:[[:space:]]*\"[^\"]+\"" -- "$body" 2>/dev/null) || rc=$?
+if [[ $rc -gt 1 ]]; then return 1; fi
+if [[ -z $matches ]]; then
+if [[ $compact =~ ^\[[[:space:]]*\]$ ]]; then return 0; fi
+return 1
+fi
+while IFS= read -r l; do
 v=${l##*:}
 v=$(trim_whitespace "$v")
 v=${v#\"}
 v=${v%\"}
 printf '%s
 ' "$v"
-done
+done <<< "$matches"
 return 0
 }
 json_scalar_field(){
@@ -4818,6 +5132,50 @@ printf '%s' "$seg"
 return 0
 fi
 done
+return 0
+}
+safe_next_url(){
+local next=$1 expected_host=$2 context=$3 port
+local scheme rest authority host
+if [[ -z $next ]]; then return 0; fi
+if [[ $next == *[[:cntrl:]]* || $next == *[[:space:]]* || $next == *\\* ]]; then
+log_line "api pagination: refusing next URL with control/whitespace/backslash characters ($context): $(redact_one "$next")" >&2
+return 1
+fi
+if [[ $next != *"://"* ]]; then
+log_line "api pagination: refusing non-absolute next URL ($context): $(redact_one "$next")" >&2
+return 1
+fi
+scheme=${next%%://*}
+scheme=${scheme,,}
+if [[ $scheme != "https" ]]; then
+log_line "api pagination: refusing non-HTTPS next URL ($context): $(redact_one "$next")" >&2
+return 1
+fi
+rest=${next#*://}
+authority=${rest%%/*}
+if [[ -z $authority ]]; then
+log_line "api pagination: refusing next URL with no host ($context): $(redact_one "$next")" >&2
+return 1
+fi
+if [[ $authority == *@* ]]; then
+log_line "api pagination: refusing next URL with embedded credentials ($context): $(redact_one "$next")" >&2
+return 1
+fi
+host=${authority%%:*}
+host=${host,,}
+if [[ $host != "${expected_host,,}" ]]; then
+log_line "api pagination: refusing cross-host next URL ($context): expected $expected_host, got $(redact_one "$next")" >&2
+return 1
+fi
+if [[ $authority == *:* ]]; then
+port=${authority#*:}
+if [[ $port != "443" ]]; then
+log_line "api pagination: refusing next URL on non-default port ($context): $(redact_one "$next")" >&2
+return 1
+fi
+fi
+printf '%s' "$next"
 return 0
 }
 collect_pages(){
@@ -4845,7 +5203,6 @@ fi
 break
 done
 if [[ $v -ne $verdict_ok ]]; then
-if [[ $v == "$verdict_bad" && $page -gt 1 ]]; then break; fi
 return "$v"
 fi
 if ! json_field_lines "$body" "$key" > "$tmp"; then
@@ -4865,6 +5222,10 @@ if [[ $n -eq 0 ]]; then break; fi
 if [[ $n -lt $pagesize ]]; then break; fi
 page=$((page+1))
 done
+if [[ $page -gt 200 ]]; then
+log_line "api listing hit the 200-page cap; listing incomplete: UNKNOWN"
+return "$verdict_unknown"
+fi
 return "$verdict_ok"
 }
 hf_collect(){
@@ -4877,8 +5238,8 @@ hdr=$(new_temp)
 tmp=$(new_temp)
 while [[ -n $url && $pages -lt 200 ]]; do
 if [[ -n ${visited[$url]:-} ]]; then
-log_line "HF cursor repeated a URL: stopping (loop guard)"
-break
+log_line "HF cursor repeated a URL: stopping (loop guard; listing incomplete: UNKNOWN)"
+return "$verdict_unknown"
 fi
 visited[$url]=1
 attempt=1
@@ -4907,9 +5268,18 @@ printf 'https://%s/%s%s.git
 fi
 done < "$tmp"
 next=$(next_from_link "$hdr")
+if [[ -n $next ]]; then
+if ! next=$(safe_next_url "$next" "$host" "HF $kind listing"); then
+return "$verdict_unknown"
+fi
+fi
 url=$next
 pages=$((pages+1))
 done
+if [[ $pages -ge 200 && -n ${url:-} ]]; then
+log_line "HF $kind listing hit the 200-page cap; listing incomplete: UNKNOWN"
+return "$verdict_unknown"
+fi
 return "$verdict_ok"
 }
 bitbucket_collect(){
@@ -4938,7 +5308,7 @@ fi
 break
 done
 if [[ $v -ne $verdict_ok ]]; then return "$v"; fi
-if ! python3 -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));[print(c["href"]) for r in d.get("values",[]) for c in r.get("links",{}).get("clone",[]) if c.get("name")=="https"];print("NEXT\t"+(d.get("next") or ""))' "$body" > "$tmp"; then
+if ! python3 -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));bad=lambda s:not isinstance(s,str) or any(ord(c)<32 or ord(c)==127 for c in s);n=d.get("next") or "";hs=[c.get("href") for r in d.get("values",[]) for c in r.get("links",{}).get("clone",[]) if c.get("name")=="https"];sys.exit(2) if bad(n) or any(bad(h) for h in hs) else None;print("\n".join(hs+["NEXT\t"+n]))' "$body" > "$tmp"; then
 log_line "Bitbucket listing parse FAILED: UNKNOWN"
 return "$verdict_unknown"
 fi
@@ -4951,9 +5321,18 @@ printf '%s
 ' "$line" >> "$out"
 fi
 done < "$tmp"
+if [[ -n $next ]]; then
+if ! next=$(safe_next_url "$next" "api.bitbucket.org" "Bitbucket listing"); then
+return "$verdict_unknown"
+fi
+fi
 url=$next
 pages=$((pages+1))
 done
+if [[ $pages -ge 200 && -n ${url:-} ]]; then
+log_line "Bitbucket listing hit the 200-page cap; listing incomplete: UNKNOWN"
+return "$verdict_unknown"
+fi
 return "$verdict_ok"
 }
 expand_creator(){
@@ -5141,7 +5520,7 @@ log_line "if gated/private repos fail below: uvx hf auth login --force, then rer
 fi
 fi
 fi
-log_line "credential URLs are rejected; tokens travel via the environment only, and origin is scrubbed after every repo"
+log_line "credential URLs are rejected; tokens travel via the environment and the per-run git credential helper only, origin stays clean"
 return 0
 }
 target_banner(){
@@ -5448,6 +5827,7 @@ log_line "⛔ INTERRUPTED: stopping now"
 if [[ -n $current_target ]]; then
 log_line "partial archive LEFT ON DISK and INCOMPLETE: $current_target"
 log_line "nothing was deleted; rerun passiveclone with the same directory to repair/update it"
+scrub_remote_token "$current_target" "${current_clean_url:-}"
 if is_number "${current_index:-}"; then
 it_status[current_index]="PARTIAL"
 it_action[current_index]="failed"
@@ -5458,6 +5838,9 @@ finish 130
 }
 on_exit(){
 local rc=$?
+if [[ -n $current_target ]]; then
+scrub_remote_token "$current_target" "${current_clean_url:-}"
+fi
 if [[ $report_written != true ]]; then
 if [[ -z $summary_file ]]; then adopt_orphan_paths; fi
 write_report "$rc" "unexpected termination (see log)" || true

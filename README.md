@@ -14,10 +14,13 @@ v0.1.3 or later. v0.1.3 is v0.1.2's intended content as a single copy.
 v0.1.9 was tagged on 2026-12-24 (`c7e2543`). Its changelog entry preserves the
 gate record as drafted: the full gate was skipped by request. v0.2.0 was tagged
 on 2026-12-25 (`7a88c42`) and adds the three clone modes (archive / standard /
-shallow). **v0.2.1 is the current release:** it builds on that content and adds
-the verification cache (#80) — an unchanged repo reuses its last verification
-record instead of re-hashing, and says CACHED VERIFICATION. Its entry records
-the gate suite it passed.
+shallow). v0.2.1 added the verification cache (#80) and was tagged on 2026-12-26;
+an unchanged repo reuses its last verification record instead of re-hashing, and
+says CACHED VERIFICATION. **v0.2.2 is the current release:** it is the
+security/reliability audit-hardening pass over v0.2.1 — credential helper with
+clean URLs, fail-closed cache/transport/pagination/JSON handling, `.gitattributes`
+aware pointer scanning, safe re-smudge, and atomic/symlink-checked config and lock
+writes. Its entry records the gate suite it passed.
 
 <a id="toc"></a>
 ## Table of contents
@@ -71,7 +74,7 @@ the gate suite it passed.
 - [The gate harness, in depth](#gate-harness)
 - [Development](#development)
 - [Lessons](#lessons)
-- [Changelog](#changelog) — [v0.2.1](#v021) · [v0.2.0](#v020) · [v0.1.9](#v019) · [v0.1.8](#v018) · [v0.1.7](#v017) · [v0.1.6](#v016) · [v0.1.5](#v015) · [v0.1.4](#v014) · [v0.1.3](#v013) · [v0.1.2](#v012) · [v0.1.1](#v011) · [v0.1.0](#v010) · [v0.0.4](#v004) · [v0.0.3](#v003) · [v0.0.2](#v002) · [v0.0.1](#v001)
+- [Changelog](#changelog) — [v0.2.2](#v022) · [v0.2.1](#v021) · [v0.2.0](#v020) · [v0.1.9](#v019) · [v0.1.8](#v018) · [v0.1.7](#v017) · [v0.1.6](#v016) · [v0.1.5](#v015) · [v0.1.4](#v014) · [v0.1.3](#v013) · [v0.1.2](#v012) · [v0.1.1](#v011) · [v0.1.0](#v010) · [v0.0.4](#v004) · [v0.0.3](#v003) · [v0.0.2](#v002) · [v0.0.1](#v001)
 - [LEGACY — pre-history (the ancestor tools)](#legacy-prehistory)
 - [LEGACY — label decoder](#legacy-decoder)
 - [LEGACY — alpha (srcdl monolith)](#legacy-alpha)
@@ -107,9 +110,10 @@ grep -c 'kind=\$url_kind' passiveclone.sh        # 0
 grep -c 'type=\$url_kind' passiveclone.sh        # 2
 ```
 
-The v0.2.1 script is **not** byte-identical to v0.2.0. It adds the verification
-cache (#80): a per-repo verification record, per-check reuse, the revalidation
-policy (expiry + reuse-count limit), and the `ask_verify [7]` cache submenu.
+The v0.2.2 script is **not** byte-identical to v0.2.1. It closes the security and
+reliability audit findings (credential helper, transport/cache/pagination/JSON
+fail-closed rules, pointer-filter check, safe re-smudge, atomic config/cache,
+and lock hardening) without changing menus, config keys or clone-mode semantics.
 
 If the script arrives in fragments, assemble first and gate the assembled file —
 never the fragments:
@@ -121,15 +125,15 @@ wc -c passiveclone.sh
 wc -l passiveclone.sh
 ```
 
-v0.2.1 defines **214 functions** (201 from v0.2.0 plus thirteen new:
-`cache_duration_valid`, `cache_duration_secs`, `cache_expiry_label`,
-`cache_expiry_warning`, `prompt_verify_cache`, `cache_fp`, `cache_capture_before`,
-`cache_record_path`, `cache_collect`, `cache_record_read`, `cache_check_reusable`,
-`cache_record_write`, `note_cached`). The assembled sha256, byte count and line
-count are pinned in the [v0.2.1 changelog entry](#v021) and the
-[Development](#development) section from the gate output — they are measured, not
-guessed (#68). If your assembled copy differs from the published hash, stop and
-reconcile the script before trusting it.
+v0.2.2 defines **220 functions** (214 from v0.2.1 plus seven new, one removed:
+`auth_url_for_host`). The seven new functions are `host_token_present`,
+`path_is_lfs_managed`, `mark_check_skipped`, `cache_record_invalidate`,
+`safe_next_url`, `release_root_lock`, and `release_all_root_locks`. The assembled
+sha256, byte count and line count are pinned in the
+[v0.2.2 changelog entry](#v022) and the [Development](#development) section from
+the measured copy — they are measured, not guessed (#68). If your assembled copy
+differs from the published hash, stop and reconcile the script before trusting
+it.
 
 Historical correction (#68): the published v0.1.6–v0.1.8 counts were wrong.
 The tags measure:
@@ -150,6 +154,7 @@ tag-measured values above are authoritative.
 <a id="changelog-jump"></a>
 ## Changelog jump list
 
+- [v0.2.2](#v022) — security and reliability hardening: env-only credential helper, clean URLs, fail-closed cache/transport/pagination/JSON, atomic config/cache and lock hardening
 - [v0.2.1](#v021) — verification cache: an unchanged repo reuses its last verification record, fail-closed and labelled CACHED VERIFICATION
 - [v0.2.0](#v020) — three clone modes: archive / standard / shallow, fail-closed and never-downgrade
 - [v0.1.9](#v019) — nested categories, honest exits, settings + help, GitHub login discovery, and the truth fixes
@@ -621,6 +626,17 @@ database: a root-level ledger would survive a `repo/` wipe, and a re-clone
 landing the same HEAD would claim "verified" about unchecked bytes. The dotfile
 name matches the house marker scheme (`.passiveclone-archive`,
 `.passiveclone.lock`).
+`v0.2.2` is the security/reliability audit-hardening release. Tokens move from
+inline URLs to a per-run credential helper fed by exported environment variables
+only; known hosts force HTTPS; custom-host plaintext HTTP is refused when a token
+is configured; API pagination and JSON parsing fail closed on cross-host,
+non-HTTPS, malformed or capped results; the cache refuses malformed/zero/future
+records, records skipped-without-proof checks as SKIPPED, and invalidates a stale
+record on any non-OK run or write failure; the pointer scan honours
+`.gitattributes`; re-smudge backs up and restores existing files; config and lock
+writes use same-directory staging with symlink/non-regular refusal, sorted lock
+acquisition, rollback and stale-metadata truncation. No menu, config key or
+clone-mode semantics change.
 `v1.0.0` is reserved for when the parked features land and stability is proven.
 
 <a id="features"></a>
@@ -639,6 +655,12 @@ name matches the house marker scheme (`.passiveclone-archive`,
 | Pointer truth detector | pure bash, fail-closed `-1`, ≤64 bytes read per file | v0.0.1 | active in every clone mode; never cached |
 | Fake-root repair | local history with no upstream merge-base is reset to upstream | v0.0.1 | active; worded as shallow rollover in shallow mode |
 | Auth chain | env + saved HF login; whoami; redaction; origin scrub | v0.0.1 | active |
+| Credential helper | tokens from exported env only via a per-run temporary helper (`-c credential.helper=...`); clean URLs and `origin`; helper failure fails closed | v0.2.2 | active (audit C1) |
+| Transport policy | known hosts force HTTPS and canonicalize known `www.`; custom host `http://` refused with a token; non-HTTPS `api_fetch` strips auth | v0.2.2 | active (audit H1) |
+| Transactional cache write | record parse requires every key; zero/future dates refused; non-OK or write failure removes stale record; skipped-without-proof never reusable | v0.2.2 | active (audit C2/C3/H2/L1/L2) |
+| Fail-closed pagination/JSON | next/cursor must be same-host HTTPS; partial failures, repeated cursors, malformed/control-char JSON and 200-page caps → UNKNOWN | v0.2.2 | active (audit H3/H4) |
+| Pointer filter check + safe re-smudge | pointer scan honours `.gitattributes` via `git check-attr -z filter`; re-smudge backs up and restores on checkout failure | v0.2.2 | active (audit M1/M2) |
+| Atomic config/lock hardening | same-dir `mktemp` mode 0600, symlink/non-regular refusal, sorted root locks with rollback/wait resume, stale lock metadata truncated through fd | v0.2.2 | active (audit M4/M5/L3/L4) |
 | Creator expansion | per-host APIs, private-inclusive, paging caps, dedupe | v0.0.1 | active |
 | Pre-flight probe | `git ls-remote` transfers nothing; dead-link gate | v0.0.1 | active |
 | URL pipeline | normalization, browser stripping, separate git/folder builders | v0.0.1 | active |
@@ -734,7 +756,7 @@ name matches the house marker scheme (`.passiveclone-archive`,
 | Verification record | `<repo>/.git/.passiveclone-verification`; format-versioned, whitelist-parsed, never sourced; dies with the object database | v0.2.1 | active (#80) |
 | Per-check keying | fsck keyed on refs + HEAD, lfs fsck on the LFS OID inventory, submodule fsck on gitlink shas; a change invalidates only its own check | v0.2.1 | active (#80) |
 | Revalidation policy | optional record expiry (`<n>d\|h\|m\|s` or `indefinite`, loudly labelled) + reuse-count limit (`0` = none); whichever trips first refuses reuse | v0.2.1 | active (#80) |
-| Fail-closed cache refusal | 13 refusal triggers; no `cksum` or an unreadable listing → empty fingerprint → the check runs fresh | v0.2.1 | active (#80) |
+| Fail-closed cache refusal | 13 refusal triggers in v0.2.1; v0.2.2 adds required-key/line checks, zero/future-date refusal, stale-record invalidation and SKIPPED-without-proof never reused; no `cksum` or an unreadable listing → empty fingerprint → the check runs fresh | v0.2.1 | active (#80; hardened v0.2.2) |
 | Honest cached label | banner, per-check log line, item reason and summary name CACHED VERIFICATION; a reused check's date never refreshes | v0.2.1 | active (#80) |
 | Force-full this run | ignore every record for this run only; never savable | v0.2.1 | active (#80) |
 | Directory config split (flat) | Download group + Log group in one numbered list | v0.1.5 | superseded in v0.1.6 by nested submenus |
@@ -926,6 +948,9 @@ says "benign", the tool already handled it and the line is informational.
 | THE SAVE FAILED ... stage/root | routing failed validation | mount drive / fix path; diagnostics `[3]` re-checks live | 0.1.2 |
 | review `[1]` loops / `[9]` "not applied" on < 0.1.2 | `place_log` not idempotent | upgrade | #28 fixed 0.1.2 |
 | hand-added comments/keys vanish on save | config is regenerated by design | expected; `load_config` warns | limit #30 |
+| refuse: config path is a symlink or not a regular file: ... / changed to a symlink or non-regular file | config path is/ became a symlink, directory or special file | remove the symlink or use a real regular config path; no override | 0.2.2 guard |
+| refuse: config lock path is a symlink or not a regular file | config lock path is/ became a symlink or special file | remove it or fix `~/.config/passiveclone`; the save is refused | 0.2.2 guard |
+| cannot create a temporary config file beside: ... | config directory unwritable / full | fix permissions or free space; the value stays this-run-only | 0.2.2 |
 
 ### D. Network, auth, listing
 
@@ -941,6 +966,10 @@ says "benign", the tool already handled it and the line is informational.
 | GitHub token found via: gh auth token | gh's saved login was discovered | benign; informational | benign |
 | creator expansion UNSUPPORTED on ModelScope/custom | no proven listing API | note only; never a guess | observed |
 | api listing parse FAILED: UNKNOWN | malformed JSON | never read as "empty"; retry | observed |
+| api pagination: refusing next URL with control/whitespace/backslash characters / non-absolute / non-HTTPS / no host / embedded credentials / cross-host / non-default port | untrusted or malformed pagination link | listing is UNKNOWN (never followed); retry or report the host API | 0.2.2 |
+| api listing hit the 200-page cap; listing incomplete: UNKNOWN | more pages than the hard cap | listing treated as UNKNOWN/incomplete; narrow the creator scope | 0.2.2 |
+| api_fetch: refusing to send host auth over plaintext/non-HTTPS URL | a non-HTTPS API URL with a token | auth header stripped (fail closed); use HTTPS | 0.2.2 |
+| reject: plaintext http:// refused for a host with a configured token | custom host URL over http while its token is exported | use https:// or unset the token for anonymous access | 0.2.2 |
 | 5xx `from HTTP 502` labelled BAD on < 0.1.4 | classifier missed git-lfs wording | upgrade; now NETWORK-SKIP | #38 fixed 0.1.4 |
 | ~1500-char signed URL per 502 | verbose LFS error | readable-5xx planned (0.1.10) | limit #39 |
 
@@ -971,6 +1000,7 @@ says "benign", the tool already handled it and the line is informational.
 | reset failed (exit 128): BAD + index.lock: File exists / Another git process ... stale | stale lock left by a crashed run | confirm no git process (`pgrep -af git`), `rm` only that `.git/index.lock`, rerun single URL; never delete the repo | #61; classifier fix 0.1.10 |
 | discovered default branch has no remote ref: BAD | branch gone upstream | check repo/branch | anticipated |
 | remote branch listing failed: UNKNOWN | ref read failed | retry | anticipated |
+| extra refs: ref listing failed; ref state UNKNOWN (fail closed) | `for-each-ref` failed while checking archived PR/MR refs | UNKNOWN; retry rather than risk pruning archived refs | 0.2.2 |
 | WARNING: could not create local branch | ref conflict | inspect that branch | anticipated |
 
 ### F. Materialization, LFS, Xet
@@ -982,7 +1012,9 @@ says "benign", the tool already handled it and the line is informational.
 | materialization refused by the host (GATED/AUTH/MISSING) | access | zero retries; fix token/license | observed |
 | FINAL materialization verdict NETWORK-SKIP | CDN / network | retry next run | observed |
 | FINAL ... BAD: K file(s) still pointers or missing - INCOMPLETE | stubs remain after all strategies | rerun; if persists inspect upstream | observed |
-| re-smudge could not restore 'X' | checkout failed | stays counted pending | observed |
+| re-smudge could not restore 'X' | checkout failed | stays counted pending; if it says the backup was preserved, restore from the named backup path | observed; backup/restore 0.2.2 |
+| re-smudge could not remove 'X' before restore | removal of the old file failed | stays counted pending; inspect permissions | 0.2.2 |
+| WARNING: re-smudge could not restore 'X' or its backup ... | restore from backup failed | original bytes remain in the named backup file; recover manually | 0.2.2 |
 | stale-size: 'X' is N bytes but this checkout declares M - refreshing it | upstream changed the binary; the worktree held the old version | benign; materialization fetches the current bytes | #70 fixed 0.1.9 |
 | stale-size check: every LFS file matches the size this checkout declares | no stale payloads | benign; informational | benign |
 | git-lfs complained on a Xet-managed repo ... skipped proof | git-lfs cannot validate Xet | benign; not corruption; pointer scan proves bytes | benign |
@@ -1004,6 +1036,9 @@ says "benign", the tool already handled it and the line is informational.
 | submodule fsck: CACHED VERIFICATION (record matches the gitlink shas; ...) | an unchanged repo reuses its last submodule fsck result | benign; reused only while the gitlink shas are unchanged | benign; 0.2.1 #80 |
 | verification cache: overall verdict <v> is not OK; no record written | a check failed or was unproven this run | benign; a failed or unproven run is never cached, so the next run checks fresh | benign; 0.2.1 #80 |
 | verification cache: cannot resolve the git dir / cannot install the record ... next run checks fresh | the record could not be written | benign; fail-closed — no record means the next run checks fresh, never a false reuse | benign; 0.2.1 #80 |
+| verification cache: cannot create a temporary record beside ... / cannot stage the record; NOT written | cache directory unwritable or full | fix permissions/space; any stale existing record is removed so the next run checks fresh | 0.2.2 |
+| verification cache: previous record invalidated (overall verdict was not OK / cannot stage / cannot install) | non-OK run or failed record write | benign; stale proof is removed; next run checks fresh | 0.2.2 |
+| verification cache: WARNING: could not remove stale verification record | record path unwritable during invalidation | remove it manually or fix permissions; do not trust a stale record | 0.2.2 |
 | metadata: repository is SHALLOW: BAD (full history is a contract requirement in <mode> mode) | shallow archive in archive/standard mode | unshallow (archive mode heals automatically on update) | observed; mode-aware 0.2.0 |
 | metadata: repository is SHALLOW as chosen (shallow mode: current commit only; NOT a full-history archive) | shallow mode chose depth 1 | benign; the assertion is scoped, not silenced | benign; 0.2.0 |
 | metadata: HEAD unresolvable: BAD / commit count unprovable or zero: BAD | empty / corrupt | inspect | observed |
@@ -1026,6 +1061,8 @@ SKIPPED is never reused — it runs fresh next time it is enabled.
 | --- | --- | --- | --- |
 | another passiveclone run owns this directory ... owner PID | second instance on same root | wait / choose another / quit; first never interrupted | observed |
 | refuse: cannot open the lock file under | perms | fix perms | observed |
+| refuse: root lock path is a symlink or not a regular file | lock path is/ became a symlink, directory or special file | remove it or use an owned root; no lock is taken | 0.2.2 guard |
+| lock metadata truncated, no stale tail | old lock metadata was longer than new metadata | benign; truncation through the lock fd is the v0.2.2 fix | benign; 0.2.2 |
 | husk menu (files present, no readable git history) | crash husk | rename-aside / delete / re-attach / skip | observed |
 | waited an hour; returning to routing | lock held a long time | choose another root | observed |
 | second instance waits while first idles at hub | root lock held to exit | known limit; quit the first or use another root. Since v0.1.9 exit-after-batch is the default, so the lock is released sooner; continue mode still idles holding it | limit #52 |
@@ -1114,14 +1151,27 @@ date" — not "just proved now". The record lives inside the repo's `.git/
 outlive the bytes it describes; a root-level ledger was rejected because it
 would survive a `repo/` wipe and a re-clone landing the same HEAD would claim
 "verified" about unchecked bytes. Reuse is refused whenever anything is in
-doubt — no record, an unreadable record, an unknown format version, a fingerprint
-mismatch, anything fetched into that check's scope, any materialization work this
-run, a changed device or clone mode, a prior non-OK or SKIPPED verdict, a tripped
-age or reuse-count limit, cache off, or force-full this run. A reused check's
-date never refreshes: a fresh copy of an old proof is still an old proof, so the
-expiry you set always bounds the claim. The always-on checks — the pointer truth
-scan, the HF stale-size check, the HEAD/commit-count/shallow assertions, the
-metadata and the live remote HEAD comparison — are never cached.
+doubt — no record, an unreadable or malformed record, an unknown format version,
+a fingerprint mismatch, anything fetched into that check's scope, any
+materialization work this run, a changed device or clone mode, a prior non-OK or
+SKIPPED verdict, a zero or future-dated record, a tripped age or reuse-count
+limit, cache off, or force-full this run. A reused check's date never refreshes:
+a fresh copy of an old proof is still an old proof, so the expiry you set always
+bounds the claim. A non-OK run invalidates any existing record; a failed or
+skipped-without-proof check is recorded SKIPPED and never reused; and a failure
+to create, stage or install a new record removes any stale existing record so the
+next run checks fresh. The always-on checks — the pointer truth scan, the HF
+stale-size check, the HEAD/commit-count/shallow assertions, the metadata and the
+live remote HEAD comparison — are never cached.
+
+Tokens never enter URLs, argv or `.git/config` (v0.2.2, audit C1). Exported
+environment tokens feed a per-run temporary git credential helper (mode 0700,
+isolated from inherited helpers), URLs and `origin` stay clean, and a helper
+creation failure fails closed for authenticated hosts. Known hosts force HTTPS;
+custom hosts refuse plaintext `http://` when a token is configured; non-HTTPS
+API calls never send auth headers. API pagination validates every next/cursor URL
+(same host, HTTPS, default port, no credentials/control characters) and treats
+partial/malformed/capped listings as UNKNOWN.
 
 CACHED VERIFICATION is distinct from SKIPPED. A cached check ran and passed on
 an earlier date and is being reused because the repo is unchanged; a skipped
@@ -1667,7 +1717,9 @@ buy nothing and risk a stale claim.
 
 Reuse is refused — and the check runs — whenever anything is in doubt:
 
-- no record, or an unreadable record, or an unknown format version;
+- no record, or an unreadable/malformed record, or an unknown format version, or
+  a record missing a required key or carrying an unexpected line;
+- a zero-dated or future-dated record (beyond the small clock-skew allowance);
 - a fingerprint mismatch for that check's scope;
 - anything fetched into that check's scope this run;
 - any materialization / repair work this run;
@@ -1678,7 +1730,11 @@ Reuse is refused — and the check runs — whenever anything is in doubt:
 
 `cksum` is optional. Without it — or if a listing is unreadable — the fingerprint
 is empty and reuse is refused, so every check runs fresh. Fail-closed by design:
-the cache can only ever skip work it can prove is unchanged, never guess.
+the cache can only ever skip work it can prove is unchanged, never guess. A failed
+or non-OK overall verification removes any existing record, and any failure to
+create, stage or atomically install a new record also removes a stale existing
+record, so the next run checks fresh rather than trusting an old proof. A check
+that returned OK without proof is written as SKIPPED, never OK.
 
 ### Revalidation policy — expiry and reuse limit
 
@@ -1703,7 +1759,8 @@ it honest:
 
 - **Reusing a check never refreshes its date.** Otherwise an old record would look
   brand-new forever and the expiry you set would never fire. A fresh copy of an
-  old proof is still an old proof.
+  old proof is still an old proof. A zero date (`date=0`) or a future date beyond
+  the small clock-skew allowance is refused rather than reused.
 - **If only one check re-runs today, only that check gets today's date.** A reused
   check keeps its original date, so the expiry still applies to it. When the
   overall verdict is OK the record is rewritten: reused checks carry their
@@ -1712,7 +1769,9 @@ it honest:
 
 A check that returned OK *without proving* (git-lfs cannot validate Xet payloads;
 submodules you skipped) is recorded **SKIPPED**, never reused — it runs fresh next
-time it is enabled.
+time it is enabled. A failed overall verdict — and any failure to create, stage
+or install a new record — removes an existing stale record, so the next run
+cannot reuse a proof whose replacement did not land.
 
 ### CACHED VERIFICATION is not SKIPPED
 
@@ -2106,8 +2165,12 @@ relocated to the state directory and the relocation is announced (#44).
 
 `~/.config/passiveclone/config` (or `$XDG_CONFIG_HOME/passiveclone/config`).
 Parsed against a whitelist and never sourced, so a typo or a hostile line
-cannot execute. Unknown keys are reported and ignored. Written atomically
-(temp file + rename).
+cannot execute. Unknown keys are reported and ignored. Written atomically: a
+mode-0600 same-directory `mktemp` file (`.config.tmp.XXXXXXXX`), then `mv -fT`;
+temp files are cleaned on failure. Since v0.2.2 the config path and its lock path
+are refused if they are symlinks or non-regular files, rechecked after lock
+acquisition and again immediately before install; the atomic install preserves
+the single apply point.
 
 Two key families, two write timings — each label says which:
 
@@ -2217,8 +2280,9 @@ canonicalized on load and before every save, so `/x` and `/x/` are one root.
 
 Concurrent instances: preference writes take a brief `flock` on
 `~/.config/passiveclone/.config.lock` around read-modify-write, so a second
-instance saving a default cannot erase the first one's. Without `flock` the write
-proceeds unlocked and says so.
+instance saving a default cannot erase the first one's. The lock path is
+refused if it is a symlink or non-regular file (checked before and after open).
+Without `flock` the write proceeds unlocked and says so.
 
 You never need to touch this file:
 
@@ -2286,12 +2350,26 @@ since v0.1.6 nothing is applied at all until `finalize_routing` runs, so there i
 no partially-applied state to roll back. A preference save never touches routing.
 There is no override.
 
-The verification cache is fail-closed too (v0.2.1, #80): reuse is refused whenever
-anything is in doubt — no record, an unreadable record, a fingerprint mismatch,
-anything fetched, repair work this run, a changed device or clone mode, a prior
-non-OK or SKIPPED verdict, a tripped limit, cache off, or force-full. The record
-lives inside the repo's `.git/`, so it can never outlive the bytes it describes or
-become a tracked file. See [Verification cache](#verify-cache).
+The verification cache is fail-closed too (v0.2.1, #80; hardened in v0.2.2): reuse
+is refused whenever anything is in doubt — no record, a malformed or unreadable
+record, an unknown format version, a missing required key, a zero/future date, a
+fingerprint mismatch, anything fetched, repair work this run, a changed device or
+clone mode, a prior non-OK or SKIPPED verdict, a tripped limit, cache off, or
+force-full. A non-OK run or a failed record write invalidates any stale existing
+record, and a check that returned OK without proof is recorded SKIPPED and never
+reused. The record lives inside the repo's `.git/`, so it can never outlive the
+bytes it describes or become a tracked file; writes use a same-directory temp
+file and atomic install. See [Verification cache](#verify-cache).
+
+Security and transport guards (v0.2.2): tokens travel from exported environment
+variables to a per-run git credential helper, never in URLs, argv or
+`.git/config`; `origin` stays clean and a dirty URL is still scrubbed on
+interrupt/exit. Known hosts force HTTPS; custom-host plaintext HTTP is refused
+when a token is configured, and non-HTTPS API requests never send auth headers.
+API pagination refuses non-HTTPS, cross-host, credentialed or control-character
+next URLs; partial listings, malformed JSON and the 200-page cap return UNKNOWN.
+Config and lock paths refuse symlinks/non-regular files and writes stage beside
+their target with mode 0600 where applicable.
 
 Interrupt: the partial is left on disk, announced, exit 130. Nothing is ever
 auto-deleted — deletion happens only when you explicitly elect it at the husk
@@ -2367,6 +2445,14 @@ now. The first instance is never interrupted. The kernel releases the lock on
 exit, Ctrl+C, SIGKILL or power loss — no stale locks. Disjoint roots never contend,
 and one directory typed two ways is still one root. Needs `flock` (util-linux).
 
+Since v0.2.2 multiple roots are acquired in sorted order, a contention failure
+releases every lock already taken, and the wait path resumes full acquisition of
+all roots rather than stopping at the contended one; `finalize_routing` releases
+locks on every failure path. Lock paths that are symlinks or non-regular files are
+refused (checked before and after open). On acquisition, stale lock metadata is
+truncated through the lock fd before the new pid/start/runid lines are written, so
+the file never accumulates an old tail.
+
 The lock is acquired when the directory config is applied (`[Enter]` on any
 directory screen) and held to exit, including while idling at the hub before and
 after a batch (#52, a stated known limit). Re-acquiring an already-held root lock
@@ -2395,9 +2481,12 @@ passiveclone never auto-deletes it.
 
 No category → that level is skipped entirely. Since v0.1.9 a category may contain
 `/`, so `[models/q4]` produces `repo/models/q4/<host>/<owner>/<repo>/` — up to
-4 levels (#66). Host folders: lowercase, leading `www.` stripped, port mapped to
-`_` (`localhost_3000`), `modelscope.ai` → `modelscope.cn`, `hf.co` →
-`huggingface.co`. HF `datasets/` / `spaces/` and ModelScope `models/` / `datasets/`
+4 levels (#66). Host folders: lowercase; `www.` is stripped only for known hosts
+(`github.com`, `huggingface.co`, `gitlab.com`, `codeberg.org`, `bitbucket.org`,
+`modelscope.cn`), so a custom `www.example.test` stays distinct from
+`example.test`; port mapped to `_` (`localhost_3000`), `modelscope.ai` →
+`modelscope.cn`, `hf.co` → `huggingface.co`. The same known-host canonicalization
+is used by the URL builder and credential helper. HF `datasets/` / `spaces/` and ModelScope `models/` / `datasets/`
 keep their prefix so same-named repos never collide. Clone-URL building and folder
 building are separate functions — ModelScope proves why: `models/O/N` clones from
 `https://www.modelscope.cn/O/N.git` but is filed under `modelscope.cn/models/O/N`.
@@ -2499,19 +2588,26 @@ The saved HF login is discovered automatically. The saved GitHub login is now
 also discovered automatically (#76): before v0.1.9 passiveclone read only
 `GH_TOKEN`, so `gh auth login` — which writes gh's own config and the system
 keyring, and registers a git credential helper — was invisible. passiveclone runs
-git with the credential helper disabled and `GIT_TERMINAL_PROMPT=0`, so it could
-not borrow that helper either. The discovery chain asks the gh CLI for the active
+git with inherited credential helpers isolated (`credential.helper=`) and, since
+v0.2.2, supplies its own per-run temporary helper (`-c credential.helper=<path>`)
+only for configured tokens; `GIT_TERMINAL_PROMPT=0` stays set. It never borrows
+an unknown system helper. The discovery chain asks the gh CLI for the active
 token, which reads the keyring for you.
 
-URLs with embedded `user:pass@` credentials are rejected. Tokens travel via the
-environment, never argv. Every captured command stream passes the redaction
-filter before it reaches the terminal or the log. Since v0.1.9 prompt answers and
+URLs with embedded `user:pass@` credentials are rejected. Tokens travel via
+exported environment variables and the per-run credential helper, never in
+URLs, git argv or `.git/config`; helper creation failure fails closed for
+authenticated hosts. Every captured command stream passes the redaction filter
+before it reaches the terminal or the log. Since v0.1.9 prompt answers and
 displayed URLs also pass redaction, so a pasted credential URL is not logged
 verbatim before rejection, nor printed in the pre-flight table or the summary
 (#69).
 
-`origin` is scrubbed back to the clean URL after each repo. A token is verified
-once at startup (whoami); only its 3-char prefix and length are printed.
+`origin` is kept on the clean URL (no token at rest); the dirty-URL scrub still
+runs after a repo and on interrupt/EXIT as defence in depth. Known hosts force
+HTTPS; custom hosts refuse plaintext `http://` when a token is configured, and
+non-HTTPS API calls never send auth headers. A token is verified once at startup
+(whoami); only its 3-char prefix and length are printed.
 Gated / approval-pending / 401 / 404 get a specific diagnosis, the exact fix
 hint, and zero retries.
 
@@ -2533,8 +2629,13 @@ access (public + private), forks and archived repos included.
 | Custom hosts | Gitea shape, then GitLab shape, else UNSUPPORTED |
 
 Hard page cap (~200); order-preserving dedupe; an HTTP 200 empty list is reported
-as a proven empty listing. Children inherit the line's category. Known limit:
-collaborator repos on other accounts are not swept in.
+as a proven empty listing. Since v0.2.2 pagination follows `next`/cursor URLs only
+when they are absolute HTTPS on the expected host with the default port and no
+embedded credentials, whitespace or control characters; a partial page failure,
+repeated cursor, malformed JSON, control character in a parsed field, or hitting
+the 200-page cap returns UNKNOWN instead of a silent partial success. Children
+inherit the line's category. Known limit: collaborator repos on other accounts
+are not swept in.
 
 Since v0.1.9 a `gh auth login` login reaches this path too (#76): the token is
 discovered and exported before expansion runs, so listing your own profile now
@@ -2559,8 +2660,11 @@ so a rejected credential URL is not printed with its secret intact (#69).
 
 GitHub, Hugging Face (LFS + Xet + pinned snapshot fallback), GitLab, Codeberg,
 Bitbucket, ModelScope, self-hosted (Gitea/Forgejo/GitLab), and any other git
-service over http(s). `ssh://` and `git://` are refused; `http://` is preserved
-for self-hosted. Default branches are always discovered. npm/PyPI: parked.
+service. `ssh://` and `git://` are refused. Since v0.2.2 known hosts (GitHub,
+Hugging Face, GitLab, Codeberg, Bitbucket, ModelScope) upgrade `http://` to HTTPS
+and canonicalize known `www.` aliases; custom hosts preserve anonymous `http://`
+but refuse it when a token is configured. Default branches are always discovered.
+npm/PyPI: parked.
 
 <a id="verification"></a>
 ## Verification
@@ -2593,17 +2697,20 @@ complete". Materialization and the pointer scan run in every mode — what the m
 changes is what is fetched, not whether truth is proven. A shallow-mode OK is
 never read as a full archive.
 
-Verification cache (v0.2.1, #80). An unchanged repo can reuse its last
-successful record for the three expensive checks instead of re-hashing, and says
-CACHED VERIFICATION — a narrowed claim ("these exact bytes passed this check on
-that date"), never a fresh proof. The always-on checks — the pointer truth scan,
-the HF stale-size check, the HEAD/commit-count/shallow assertions, the metadata
-and the live remote HEAD comparison — are never cached. Reuse is refused whenever
-anything is in doubt (no record, an unreadable record, a fingerprint mismatch,
-anything fetched into that check's scope, repair work this run, a changed device
-or clone mode, a prior non-OK or SKIPPED verdict, a tripped age or reuse-count
-limit, cache off, or force-full this run), and a reused check's date never
-refreshes. See [Verification cache](#verify-cache).
+Verification cache (v0.2.1, #80; hardened v0.2.2). An unchanged repo can reuse its
+last successful record for the three expensive checks instead of re-hashing, and
+says CACHED VERIFICATION — a narrowed claim ("these exact bytes passed this check
+on that date"), never a fresh proof. The always-on checks — the pointer truth
+scan, the HF stale-size check, the HEAD/commit-count/shallow assertions, the
+metadata and the live remote HEAD comparison — are never cached. Reuse is refused
+whenever anything is in doubt (no record, a malformed/unreadable record, an
+unknown format version, a missing required key, a zero or future date, a
+fingerprint mismatch, anything fetched into that check's scope, repair work this
+run, a changed device or clone mode, a prior non-OK or SKIPPED verdict, a tripped
+age or reuse-count limit, cache off, or force-full this run), and a reused
+check's date never refreshes. A non-OK run or a failed record write removes a
+stale existing record, and a check that returned OK without proof is recorded
+SKIPPED and never reused. See [Verification cache](#verify-cache).
 
 Why split them. On a real 951 GB archive, `git fsck` took 1 second and
 `git lfs fsck` took 49 minutes. Under the old binary switch, escaping the
@@ -2624,12 +2731,18 @@ worktree hash tier; Xet pointers carry no plain size line and are not covered by
 this tier. The stale-size check is never cached (v0.2.1, #80): it runs on every
 HF update regardless of any record.
 
-Invariants: the pointer scan is never toggleable; up-to-date repos are still
+Invariants: the pointer scan is never toggleable; it honours `.gitattributes`
+filters via `git check-attr -z filter`, counts only paths whose filter is `lfs`
+or `xet`, and fails closed toward counting a pointer when the attribute lookup
+errors (v0.2.2). Forced re-smudge backs up any existing file before removal and
+restores it (or leaves the backup path named) if checkout fails, so a replacement
+attempt cannot destroy real bytes (v0.2.2). Up-to-date repos are still
 verified (possibly via a cached record, labelled CACHED VERIFICATION); a HEAD
 mismatch is UNKNOWN + rerun-to-refresh, not corruption; verification never
 fetches; `git status` is not a verifier; `--connectivity-only` is never used;
 Xet-managed `lfs fsck` complaints are a skipped proof, not proven corruption and
-not a pass; skipped is never "verified".
+not a pass; skipped is never "verified"; submodule local I/O errors are ENV-FAIL,
+not proven corruption, and an unreadable extra-ref listing fails closed (v0.2.2).
 
 Environment honesty (#43): a local EIO / EACCES / ENOENT (or stale / read-only /
 disconnected-transport) signature during fsck or lfs fsck is ENV-FAIL, not proven
@@ -2887,8 +3000,19 @@ A recoverable local state (a stale lock, an upstream non-pointer object) is
 documented with its manual remedy, not silently "fixed" and not a false success.
 Turning a check off narrows the claim, never inflates it.
 Never leak a token: redaction on captured streams and on prompt answers and
-displayed URLs, env-only tokens, scrubbed `.git/config`, credential URLs
-rejected, `GIT_TERMINAL_PROMPT=0`, never `set -x`.
+displayed URLs, env-only tokens via a per-run credential helper (never in URLs,
+argv or `.git/config`), clean `origin` with scrub on interrupt/EXIT, credential
+URLs rejected, `GIT_TERMINAL_PROMPT=0`, never `set -x`. If the helper cannot be
+created, authenticated hosts fail closed (v0.2.2, audit C1).
+Transport and cache fail closed: known hosts force HTTPS, custom-host plaintext
+HTTP refuses a configured token, non-HTTPS API calls strip auth, pagination next
+URLs must be same-host HTTPS, malformed/missing-key/zero-or-future-dated cache
+records are refused, skipped-without-proof is written SKIPPED, and any non-OK run
+or failed record write removes a stale record (v0.2.2).
+Lock and config persistence are guarded paths: symlink/non-regular config, config
+lock and root lock paths are refused before and after open, config/cache writes
+stage in a same-directory temp file and install atomically, and root locks are
+sorted, rolled back on failure, and resumed fully after a wait (v0.2.2).
 Teach a command and implement its discovery in the same release. A tutorial
 naming `gh auth login` while the code reads only `GH_TOKEN` is a false promise
 (#76/#77).
@@ -3320,6 +3444,43 @@ OK without proving (Xet, skipped submodules) is recorded SKIPPED and never
 reused. The summary gains a `verification_cache:` line and a per-item CACHED
 VERIFICATION block.
 
+Added by the v0.2.2 gate (audit hardening; **120 targeted regression cells**,
+all passing): the static suite now expects 220 functions, each defined exactly
+once (214 + 7 new − 1 removed); `write_config` still exactly twice (no menu
+changed); `kind=$url_kind` = 0 and `type=$url_kind` = 2 unchanged.
+Credential helper (C1): `host_token_present`; `auth_url_for_host` removed;
+tokens from exported env only, never in URLs/argv/`.git/config`; clean `origin`;
+helper file mode 0700 and removed by the EXIT trap; helper creation failure
+fails closed; `git_rewrite_args` includes the isolated helper and applies to
+both reset paths.
+Transport (H1): known hosts force HTTPS; custom-host plaintext `http://` is
+refused when a token is present; non-HTTPS `api_fetch` strips auth;
+`parse_source_url` canonicalizes known-host `www.` only (custom `www.` stays
+distinct); `url_authority` is derived from normalized host+port.
+Cache transaction (C2/C3/H2/L1/L2): `cache_record_read` requires every key and
+rejects odd lines, zero and future dates; `cache_record_invalidate` removes a
+stale record on a non-OK verdict or a write/stage/install failure;
+`mark_check_skipped` records Xet/skipped-submodule checks as SKIPPED so they
+can never be reused. Cache records are written through a same-directory temp
+file and atomic install, cleaned on failure.
+Pagination/JSON (H3/H4): `safe_next_url` refuses non-HTTPS, cross-host,
+credential-bearing, non-default-port and whitespace/control URLs; partial
+listing failures, repeated cursors, malformed JSON, field newlines/control
+characters and the 200-page cap return UNKNOWN; `bitbucket_collect` and
+`json_field_lines` fail closed; `scrub_remote_token` keeps `origin` clean.
+Pointer/re-smudge (M1/M2): `path_is_lfs_managed` honours `.gitattributes` via
+`git check-attr -z filter`, counts only `lfs`/`xet` filters and fails closed
+toward counting a pointer; `strategy_resmudge` backs up existing files,
+restores on checkout failure and removes only partial newly-created files.
+Submodule/refs (H2): submodule local I/O errors are ENV-FAIL; unreadable extra
+refs fail closed; history sync failures fail closed. Locks/config (M4/M5/L3/L4):
+`release_root_lock` / `release_all_root_locks` manage fds and `active_roots`;
+roots are acquired in sorted order; contention rolls back every acquired lock;
+the wait path resumes full acquisition; stale lock metadata is truncated through
+the lock fd; config and lock paths refuse symlinks/non-regular files before and
+after open, rechecked before install; same-dir `mktemp` mode 0600, `mv -fT`,
+temp cleanup on failure.
+
 README structure gate (anchored, so the gate does not count its own prose —
 #78):
 
@@ -3327,8 +3488,9 @@ README structure gate (anchored, so the gate does not count its own prose —
 grep -c '^# passiveclone$' README.md                 # 1
 grep -c '^<!-- CHANGELOG:BEGIN -->$' README.md       # 1
 grep -c '^<!-- CHANGELOG:END -->$' README.md         # 1
+grep -c '^<a id="v022"></a>$' README.md              # 1
 grep -c '^<a id="v021"></a>$' README.md              # 1
-grep -c '^### v0\.' README.md                        # 16 with v0.2.1
+grep -c '^### v0\.' README.md                        # 17 with v0.2.2
 grep -c '^```' README.md                             # even
 ```
 
@@ -3444,7 +3606,15 @@ grep -c 'opt_verify_cache' passiveclone.sh         # >0 (new in v0.2.1)
 grep -c 'default_verify_cache' passiveclone.sh     # >0 (new in v0.2.1)
 grep -c 'cache_record_name' passiveclone.sh        # >0 (new in v0.2.1)
 grep -c 'prompt_verify_cache' passiveclone.sh      # >0 (new in v0.2.1)
-grep -cE '^[A-Za-z_][A-Za-z0-9_]*\(\)\{' passiveclone.sh   # 214 for v0.2.1
+grep -c 'host_token_present' passiveclone.sh       # >0 (new in v0.2.2)
+grep -c 'path_is_lfs_managed' passiveclone.sh      # >0 (new in v0.2.2)
+grep -c 'mark_check_skipped' passiveclone.sh       # >0 (new in v0.2.2)
+grep -c 'cache_record_invalidate' passiveclone.sh  # >0 (new in v0.2.2)
+grep -c 'safe_next_url' passiveclone.sh            # >0 (new in v0.2.2)
+grep -c 'release_root_lock' passiveclone.sh        # >0 (new in v0.2.2)
+grep -c 'release_all_root_locks' passiveclone.sh   # >0 (new in v0.2.2)
+grep -c 'auth_url_for_host' passiveclone.sh        # 0  (removed in v0.2.2)
+grep -cE '^[A-Za-z_][A-Za-z0-9_]*\(\)\{' passiveclone.sh   # 220 for v0.2.2
 grep -oE '^[A-Za-z_][A-Za-z0-9_]*\(\)\{' passiveclone.sh | sort | uniq -d   # empty
 wc -c passiveclone.sh
 wc -l passiveclone.sh
@@ -3453,14 +3623,19 @@ tail -c 3 passiveclone.sh                          # fi, no trailing newline
 
 Parts 1–5 each end with a newline; part 6 does not add one.
 
-The v0.2.1 assembled sha256, byte count and line count are pinned from the gate
-output at publish time — they are measured, not guessed (#68). The v0.2.0
-assembled copy was measured at 189,874 bytes, 5,391 newlines, 201 functions,
+The v0.2.2 assembled sha256 is
+`0f425cedb423c0c67b6e38f924327513ba1716e2bcd8d34c16e7b8e0fe398773`, **222,004
+bytes**, **6,210 lines**, **220 functions** — measured from the gate copy
+before publication (not guessed, #68). The tagged v0.2.1 content measures
+`0ee44dbf3041a58c420d3303b43f222fcfa776e613b7978c2a9be6b924ac1a33`, 208,039
+bytes, 5,827 lines, 214 functions; v0.2.2 builds on it and closes the security
+and reliability audit findings. The v0.2.0 assembled copy was measured at
+189,874 bytes, 5,391 newlines, 201 functions,
 sha256 `417178d031d1019a8f96f061f09586c738a2ee2b5a50af6c71ceee2a3eb3dc60`; its
 entry records that the full gate was skipped by request. v0.2.0 was tagged on
-2026-12-25 (`7a88c42`). v0.2.1 builds on that content and adds the verification
-cache; hash the assembled copy before publishing, and if it differs from the
-published v0.2.1 hash, reconcile the script first and correct these numbers.
+2026-12-25 (`7a88c42`). Hash the assembled copy before publishing, and if it
+differs from the published v0.2.2 hash, reconcile the script first and correct
+these numbers.
 
 Historical base hashes, measured from the tags (#68):
 
@@ -3500,16 +3675,19 @@ for f in canonical_path join_path display_path routing_mode active_tag \
           cache_duration_valid cache_duration_secs cache_expiry_label \
           cache_expiry_warning prompt_verify_cache cache_fp cache_capture_before \
           cache_record_path cache_collect cache_record_read cache_check_reusable \
-          cache_record_write note_cached; do
+          cache_record_write note_cached \
+          host_token_present path_is_lfs_managed mark_check_skipped \
+          cache_record_invalidate safe_next_url release_root_lock \
+          release_all_root_locks; do
    printf '%-26s %s\n' "$f" "$(grep -c "^$f(){" passiveclone.sh)"
 done
 ```
 
-v0.2.1 defines 214 functions, each exactly once: 201 from v0.2.0 plus thirteen
-new — `cache_duration_valid`, `cache_duration_secs`, `cache_expiry_label`,
-`cache_expiry_warning`, `prompt_verify_cache`, `cache_fp`, `cache_capture_before`,
-`cache_record_path`, `cache_collect`, `cache_record_read`, `cache_check_reusable`,
-`cache_record_write`, `note_cached`.
+v0.2.2 defines 220 functions, each exactly once: 214 from v0.2.1 plus seven
+new, one removed (`auth_url_for_host`). The seven new functions are
+`host_token_present`, `path_is_lfs_managed`, `mark_check_skipped`,
+`cache_record_invalidate`, `safe_next_url`, `release_root_lock`, and
+`release_all_root_locks`.
 
 A trailing newline on every fragment except the last prevents the `fi#!` seam
 entirely. If a duplicate is suspected, compare hashes before deleting anything:
@@ -3773,6 +3951,142 @@ becomes a reusable proof it did not earn (#80).
 <a id="changelog"></a>
 ## Changelog
 
+<a id="v022"></a>
+### v0.2.2 — 2026-12-27 · security and reliability audit hardening
+
+Audit-hardening release over v0.2.1. It closes the C1–C3, H1–H4, M1–M5 and
+L1–L4 findings without changing menus, the thirteen preference keys, config
+keys, routing rules or clone-mode semantics. Tokens move out of URLs and into a
+per-run git credential helper fed only by exported environment variables;
+transport, pagination, JSON and cache parsing fail closed; the pointer scan
+honours `.gitattributes`; re-smudge backs up and restores real bytes; config and
+lock writes use guarded same-directory staging; root locks acquire in sorted
+order with rollback and full resume after a wait.
+
+#### Added
+
+- **Per-run git credential helper (C1).** Inline URL credentials are gone.
+  `git_rewrite_args` passes `-c credential.helper=` plus
+  `-c credential.helper=<tmpfile>` (mode 0700, removed by the EXIT trap);
+  `host_token_present` decides whether a host is authenticated from exported
+  environment variables only. Clean URLs and `origin` stay token-free, and
+  `scrub_remote_token` still scrubs a dirty URL on interrupt/EXIT. If the helper
+  cannot be created, authenticated hosts fail closed with a warning instead of
+  falling back to anonymous access.
+- **Transport policy (H1).** Known hosts (`github.com`, `huggingface.co`,
+  `gitlab.com`, `codeberg.org`, `bitbucket.org`, `modelscope.cn`) force HTTPS and
+  canonicalize known `www.` aliases in both URL parsing and the credential
+  helper. Custom-host plaintext `http://` is refused when a token is configured;
+  anonymous `http://` remains available. Non-HTTPS `api_fetch` calls strip auth
+  headers. `url_authority` is derived from the normalized host and port; custom
+  `www.` hosts remain distinct from their bare host.
+- **`safe_next_url` and fail-closed pagination/JSON (H3/H4).** Pagination
+  `next`/cursor URLs must be absolute HTTPS on the expected host with the default
+  port and no credentials, whitespace or control characters. A partial page
+  failure, repeated cursor, malformed JSON, control character/newline in a parsed
+  field, or the 200-page cap returns UNKNOWN instead of a silent partial listing.
+  `json_field_lines` and `bitbucket_collect` reject newline/control injection.
+- **Transactional cache write and invalidation (C2/C3/H2/L1/L2).**
+  `cache_record_read` requires every expected key and rejects odd lines, zero
+  dates and future dates beyond the clock-skew allowance; `cache_record_write`
+  stages in a same-directory temp file and installs atomically, cleaning up on
+  failure; any create/stage/install failure or non-OK overall verdict removes a
+  stale existing record through `cache_record_invalidate`. `mark_check_skipped`
+  records an OK-without-proof check (Xet, skipped submodules) as SKIPPED, never
+  reusable. A reused check's date still never refreshes.
+- **`.gitattributes`-aware pointer scan (M1).** `path_is_lfs_managed` asks git
+  for the path's filter via `git check-attr -z filter`; only `lfs` and `xet`
+  paths count as potential pointers, and an attribute lookup error fails closed
+  toward counting the file as a pointer.
+- **Safe re-smudge (M2).** `strategy_resmudge` backs up an existing tracked file
+  before removing it and restores it if checkout fails (or reports the preserved
+  backup path if restore also fails); a newly-created partial file that never
+  existed before is removed on failure. Real bytes are never destroyed by a
+  failed replacement attempt.
+- **Submodule, refs and history fail-closed fixes.** Submodule local I/O errors
+  classify as ENV-FAIL instead of proven corruption; an unreadable extra ref
+  listing fails closed toward preservation/UNKNOWN; history-sync failures fail
+  closed rather than silently downgrading the claim.
+- **Lock/config hardening (M4/M5/L3/L4).** Root locks acquire in sorted order via
+  `release_root_lock` and `release_all_root_locks`, tracking open fds and
+  `active_roots`; contention rolls back every lock already taken, and the wait
+  path resumes full acquisition of all roots. Stale lock metadata is truncated
+  through the lock fd before new metadata is written. Config, config-lock and
+  root-lock paths refuse symlinks and non-regular files before and after open
+  and again before install. Config writes use same-directory
+  `mktemp` (`.config.tmp.XXXXXXXX`, mode 0600), `mv -fT`, cleanup on failure, and
+  preserve the single apply point.
+- **Seven new functions and one removal (214 → 220).** Added
+  `host_token_present`, `path_is_lfs_managed`, `mark_check_skipped`,
+  `cache_record_invalidate`, `safe_next_url`, `release_root_lock`,
+  `release_all_root_locks`; removed `auth_url_for_host`. No new preference keys
+  — still thirteen — and no new menu entries.
+
+#### Changed
+
+- `parse_source_url` canonicalizes known-host `www.` and HTTPS upgrades; custom
+  hosts keep their own authority. `url_authority` rebuilt from normalized
+  host/port prevents authority/credential confusion.
+- Both `reset --mixed`/`reset --hard` paths run through `git_rewrite_args` so the
+  helper isolation applies consistently.
+- `api_fetch` strips auth headers on non-HTTPS URLs; API listings fail closed on
+  malformed pages, repeated cursors and page-cap exhaustion.
+- Cache verification records now remove stale records on non-OK or write failure;
+  skipped-without-proof checks are recorded SKIPPED instead of OK; zero/future
+  dates are refused.
+- Pointer scanning uses attribute-filter results rather than assuming every
+  worktree file is a pointer; submodule local I/O and extra-ref/history-sync
+  failures are classified fail closed.
+- `finalize_routing` releases all root locks on every failure path; lock
+  metadata is truncated through the open fd; config/lock symlink guards are
+  rechecked before replace install.
+
+#### Kept
+
+Every menu, prompt and `[n]` hint unchanged; the thirteen preference keys and
+their validation branches unchanged; clone modes (archive / standard / shallow)
+and never-downgrade rules unchanged; single apply-and-write point unchanged;
+decisions never savable; no auto-delete except the user-elected husk delete,
+stale-binary re-materialization, and the new cleanup of temporary/partial files
+created by a failed write or re-smudge. Four independent verification checks,
+the never-toggleable pointer scan, cached-verification labelling and the
+fail-closed cache contract preserved.
+
+#### Docs
+
+Contract, security, cache, configuration, concurrency/lock, layout, verification,
+error-dictionary and function-count sections updated for v0.2.2. The README
+structure gate grows the v0.2.2 anchor and 17 changelog versions; Development
+pins the v0.2.2 measured size/lines/hash/functions and adds the new-function
+greps; historical v0.2.1 measurements are recorded from the tag.
+
+#### Gate
+
+`bash -n` silent; one shebang anywhere; one `main "$@"`; zero `fi#!`; zero
+`set -x`; `write_config` exactly twice; `kind=$url_kind` = 0; `type=$url_kind` =
+2; `auth_url_for_host` = 0; 220 functions each defined once; `uniq -d` empty;
+ends at `fi` with no trailing newline. Targeted regression suite: **120 PASS, 0
+FAIL** covering credential helper/env-only tokens/clean origin, known-host HTTPS
+and custom-host refusal, `www.` canonicalization, `api_fetch` auth stripping,
+`safe_next_url` rejection classes, pagination/JSON hardening, submodule ENV-FAIL,
+`.gitattributes` pointer filtering, cache parse/zero-date/future-date refusal,
+stale-record invalidation, skipped checks, re-smudge backup/restore/partial
+cleanup, extra-refs/history-sync fail-closed, sorted lock acquisition, rollback,
+wait-path resume, lock metadata truncation, symlink/non-regular config and lock
+refusal, temp cleanup and atomic install. Manual: real authenticated clone with
+the helper, real network pagination listing, real `.gitattributes` LFS repo
+pointer scan, multi-root lock contention across real terminals, and the three
+leak greps (#12). Tag only after the gate passes;
+`git push --atomic origin main v0.2.2`.
+
+Measured from the assembled copy at gate time (#68): sha256
+`0f425cedb423c0c67b6e38f924327513ba1716e2bcd8d34c16e7b8e0fe398773`, bytes
+222,004, lines 6,210, funcs 220.
+
+#### Status
+
+Gated and published.
+
 <a id="v021"></a>
 ### v0.2.1 — 2026-12-26 · verification cache
 
@@ -3904,6 +4218,11 @@ gate passes; `git push --atomic origin main v0.2.1`.
 
 Measured at gate time (fill from the assembled copy's gate output, do not guess —
 #68): sha256 `<paste>`, bytes `<paste>`, lines `<paste>`, funcs 214.
+
+> **v0.2.1 measurement note.** The placeholders above were left when v0.2.1 was
+> tagged. Measured from the tagged content on 2026-12-27: sha256
+> `0ee44dbf3041a58c420d3303b43f222fcfa776e613b7978c2a9be6b924ac1a33`, bytes
+> 208,039, lines 5,827, funcs 214.
 
 #### Status
 
