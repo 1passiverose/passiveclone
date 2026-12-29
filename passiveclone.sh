@@ -61,6 +61,7 @@ declare -A saved_default=()
 defaults_present=false
 runid=$(date +%Y%m%d-%H%M%S)-$$
 start_stamp=$(date '+%Y-%m-%d %H:%M:%S')
+start_epoch=$(date +%s)
 archive_marker=.passiveclone-archive
 lock_file_name=.passiveclone.lock
 cache_record_name=.passiveclone-verification
@@ -148,6 +149,12 @@ h=$((t/3600)); m=$(((t%3600)/60)); s=$((t%60))
 if [[ $h -gt 0 ]]; then printf '%dh %02dm %02ds' "$h" "$m" "$s"
 elif [[ $m -gt 0 ]]; then printf '%dm %02ds' "$m" "$s"
 else printf '%ds' "$s"; fi
+}
+format_runtime(){
+local t=${1:-0} d h m s
+[[ $t =~ ^[0-9]+$ ]] || t=0
+d=$((t/86400)); h=$(((t%86400)/3600)); m=$(((t%3600)/60)); s=$((t%60))
+printf '%dd %dh %dm %ds' "$d" "$h" "$m" "$s"
 }
 verdict_emoji(){
 case ${1:-} in
@@ -5648,7 +5655,7 @@ elif [[ $unk -gt 0 ]]; then printf '2'
 else printf '0'; fi
 }
 write_report(){
-local code=$1 note=$2 suffix="" intended d stage
+local code=$1 note=$2 suffix="" intended d stage end_stamp end_epoch elapsed runtime meta vn
 if [[ $batch_seq -ge 2 ]]; then suffix="-batch$batch_seq"; fi
 if [[ -z $summary_file ]]; then adopt_orphan_paths; fi
 report_written=true
@@ -5669,12 +5676,12 @@ fi
 summary_file=$summary_dir/summary-$runid$suffix.txt
 stage=$(new_temp)
 local i st src ok=0 bad=0 net=0 unk=0 skip=0 part=0 env=0 na=0 cok cbad cnet cunk j
-{
-printf '======== passiveclone SUMMARY %s ========
-' "$runid"
-printf 'note: %s
-' "${note:-run complete}"
-printf 'build: %s
+end_stamp=$(date '+%Y-%m-%d %H:%M:%S')
+end_epoch=$(date +%s)
+elapsed=$((end_epoch-start_epoch))
+if [[ $elapsed -lt 0 ]]; then elapsed=0; fi
+runtime=$(format_runtime "$elapsed")
+meta=$(printf 'build: %s
 ' "$build_id"
 printf 'script location: %s
 ' "$script_dir"
@@ -5691,7 +5698,9 @@ fi
 printf 'started: %s
 ' "$start_stamp"
 printf 'ended: %s
-' "$(date '+%Y-%m-%d %H:%M:%S')"
+' "$end_stamp"
+printf 'runtime duration: %s
+' "$runtime"
 printf 'settings: verify=%s fsck=%s lfs_fsck=%s submodule_fsck=%s remote_head=%s submodules=%s hf_pr=%s github_pull=%s gitlab_mr=%s
 ' \
 "$(verify_label)" "$opt_fsck" "$opt_lfs_fsck" "$opt_submodule_fsck" "$opt_remote_head" "$opt_submodules" "$opt_hf_pr_refs" "$opt_github_pull_refs" "$opt_gitlab_mr_refs"
@@ -5707,7 +5716,14 @@ printf 'run-option defaults: loaded from the config file; a choice was this-run 
 else
 printf 'run-option defaults: none saved; built-in values unless changed this run
 '
-fi
+fi)
+{
+printf '======== passiveclone SUMMARY %s ========
+' "$runid"
+printf 'note: %s
+' "${note:-run complete}"
+printf '%s
+' "$meta"
 if [[ $opt_fsck != true && $opt_lfs_fsck != true && $opt_submodule_fsck != true && $opt_remote_head != true ]]; then
 printf 'verification: POINTER PROOF ONLY - history, payloads, gitlinks and the live remote were NOT examined
 '
@@ -5767,12 +5783,7 @@ NOT-ATTEMPTED) na=$((na+1)) ;;
 esac
 done
 printf '
-TOTALS: OK=%s BAD=%s NETWORK-SKIP=%s UNKNOWN=%s SKIPPED=%s PARTIAL=%s ENV-FAIL=%s NOT-ATTEMPTED=%s
-' "$ok" "$bad" "$net" "$unk" "$skip" "$part" "$env" "$na"
-printf 'EXIT CODE: %s
-' "$code"
-printf '
-DEAD or refused links (comment them out yourself; passiveclone never edits your lists):
+Dead, broken, or refused links (comment them out yourself; passiveclone never edits your lists):
 '
 for i in ${it_url[@]+"${!it_url[@]}"}; do
 if [[ ${it_reason[i]} == DEAD* ]]; then
@@ -5780,6 +5791,64 @@ printf '  line %s: %s
 ' "${it_line[i]}" "$(redact_one "${it_url[i]}")"
 fi
 done
+printf '
+PRE-FLIGHT REPORT:
+LINE  VERDICT  REASON  URL
+'
+for i in ${it_url[@]+"${!it_url[@]}"}; do
+vn=$(verdict_name "${it_verdict[i]}")
+if [[ ${it_kind[i]} == "creator" || ${it_kind[i]} == "page" ]]; then vn=${it_status[i]}; fi
+if [[ $vn == "OK" ]]; then continue; fi
+printf '%s  %s  %s  %s
+' "${it_line[i]}" "$vn" "${it_reason[i]}" "$(redact_one "${it_url[i]}")"
+done
+printf '
+ITEMS (STATUS / ACTION / CATEGORY / URL / COMMITS / SIZE / PATH):
+'
+for i in ${it_url[@]+"${!it_url[@]}"}; do
+if [[ ${it_status[i]} == "OK" ]]; then continue; fi
+src=""
+if [[ -n ${it_src[i]} ]]; then src=" (via creator line ${it_src[i]})"; fi
+printf '%s %s  %s  [%s]  %s%s  commits=%s  size=%s
+' \
+"$(verdict_emoji "${it_status[i]}")" "${it_status[i]}" "${it_action[i]}" "${it_cat[i]:--}" "$(redact_one "${it_url[i]}")" "$src" "${it_commits[i]}" "${it_size[i]}"
+printf '    path  : %s
+' "${it_target[i]:--}"
+printf '    reason: %s
+' "${it_reason[i]}"
+if [[ -n ${it_skipped[i]} ]]; then
+printf '    SKIPPED, NOT VERIFIED: %s
+' "${it_skipped[i]}"
+fi
+if [[ -n ${it_cached[i]} ]]; then
+printf '    CACHED VERIFICATION (reused, not a fresh proof): %s
+' "${it_cached[i]}"
+fi
+if [[ ${it_kind[i]} == "creator" && ${it_action[i]} == "expanded" ]]; then
+cok=0; cbad=0; cnet=0; cunk=0
+for j in ${it_url[@]+"${!it_url[@]}"}; do
+if [[ ${it_src[j]} == "${it_line[i]}" ]]; then
+case ${it_status[j]} in
+OK) cok=$((cok+1)) ;;
+BAD|PARTIAL) cbad=$((cbad+1)) ;;
+NETWORK-SKIP) cnet=$((cnet+1)) ;;
+UNKNOWN) cunk=$((cunk+1)) ;;
+esac
+fi
+done
+printf '    creator aggregate: children OK=%s BAD=%s NETWORK-SKIP=%s UNKNOWN=%s
+' "$cok" "$cbad" "$cnet" "$cunk"
+continue
+fi
+done
+printf '
+TOTALS: OK=%s BAD=%s NETWORK-SKIP=%s UNKNOWN=%s SKIPPED=%s PARTIAL=%s ENV-FAIL=%s NOT-ATTEMPTED=%s
+' "$ok" "$bad" "$net" "$unk" "$skip" "$part" "$env" "$na"
+printf 'EXIT CODE: %s
+' "$code"
+printf '
+%s
+' "$meta"
 printf '
 log: %s
 ' "$log_file"

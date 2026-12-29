@@ -20,10 +20,15 @@ says CACHED VERIFICATION. v0.2.2 is the security/reliability audit-hardening
 pass over v0.2.1 — credential helper with clean URLs, fail-closed
 cache/transport/pagination/JSON handling, `.gitattributes`-aware pointer
 scanning, safe re-smudge, and atomic/symlink-checked config and lock writes.
-**v0.2.3 is the current release:** a one-line bugfix over v0.2.2 that splits the
-`release_root_lock` same-line `local` cross-reference (#41 class, #82) so a
-direct call under `set -u` no longer reads an unbound `root`. No behaviour,
-menu, config key or function-count change.
+v0.2.3 was a one-line bugfix over v0.2.2 that split the `release_root_lock`
+same-line `local` cross-reference (#41 class, #82) so a direct call under
+`set -u` no longer reads an unbound `root`. **v0.2.4 is the current release:**
+the summary gains a `runtime duration:` line, a bottom recap of the metadata
+block, non-OK pre-flight rows and non-OK item blocks, and the reworded
+dead/refused list heading; `TOTALS:` and `EXIT CODE:` move down with that recap.
+It adds the `format_runtime` helper (220 → 221 functions) and tracks
+`AGENTS.md` through the `.gitignore` allowlist. No menu, config key,
+verification or clone-mode semantics change.
 
 <a id="toc"></a>
 ## Table of contents
@@ -77,7 +82,7 @@ menu, config key or function-count change.
 - [The gate harness, in depth](#gate-harness)
 - [Development](#development)
 - [Lessons](#lessons)
-- [Changelog](#changelog) — [v0.2.3](#v023) · [v0.2.2](#v022) · [v0.2.1](#v021) · [v0.2.0](#v020) · [v0.1.9](#v019) · [v0.1.8](#v018) · [v0.1.7](#v017) · [v0.1.6](#v016) · [v0.1.5](#v015) · [v0.1.4](#v014) · [v0.1.3](#v013) · [v0.1.2](#v012) · [v0.1.1](#v011) · [v0.1.0](#v010) · [v0.0.4](#v004) · [v0.0.3](#v003) · [v0.0.2](#v002) · [v0.0.1](#v001)
+- [Changelog](#changelog) — [v0.2.4](#v024) · [v0.2.3](#v023) · [v0.2.2](#v022) · [v0.2.1](#v021) · [v0.2.0](#v020) · [v0.1.9](#v019) · [v0.1.8](#v018) · [v0.1.7](#v017) · [v0.1.6](#v016) · [v0.1.5](#v015) · [v0.1.4](#v014) · [v0.1.3](#v013) · [v0.1.2](#v012) · [v0.1.1](#v011) · [v0.1.0](#v010) · [v0.0.4](#v004) · [v0.0.3](#v003) · [v0.0.2](#v002) · [v0.0.1](#v001)
 - [LEGACY — pre-history (the ancestor tools)](#legacy-prehistory)
 - [LEGACY — label decoder](#legacy-decoder)
 - [LEGACY — alpha (srcdl monolith)](#legacy-alpha)
@@ -122,6 +127,13 @@ The v0.2.3 script is **not** byte-identical to v0.2.2: it is v0.2.2 plus the
 one-line `release_root_lock` split (#82). It defines the same 220 functions and
 changes no menu, config key or clone-mode semantics.
 
+The v0.2.4 script is **not** byte-identical to v0.2.3: it adds the summary
+`runtime duration:` line, the bottom recap of metadata, non-OK pre-flight rows
+and non-OK item blocks, moves `TOTALS:` and `EXIT CODE:` into that recap, and
+rewords the dead/refused link heading. It adds one function, `format_runtime`
+(220 → 221), and changes no menu, config key, verification or clone-mode
+semantics.
+
 If the script arrives in fragments, assemble first and gate the assembled file —
 never the fragments:
 
@@ -135,9 +147,10 @@ wc -l passiveclone.sh
 v0.2.2 and v0.2.3 define **220 functions** (214 from v0.2.1 plus seven new, one
 removed: `auth_url_for_host`). The seven new functions are `host_token_present`,
 `path_is_lfs_managed`, `mark_check_skipped`, `cache_record_invalidate`,
-`safe_next_url`, `release_root_lock`, and `release_all_root_locks`. The assembled
-sha256, byte count and line count are pinned in the
-[v0.2.3 changelog entry](#v023) and the [Development](#development) section from
+`safe_next_url`, `release_root_lock`, and `release_all_root_locks`. v0.2.4 adds
+`format_runtime` for **221 functions**, each defined once. The assembled sha256,
+byte count and line count are pinned in the
+[v0.2.4 changelog entry](#v024) and the [Development](#development) section from
 the measured copy — they are measured, not guessed (#68). If your assembled copy
 differs from the published hash, stop and reconcile the script before trusting
 it.
@@ -161,6 +174,7 @@ tag-measured values above are authoritative.
 <a id="changelog-jump"></a>
 ## Changelog jump list
 
+- [v0.2.4](#v024) — summary: runtime duration, bottom recap of metadata, non-OK pre-flight rows and non-OK item blocks; totals/exit code moved down; AGENTS.md tracked
 - [v0.2.3](#v023) — bugfix: `release_root_lock` same-line local cross-reference (#41 class, #82); a direct call under `set -u` is safe
 - [v0.2.2](#v022) — security and reliability hardening: env-only credential helper, clean URLs, fail-closed cache/transport/pagination/JSON, atomic config/cache and lock hardening
 - [v0.2.1](#v021) — verification cache: an unchanged repo reuses its last verification record, fail-closed and labelled CACHED VERIFICATION
@@ -648,6 +662,13 @@ clone-mode semantics change.
 `v0.2.3` is a one-line bugfix over v0.2.2: `release_root_lock` captures `fd` on
 its own line so the cross-reference reads the function's own `root`, not the
 caller's (#41 class, #82). 220 functions; no menu, key or behaviour change.
+`v0.2.4` extends the summary only: a `runtime duration:` line in the header, a
+bottom recap carrying the duplicated metadata block (`build:` through
+`run-option defaults:`), non-OK pre-flight rows and non-OK item blocks, and the
+existing dead/refused link list under a reworded heading; `TOTALS:` and
+`EXIT CODE:` move down into that recap. It adds `format_runtime` (221 functions)
+and tracks `AGENTS.md` via the `.gitignore` allowlist. No menu, key or
+verification behaviour changes.
 `v1.0.0` is reserved for when the parked features land and stability is proven.
 
 <a id="features"></a>
@@ -678,6 +699,7 @@ caller's (#41 class, #82). 220 functions; no menu, key or behaviour change.
 | URL pipeline|normalization, browser stripping, separate git/folder builders|v0.0.1|active|
 | Category lists|`[category]` headers, `#` comments, read-only list files|v0.0.1|active|
 | Summary + exit codes|per-item report, creator aggregates, honest exit codes|v0.0.1|active|
+| Summary bottom recap|runtime duration in the header; metadata block duplicated; non-OK pre-flight rows and item blocks copied below; totals/exit code moved down|v0.2.4|active|
 | Interrupt safety|partial left on disk, announced, exit 130|v0.0.1|active|
 | Verbose logging|from line one; temp start, moved on selection|v0.0.1|active|
 | Startup dashboard|hosts / tools / directories, local-only|v0.0.1|active|
@@ -2868,13 +2890,20 @@ batch verdict rather than returning to the hub.
 Every item: STATUS, ACTION, category, URL, commit count, size, full path, reason,
 and any SKIPPED or CACHED VERIFICATION proofs named individually. Creator children
 are tagged with their source line and rolled up into per-creator aggregates.
-Footer: totals (including ENV-FAIL and NOT-ATTEMPTED), the derived verification
-label plus all eight flags, whether defaults came from the config, a
-`POINTER PROOF ONLY` line when every check is off, active roots, log mode, whether
-unsaved routing changes were discarded, exit code, timestamps, log path, and
-proven-dead links with line numbers. Mirrored to every log destination. Each batch
-writes its own summary file; if the destination is unwritable the summary is
-relocated to the state directory and the relocation is announced (#44).
+Header: run id, note, build, script location, default download root, active roots,
+log mode, optional unsaved-routing warning, started/ended timestamps, runtime
+duration, the derived verification label plus all eight flags, after-batch
+behaviour, clone mode, verification-cache counters, run-option defaults source,
+optional `POINTER PROOF ONLY` line when every check is off, the full pre-flight
+report and the full ITEMS list.
+Bottom recap: the dead/broken/refused link list with line numbers, a
+`PRE-FLIGHT REPORT:` carrying only non-OK rows, an ITEMS block copying every
+non-OK item block from above (path, reason, SKIPPED and CACHED lines included),
+totals (including ENV-FAIL and NOT-ATTEMPTED), exit code, the exact metadata
+block from `build:` through `run-option defaults:`, and the log/summary paths.
+Mirrored to every log destination. Each batch writes its own summary file; if
+the destination is unwritable the summary is relocated to the state directory
+and the relocation is announced (#44).
 
 Since v0.1.9 the summary also carries an `after_batch: exit_after_batch=<true|false>`
 line (#67). It is separate from the `settings:` line so the process behaviour is
@@ -2898,6 +2927,18 @@ older logs. Each item that reused a record gains a
 checks, distinct from `SKIPPED, NOT VERIFIED` (a check that did not run): cached
 narrows the claim in time, skipped narrows it in scope, and neither is a fresh
 pass.
+
+Since v0.2.4 the summary header carries
+`runtime duration: <n>d <n>h <n>m <n>s` after `ended:` — the end-start elapsed
+time, computed once per report in the shortened no-comma format (`3d 6h 4m 38s`),
+with all four fields present and negative clock adjustments clamped to zero. The
+same metadata block is printed again at the bottom so screen-tail readers see the
+context without scrolling up. The bottom `PRE-FLIGHT REPORT:` omits OK rows, the
+bottom ITEMS block copies only non-OK items (OK items and expanded creators are
+omitted), and `TOTALS:` / `EXIT CODE:` move down after those recap blocks. The
+dead-link heading is reworded to `Dead, broken, or refused links (comment them
+out yourself; passiveclone never edits your lists):`; the `line N: URL` entries
+are unchanged.
 
 The `settings:` line keeps the internal flag names (`github_pull=`, `gitlab_mr=`)
 even though the menus now say "PR refs" / "MR refs": a log must stay comparable
@@ -3158,8 +3199,9 @@ retargeted to 0.1.10. Nothing was dropped. v0.2.0 is a separate minor that shipp
 the three clone modes (#79); it did not absorb the 0.1.10 backlog, which stays
 targeted at 0.1.10. v0.2.1 is a separate minor that shipped the verification
 cache (#80); it too did not absorb the 0.1.10 backlog. v0.2.2 is the
-security/reliability audit-hardening pass and v0.2.3 the one-line lock-release
-bugfix (#82); neither absorbed the 0.1.10 backlog.
+security/reliability audit-hardening pass, v0.2.3 the one-line lock-release
+bugfix (#82), and v0.2.4 the summary recap/runtime update plus AGENTS.md; none
+absorbed the 0.1.10 backlog.
 
 The UI reorganization (#81) is planned after features land: the menus are
 admittedly scattered, and v0.2.1's SAVE 7→8 move in `ask_verify` (the cache
@@ -3603,6 +3645,23 @@ held root and clearing `active_roots`; acquire → busy → release → re-acqui
 symlink/non-regular lock refusal (rc 2); stale-metadata truncation through the
 lock fd; sorted acquisition, contention rollback and wait-path resume.
 
+Added by the v0.2.4 gate: the static suite now expects 221 functions, each
+defined exactly once, and adds `format_runtime` to the key-function list;
+`write_config` stays exactly twice; `kind=$url_kind` = 0 and `type=$url_kind` = 2
+unchanged; `auth_url_for_host` still 0; `local root=$1 fd=` still 0. Targeted
+cells cover `format_runtime` (zero, seconds, minutes, hours, days and rollover)
+and `write_report` summary rendering: `runtime duration:` directly after
+`ended:`; top summary keeps the full pre-flight and ITEMS blocks without
+`TOTALS:`/`EXIT CODE:`; bottom order is dead/broken/refused list, filtered
+pre-flight (no OK rows), non-OK ITEMS only (all seven non-OK statuses copied with
+path/reason/skipped/cached lines, OK and expanded creators excluded), totals,
+exit code, exact duplicated metadata block, then log/summary paths; the reworded
+dead-link heading; an all-OK run still prints the bottom section headers with no
+rows. The README structure gate grows the v0.2.4 anchor and 19 changelog
+versions; Development pins the measured v0.2.4 size/lines/hash/functions and adds
+the `format_runtime` grep; historical v0.2.3 measurements are recorded from the
+tag; `AGENTS.md` is tracked through the `.gitignore` allowlist.
+
 **README structure gate** (anchored, so the gate does not count its own prose —
 #78):
 
@@ -3610,10 +3669,11 @@ lock fd; sorted acquisition, contention rollback and wait-path resume.
 grep -c '^# passiveclone$' README.md                 # 1
 grep -c '^<!-- CHANGELOG:BEGIN -->$' README.md       # 1
 grep -c '^<!-- CHANGELOG:END -->$' README.md         # 1
+grep -c '^<a id="v024"></a>$' README.md              # 1
 grep -c '^<a id="v023"></a>$' README.md              # 1
 grep -c '^<a id="v022"></a>$' README.md              # 1
 grep -c '^<a id="v021"></a>$' README.md              # 1
-grep -c '^### v0\.' README.md                        # 18 with v0.2.3
+grep -c '^### v0\.' README.md                        # 19 with v0.2.4
 grep -c '^```' README.md                             # even
 ```
 
@@ -3681,20 +3741,22 @@ least one automatable cell failed — fix it and re-run before tagging.
 ## Development
 
 For working on passiveclone itself (not needed to use it): a checkout holds
-`passiveclone.sh`, `README.md`, `.gitignore`, and `.git`. Tracked files: the three
-above, excluded by an allowlist `.gitignore`:
+`passiveclone.sh`, `README.md`, `AGENTS.md`, `.gitignore`, and `.git`. Tracked
+files: the four above, excluded by an allowlist `.gitignore`:
 
 ```gitignore
 /*
 !/passiveclone.sh
 !/README.md
+!/AGENTS.md
 !/.gitignore
 ```
 
 `passiveclone-gate.sh` is not committed (#74); building it is a planned
 enhancement, and it needs `!/passiveclone-gate.sh` added to that allowlist first.
 Before v0.1.9 this section listed four tracked files including the harness; the
-remote has only ever had three.
+remote had only three tracked files from v0.1.9 through v0.2.3, and four since
+v0.2.4 (`AGENTS.md` added).
 
 Plain git only; internal VCS commands are parked. Explicit pathspecs only — never
 `git add -A`. One commit per change set, gate every change, tag only gated
@@ -3744,7 +3806,8 @@ grep -c 'release_root_lock' passiveclone.sh        # >0 (new in v0.2.2)
 grep -c 'release_all_root_locks' passiveclone.sh   # >0 (new in v0.2.2)
 grep -c 'auth_url_for_host' passiveclone.sh        # 0  (removed in v0.2.2)
 grep -c 'local root=\$1 fd=' passiveclone.sh       # 0  (#41-class line, split in v0.2.3)
-grep -cE '^[A-Za-z_][A-Za-z0-9_]*\(\)\{' passiveclone.sh   # 220 for v0.2.3
+grep -c '^format_runtime(){' passiveclone.sh       # 1  (new in v0.2.4)
+grep -cE '^[A-Za-z_][A-Za-z0-9_]*\(\)\{' passiveclone.sh   # 221 for v0.2.4
 grep -oE '^[A-Za-z_][A-Za-z0-9_]*\(\)\{' passiveclone.sh | sort | uniq -d   # empty
 wc -c passiveclone.sh
 wc -l passiveclone.sh
@@ -3753,14 +3816,18 @@ tail -c 3 passiveclone.sh                          # fi, no trailing newline
 
 Parts 1–5 each end with a newline; part 6 does not add one.
 
-The v0.2.3 assembled sha256 is
-`db0f3e85747d91dd6b84214c47408eb077c48b6cc398f4e3ffe0dea17831b74a`, **222,010
-bytes**, **6,211 lines**, **220 functions** — measured from the gate copy
-before publication (not guessed, #68). v0.2.3 is v0.2.2 plus the one-line
-`release_root_lock` split (#82): one line becomes two, so the file grows by
-exactly one line and six bytes and the function count is unchanged.
+The v0.2.4 assembled sha256 is
+`588e1d5d72d9580af6bf115d0a79a1361d3d16b317dbef5d8cd982b6ddc5cd41`, **224,154
+bytes**, **6,280 lines**, **221 functions** — measured from the gate copy
+before publication (not guessed, #68). v0.2.4 adds the summary runtime line and
+bottom recap, and the `format_runtime` helper: +2,144 bytes, +69 lines and one
+function over v0.2.3.
 
-The tagged v0.2.2 content measures
+The tagged v0.2.3 content measures
+`db0f3e85747d91dd6b84214c47408eb077c48b6cc398f4e3ffe0dea17831b74a`, 222,010
+bytes, 6,211 lines, 220 functions; v0.2.3 is v0.2.2 plus the one-line
+`release_root_lock` split (#82), one line becomes two and the function count is
+unchanged. The tagged v0.2.2 content measures
 `0f425cedb423c0c67b6e38f924327513ba1716e2bcd8d34c16e7b8e0fe398773`, 222,004
 bytes, 6,210 lines, 220 functions; v0.2.2 closed the security and reliability
 audit findings over v0.2.1. The tagged v0.2.1 content measures
@@ -3770,7 +3837,7 @@ bytes, 5,827 lines, 214 functions. The v0.2.0 assembled copy was measured at
 sha256 `417178d031d1019a8f96f061f09586c738a2ee2b5a50af6c71ceee2a3eb3dc60`; its
 entry records that the full gate was skipped by request. v0.2.0 was tagged on
 2026-12-25 (`7a88c42`). Hash the assembled copy before publishing, and if it
-differs from the published v0.2.3 hash, reconcile the script first and correct
+differs from the published v0.2.4 hash, reconcile the script first and correct
 these numbers.
 
 Historical base hashes, measured from the tags (#68):
@@ -3783,6 +3850,7 @@ README v0.1.8  f7b5b83b49d4fb09c42804bff1dff899e7cc6255bcfb2d6072f4d9b6a3a673ec
 v0.2.0         417178d031d1019a8f96f061f09586c738a2ee2b5a50af6c71ceee2a3eb3dc60
 v0.2.1         0ee44dbf3041a58c420d3303b43f222fcfa776e613b7978c2a9be6b924ac1a33
 v0.2.2         0f425cedb423c0c67b6e38f924327513ba1716e2bcd8d34c16e7b8e0fe398773
+v0.2.3         db0f3e85747d91dd6b84214c47408eb077c48b6cc398f4e3ffe0dea17831b74a
 ```
 
 v0.1.6, v0.1.7 and v0.1.8 are each 170,459 bytes / 4,811 newlines / 184
@@ -3816,7 +3884,7 @@ for f in canonical_path join_path display_path routing_mode active_tag \
           cache_record_write note_cached \
           host_token_present path_is_lfs_managed mark_check_skipped \
           cache_record_invalidate safe_next_url release_root_lock \
-          release_all_root_locks; do
+          release_all_root_locks format_runtime; do
     printf '%-26s %s\n' "$f" "$(grep -c "^$f(){" passiveclone.sh)"
 done
 ```
@@ -3826,6 +3894,7 @@ new, one removed (`auth_url_for_host`). The seven new functions are
 `host_token_present`, `path_is_lfs_managed`, `mark_check_skipped`,
 `cache_record_invalidate`, `safe_next_url`, `release_root_lock`, and
 `release_all_root_locks`. v0.2.3 keeps 220 — the one-line split adds no function.
+v0.2.4 adds `format_runtime` for 221 functions, each defined exactly once.
 
 A trailing newline on every fragment except the last prevents the `fi#!` seam
 entirely. If a duplicate is suspected, compare hashes before deleting anything:
@@ -4155,9 +4224,99 @@ the sole caller's loop variable matched the argument. A direct call under
 fd. Capture a cross-reference on its own line, and add a direct-call regression
 cell so the next reintroduction fails the gate instead of shipping (#82, #41).
 
+A recap must repeat the header, not recompute it (v0.2.4). The top and bottom
+metadata blocks are rendered from one captured `ended` stamp, one runtime value
+and one metadata string, so the two copies cannot disagree by a second or drift
+when one block is edited. Totals and exit code move down with the recap, and only
+non-OK rows and items are duplicated so the bottom stays a triage list rather
+than a second full report.
+
 <!-- CHANGELOG:BEGIN -->
 <a id="changelog"></a>
 ## Changelog
+
+<a id="v024"></a>
+### v0.2.4 — 2026-12-30 · summary runtime duration, bottom recap, and AGENTS.md
+
+Summary-only release over v0.2.3. The summary header gains a runtime duration;
+the bottom repeats the metadata block and lists every non-OK pre-flight row and
+non-OK item block for triage; totals and exit code move down with that recap;
+the dead/refused heading is reworded; `AGENTS.md` records project conventions
+and is tracked. No menu, prompt, config key, verification, cache, routing or
+clone-mode semantics change.
+
+Added
+`format_runtime` (220 → 221 functions) and a `start_epoch` captured beside
+`start_stamp`. Every summary now prints
+`runtime duration: <n>d <n>h <n>m <n>s` directly after `ended:`, calculated from
+the captured start/end epochs, all four fields present, no commas, no zero
+padding, negative clock adjustments clamped to zero.
+
+Bottom recap: after the top ITEMS list the summary repeats the dead/broken/
+refused links, a `PRE-FLIGHT REPORT:` filtered to non-OK rows, an ITEMS block
+copying every non-OK item block (BAD, NETWORK-SKIP, UNKNOWN, SKIPPED, PARTIAL,
+ENV-FAIL, NOT-ATTEMPTED, with path/reason/SKIPPED/CACHED details), `TOTALS:` and
+`EXIT CODE:`, then the exact metadata block from `build:` through
+`run-option defaults:`, and finally the log/summary paths. OK rows and expanded
+creators are omitted from the bottom lists; an all-OK run still emits the
+section headers with no rows. The dead-link heading is reworded to
+`Dead, broken, or refused links (comment them out yourself; passiveclone never
+edits your lists):`; its `line N: URL` entries are unchanged.
+
+Changed
+`TOTALS:` and `EXIT CODE:` moved from the top to the bottom recap; the top keeps
+its full pre-flight report and full ITEMS list. The end stamp, runtime and
+metadata block are captured once and reused verbatim at both ends so the two
+copies cannot drift or disagree by a second. The pointer-proof-only warning
+stays in the top metadata section after `run-option defaults:`. Function count
+220 → 221; `write_config` remains exactly twice, `kind=$url_kind` 0,
+`type=$url_kind` 2, `auth_url_for_host` 0 and `local root=$1 fd=` 0.
+
+Kept
+Every menu, prompt and `[n]` hint; the thirteen preference keys and validation
+branches; clone modes and never-downgrade; the single apply-and-write point;
+decisions never savable; the four independent checks and never-toggleable
+pointer scan; the fail-closed cache, credential helper, transport, pagination,
+JSON, pointer-scan, re-smudge, lock and config rules; URL redaction in item,
+pre-flight and dead-link fields; summary mirroring and per-batch filenames.
+
+Docs
+`README.md` gains the v0.2.4 anchor, current-release paragraph, jump-list entry,
+versioning paragraph, feature-table row, summary-report contract, gate-harness
+notes, Development measurements and historical v0.2.3 base hash; the structure
+gate expects the v024 anchor and 19 changelog versions; a lesson records that a
+recap must repeat captured metadata rather than recomputing it. `AGENTS.md` is
+new and tracked through the `.gitignore` allowlist; Development lists four
+tracked files.
+
+Gate
+Static: `bash -n` silent; one shebang anywhere; one `main "$@"`; zero `fi#!`;
+zero `set -x`; `write_config` exactly twice; `kind=$url_kind` 0; `type=$url_kind`
+2; `auth_url_for_host` 0; `local root=$1 fd=` 0; `format_runtime` defined once;
+221 functions each defined once; `uniq -d` empty; ends at `fi` with no trailing
+newline. README structure gate: one anchored `# passiveclone`; one begin/end
+marker; one each of v024/v023/v022/v021 anchors; 19 `### v0.` headings; even
+fences; no spaced anchors; single-line table rows; line count grew.
+Targeted summary/regression suite: **39 PASS / 0 FAIL** covering
+`format_runtime` zero/seconds/minutes/hours/days/rollover/invalid input and
+`write_report` with all statuses (runtime placement and exact text, top
+pre-flight and full ITEMS preserved, no top totals/exit, reworded heading,
+dead entries retained, bottom pre-flight excluding OK rows, bottom ITEMS only
+non-OK statuses with skipped detail, totals/exit ordering and counters, exact
+metadata duplication, routing-warning duplication, runtime and metadata copied
+to bottom, bottom runtime exact, paths and ordering, all-OK headers with empty
+rows, final newline). The earlier summary fixture with 8 items (OK plus all
+seven non-OK statuses) was also rendered and inspected. Manual (still required
+on real hardware): a real run into a scratch directory and the three leak greps
+(#12); visual check of the bottom recap on a real terminal.
+
+Measured from the assembled copy at gate time (#68): sha256
+`588e1d5d72d9580af6bf115d0a79a1361d3d16b317dbef5d8cd982b6ddc5cd41`, bytes
+224,154, lines 6,280, funcs 221. +2,144 bytes, +69 lines and one function over
+v0.2.3's 222,010 / 6,211 / 220.
+
+Status
+Gated and published.
 
 <a id="v023"></a>
 ### v0.2.3 — 2026-12-27 · release_root_lock same-line local fix (#41 class, #82)
